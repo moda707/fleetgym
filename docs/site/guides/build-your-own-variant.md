@@ -108,6 +108,42 @@ The independent validator checks the physics of every episode, custom rules incl
 restock trips, outsourcing costs, revealed values). Custom constraints are not known to the
 validator: test them with your own checks.
 
+## More extension points
+
+Four more kinds register the same way: a decorator names the plugin (and, optionally, its
+parameter model) on a subclass of the kind's base class.
+
+| Register with | Subclass | Chosen in the spec by |
+| --- | --- | --- |
+| `fg.register_arrival_process` | `fg.ArrivalProcess`: `sample(rng, start, end)` | `dynamics.arrivals.process` |
+| `fg.register_routing_rule` | `fg.RoutingRule`: `insert(info, rules, anchors, plans, node, vehicles)` | `decisions.routing` |
+| `fg.register_observation` | `fg.ObservationBuilder`: `space`, `build(info, epoch, action_mask)` | `decisions.observation.builder` |
+| `fg.register_cost_component` | `fg.CostComponent`: `cost(row, info)` | its name in `objective` |
+
+```python
+import fleetgym as fg
+
+@fg.register_cost_component("my.stops")
+class Stops(fg.CostComponent):
+    """One unit per service start."""
+
+    def cost(self, row, info):
+        return 1.0 if row["kind"] == "service_start" else 0.0
+```
+
+```yaml
+objective: {distance: 1.0, my.stops: 5.0}
+```
+
+Rules, builders and cost components receive the information state (what the decision maker knows),
+never the simulator state. `check_non_anticipativity` compares observations, masks and the routing
+rule's insertions on forks of the episode, so a plugin that reaches hidden values is caught.
+Arrival processes must have independent increments: forks redraw the arrivals after the current
+time with a fresh call to `sample`. Give a cost component a `validator=` function (the episode's
+total from the event-log rows and the instance) so the independent validator recomputes it;
+without one, report cards list it under `unvalidated_costs`. Parameters of routing rules and cost
+components cannot be set in specs yet: they are built with their defaults.
+
 ## Step 7: share it as a plugin
 
 Put the schema, the registrations and the instance code in a package and expose the registrations
@@ -136,4 +172,5 @@ Ship your YAML files and schema with the package and load them by path, publish 
 - [ ] Observations do not leak hidden values: `fleetgym.testing.check_non_anticipativity(env)`.
 - [ ] Baselines run on it: `fleetgym eval my.yaml --instances my_set --baseline nearest`.
 - [ ] If you change a published variant's dynamics or defaults, give it a new `-vN`.
+- [ ] Custom cost components have a `validator=` function, or are reported as unvalidated.
 - [ ] Custom neural modules pass `fleetgym.testing.check_module` ({doc}`training`).

@@ -30,23 +30,31 @@ from fleetgym.envs import (
     make_preset,
     make_vec,
 )
+from fleetgym.interfaces.observations import ObservationBuilder, register_observation
+from fleetgym.sim.costs import CostComponent, register_cost_component
 from fleetgym.sim.recourse import RecourseRule, register_recourse
+from fleetgym.sim.routing_rules import RoutingRule, register_routing_rule
 from fleetgym.spec import REGISTRY, ProblemSpec, load_spec
 from fleetgym.spec.presets import Preset, load_preset, preset_names
+from fleetgym.uncertainty.arrivals import ArrivalProcess, register_arrival_process
 from fleetgym.uncertainty.distributions import Distribution, register_distribution
 from fleetgym.uncertainty.scenario import Scenario
 
 __all__ = [
     "REGISTRY",
+    "ArrivalProcess",
     "Constraint",
+    "CostComponent",
     "Distribution",
     "EVShortestPathEnv",
     "FleetGymAECEnv",
     "FleetGymEnv",
     "FleetGymParallelEnv",
+    "ObservationBuilder",
     "Preset",
     "ProblemSpec",
     "RecourseRule",
+    "RoutingRule",
     "Scenario",
     "__version__",
     "load_preset",
@@ -58,7 +66,11 @@ __all__ = [
     "make_preset",
     "make_vec",
     "preset_names",
+    "register_arrival_process",
     "register_constraint",
+    "register_cost_component",
     "register_distribution",
+    "register_observation",
     "register_recourse",
+    "register_routing_rule",
 ]

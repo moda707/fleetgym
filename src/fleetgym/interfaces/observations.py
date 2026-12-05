@@ -22,21 +22,39 @@ Layout of `PaddedGraphObservation` (all ``float32`` except masks, which are ``in
     1 for valid actions.
 
 Values are raw (not normalized); wrappers normalize. Infinite capacities are reported as 0.
+
+Custom builders subclass `ObservationBuilder`, register with `register_observation` and are chosen
+by ``decisions.observation.builder`` (ADR 0032). Builders read the information state only.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from abc import ABC, abstractmethod
+from collections.abc import Callable
+from typing import Any, ClassVar
 
 import gymnasium as gym
 import numpy as np
 from numpy.typing import NDArray
 
-from fleetgym.sim.engine import Epoch, Simulator
-from fleetgym.sim.info_state import DEPOT
+from fleetgym.errors import ConfigError
+from fleetgym.plugins import Registry
+from fleetgym.sim.engine import Epoch
+from fleetgym.sim.info_state import DEPOT, InformationState
 from fleetgym.sim.state import RequestStatus
+from fleetgym.spec.models import DecisionsSpec, FrozenModel, NoParams, PluginEntry
+from fleetgym.spec.registries import OBSERVATIONS
 
-__all__ = ["GLOBAL_FEATURES", "NODE_FEATURES", "VEHICLE_FEATURES", "PaddedGraphObservation"]
+__all__ = [
+    "GLOBAL_FEATURES",
+    "NODE_FEATURES",
+    "OBSERVATION_CLASSES",
+    "VEHICLE_FEATURES",
+    "ObservationBuilder",
+    "PaddedGraphObservation",
+    "make_observation",
+    "register_observation",
+]
 
 NODE_FEATURES = 10
 VEHICLE_FEATURES = 6
@@ -55,8 +73,8 @@ def _flag(shape: tuple[int, ...]) -> gym.spaces.Box:
     return gym.spaces.Box(0, 1, shape=shape, dtype=np.int8)
 
 
-class PaddedGraphObservation:
-    """Build padded dictionary observations.
+class ObservationBuilder(ABC):
+    """Builds the agent's observation from the information state.
 
     Parameters
     ----------
@@ -65,13 +83,85 @@ class PaddedGraphObservation:
     max_vehicles
         Vehicle slots.
     n_actions
-        Length of the action mask.
+        Length of the action mask (include it as ``action_mask``: masked algorithms read it).
+    params
+        The builder's parameters from ``decisions.observation``.
     """
 
-    def __init__(self, max_nodes: int, max_vehicles: int, n_actions: int) -> None:
+    name: ClassVar[str]
+
+    def __init__(
+        self,
+        max_nodes: int,
+        max_vehicles: int,
+        n_actions: int,
+        params: FrozenModel | None = None,
+    ) -> None:
         self.max_nodes = max_nodes
         self.max_vehicles = max_vehicles
         self.n_actions = n_actions
+        self.params: Any = params if params is not None else NoParams()
+
+    @property
+    @abstractmethod
+    def space(self) -> gym.spaces.Dict:
+        """The observation space."""
+
+    @abstractmethod
+    def build(
+        self, info: InformationState, epoch: Epoch | None, action_mask: NDArray[np.bool_]
+    ) -> dict[str, NDArray[Any]]:
+        """Observation at ``epoch`` (``None`` at the end of the episode)."""
+
+
+#: Implementations of the builders named in ``decisions.observation.builder``.
+OBSERVATION_CLASSES: Registry[type[ObservationBuilder]] = Registry(
+    "observation builder implementation"
+)
+
+
+def register_observation(
+    name: str, *, params: type[FrozenModel] = NoParams, description: str = ""
+) -> Callable[[type[ObservationBuilder]], type[ObservationBuilder]]:
+    """Register a custom observation builder: its spec parameter model and its class.
+
+    Examples
+    --------
+    >>> @register_observation("my_graph_with_time")  # doctest: +SKIP
+    ... class WithTime(PaddedGraphObservation):
+    ...     @property
+    ...     def space(self):
+    ...         space = super().space
+    ...         return gym.spaces.Dict({**space.spaces, "clock": _box((1,))})
+    ...     def build(self, info, epoch, action_mask):
+    ...         obs = super().build(info, epoch, action_mask)
+    ...         return {**obs, "clock": np.array([info.time], dtype=np.float32)}
+    """
+
+    def decorator(cls: type[ObservationBuilder]) -> type[ObservationBuilder]:
+        if name in OBSERVATIONS:
+            raise ConfigError(f"observation builder {name!r} is already registered")
+        OBSERVATIONS.register(name, PluginEntry(params, description=description))
+        OBSERVATION_CLASSES.register(name, cls)
+        cls.name = name
+        return cls
+
+    return decorator
+
+
+def make_observation(
+    decisions: DecisionsSpec, max_nodes: int, max_vehicles: int, n_actions: int
+) -> ObservationBuilder:
+    """The builder chosen by ``decisions.observation``."""
+    spec = decisions.observation
+    return OBSERVATION_CLASSES.get(spec.name)(max_nodes, max_vehicles, n_actions, spec.params)
+
+
+@OBSERVATION_CLASSES.register("padded_graph")
+class PaddedGraphObservation(ObservationBuilder):
+    """Padded dictionary observations (the layout in the module docstring)."""
+
+    name = "padded_graph"
 
     @property
     def space(self) -> gym.spaces.Dict:
@@ -89,12 +179,12 @@ class PaddedGraphObservation:
         )
 
     def build(
-        self, sim: Simulator, epoch: Epoch | None, action_mask: NDArray[np.bool_]
+        self, info: InformationState, epoch: Epoch | None, action_mask: NDArray[np.bool_]
     ) -> dict[str, NDArray[Any]]:
         """Observation at ``epoch`` (``None`` at the end of the episode)."""
-        info = sim.info
-        state = sim.state
-        instance = sim.problem.instance
+        status = info.request_status()
+        fleet = [info.vehicle(i) for i in range(info.n_vehicles)]
+        instance = info.problem.instance
         n = instance.n_nodes
         coords = instance.coords if instance.coords is not None else np.zeros((n, 2))
 
@@ -104,38 +194,38 @@ class PaddedGraphObservation:
         if info.time_windows is not None:
             nodes[:n, 3:5] = info.time_windows
         nodes[:n, 5] = info.service_times
-        nodes[:n, 6] = state.request_status == RequestStatus.PENDING
+        nodes[:n, 6] = status == RequestStatus.PENDING
         nodes[:n, 7] = np.arange(n) < instance.n_depots
         nodes[:n, 8] = info.demand_known
         if epoch is not None and epoch.kind == "request" and epoch.node is not None:
             nodes[epoch.node, 9] = 1.0
         node_valid = np.zeros(self.max_nodes, dtype=np.int8)
         node_valid[:n] = 1
-        hidden = np.flatnonzero(state.request_status == RequestStatus.NOT_RELEASED)
+        hidden = np.flatnonzero(status == RequestStatus.NOT_RELEASED)
         nodes[hidden] = 0.0
         node_valid[hidden] = 0
 
         vehicles = np.zeros((self.max_vehicles, VEHICLE_FEATURES), dtype=np.float32)
         vehicle_valid = np.zeros(self.max_vehicles, dtype=np.int8)
-        for v in state.vehicles[: self.max_vehicles]:
+        for v in fleet[: self.max_vehicles]:
             remaining = v.capacity - v.load if np.isfinite(v.capacity) else 0.0
             vehicles[v.index] = (int(v.status), *coords[v.node], remaining, v.time, float(v.used))
             vehicle_valid[v.index] = 1
 
         current = np.zeros(VEHICLE_FEATURES, dtype=np.float32)
         if epoch is not None and epoch.vehicle is not None:
-            v = state.vehicles[epoch.vehicle]
+            v = fleet[epoch.vehicle]
             remaining = v.capacity - v.load if np.isfinite(v.capacity) else 0.0
             elapsed = v.time - v.route_start if v.route_start is not None else 0.0
             current[:] = (*coords[v.node], remaining, v.time, elapsed, float(v.node == DEPOT))
 
-        requests = state.request_status != RequestStatus.NOT_A_REQUEST
-        served = state.request_status == RequestStatus.SERVED
+        requests = status != RequestStatus.NOT_A_REQUEST
+        served = status == RequestStatus.SERVED
         globals_ = np.array(
             [
-                state.time,
-                float(np.sum(state.request_status == RequestStatus.PENDING)),
-                float(sum(v.used for v in state.vehicles)),
+                info.time,
+                float(np.sum(status == RequestStatus.PENDING)),
+                float(sum(v.used for v in fleet)),
                 float(served.sum() / max(int(requests.sum()), 1)),
             ],
             dtype=np.float32,

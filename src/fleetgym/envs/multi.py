@@ -40,6 +40,7 @@ from fleetgym.interfaces.observations import (
     NODE_FEATURES,
     VEHICLE_FEATURES,
     PaddedGraphObservation,
+    make_observation,
 )
 from fleetgym.sim.decisions import Dispatch
 from fleetgym.sim.engine import Epoch
@@ -116,7 +117,10 @@ class _MultiBase:
     def state(self) -> NDArray[np.float32]:
         """Global state for a centralized critic: all nodes, all vehicles and global features."""
         sim = self.env.simulator
-        obs = self.env.observations.build(sim, None, np.zeros(self.env.interface.n_actions, bool))
+        # The global state keeps the padded-graph layout whatever the agents' builder is.
+        n_actions = self.env.interface.n_actions
+        builder = PaddedGraphObservation(self.env.max_nodes, self.env.max_vehicles, n_actions)
+        obs = builder.build(sim.info, None, np.zeros(n_actions, bool))
         return np.concatenate(
             [
                 obs["nodes"].ravel(),
@@ -281,8 +285,11 @@ class FleetGymParallelEnv(_MultiBase, ParallelEnv[str, Obs, int]):
         self.conflict_penalty = conflict_penalty
         self.render_mode = self.env.render_mode
         self.noop = self.env.interface.n_actions
-        self._builder = PaddedGraphObservation(
-            self.env.max_nodes, self.env.max_vehicles, self.noop + 1
+        self._builder = make_observation(
+            self.env.problem_spec.decisions,
+            self.env.max_nodes,
+            self.env.max_vehicles,
+            self.noop + 1,
         )
         self._observation_space = self._builder.space
         self._action_space = gym.spaces.Discrete(self.noop + 1)
@@ -316,7 +323,7 @@ class FleetGymParallelEnv(_MultiBase, ParallelEnv[str, Obs, int]):
             mask = self._mask(agent)
             perspective = sim.state.vehicles[_vehicle(agent)]
             out[agent] = self._builder.build(
-                sim, Epoch(sim.state.time, "vehicle_idle", perspective.index), mask
+                sim.info, Epoch(sim.state.time, "vehicle_idle", perspective.index), mask
             )
         return out
 
@@ -408,7 +415,7 @@ class FleetGymParallelEnv(_MultiBase, ParallelEnv[str, Obs, int]):
         for agent in live:
             if agent not in observations:
                 observations[agent] = self._builder.build(
-                    sim,
+                    sim.info,
                     Epoch(sim.state.time, "vehicle_idle", _vehicle(agent)),
                     np.eye(self.noop + 1, dtype=bool)[self.noop],
                 )

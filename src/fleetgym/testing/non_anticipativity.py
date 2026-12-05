@@ -3,7 +3,9 @@
 At every decision epoch of an episode, `check_non_anticipativity` forks the environment
 (`FleetGymEnv.fork`), which keeps the state and every revealed value but redraws everything still
 hidden. The observation, the action mask and the agent-facing ``info`` fields must be identical in
-the original and in each fork; if they are not, some unrevealed value leaked into them.
+the original and in each fork; if they are not, some unrevealed value leaked into them. With
+planned routing, the routing rule's insertion of the request being decided must be identical too
+(a rule that reads hidden values is caught even when the mask does not show it).
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import numpy as np
 from fleetgym.baselines.protocol import Policy
 from fleetgym.envs.env import FleetGymEnv
 from fleetgym.errors import FleetGymError
+from fleetgym.sim.planned import PlannedRoutingSimulator
 
 __all__ = ["AnticipationError", "check_non_anticipativity", "check_policy_non_anticipative"]
 
@@ -62,11 +65,26 @@ def check_non_anticipativity(
             for key in _INFO_KEYS:
                 if not _same(info[key], fork_info[key]):
                     raise AnticipationError(f"info[{key!r}] at epoch {step} depends on hidden data")
+            if _insertion(env) != _insertion(fork):
+                raise AnticipationError(
+                    f"the routing rule's insertion at epoch {step} depends on hidden data"
+                )
         action = int(rng.choice(np.flatnonzero(env.action_masks())))
         obs, _, terminated, truncated, info = env.step(action)
         if terminated or truncated:
             return step + 1
     raise RuntimeError(f"episode did not end within {max_steps} steps")
+
+
+def _insertion(env: FleetGymEnv) -> object:
+    """The routing rule's insertion of the request decided now (planned routing only)."""
+    epoch = env._epoch  # pyright: ignore[reportPrivateUsage]
+    sim = env.simulator
+    if not isinstance(sim, PlannedRoutingSimulator) or epoch is None or epoch.node is None:
+        return None
+    if epoch.kind != "request":
+        return None
+    return sim.insertion(epoch.node)
 
 
 def check_policy_non_anticipative(

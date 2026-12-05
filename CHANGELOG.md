@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Extension points (ADR 0032, M17): `fg.register_arrival_process` (`ArrivalProcess`),
+  `fg.register_routing_rule` (`RoutingRule`), `fg.register_observation` (`ObservationBuilder`,
+  chosen by the new `decisions.observation: {builder: padded_graph}`) and
+  `fg.register_cost_component` (`CostComponent`, with an optional `validator=` function). The
+  built-ins (`poisson`, `nhpp`, `cheapest_insertion`, `padded_graph`) go through the same
+  registries. Custom cost components without a validator function are listed in
+  `ValidationReport.unvalidated` and in report cards (`unvalidated_costs`).
+- `check_non_anticipativity` also compares the routing rule's insertion of the request being
+  decided between an episode and its forks.
+- Design for the publication milestones M16 to M27: proposal 0004 and ADRs 0028 to 0034.
 - Example `09_vrp_vcsd`: two new sections, writing your own policies (largest demand, demand per
   unit of distance) and training MaskablePPO on a fixed-size state padded with zeros up to a
   maximum number of customers, with vehicles deciding one at a time. The example now needs
@@ -18,6 +28,10 @@ All notable changes to this project are documented here. The format follows
   curves; example `09_vrp_vcsd` trains both on its fixed-size state, with a validation set.
 
 ### Changed
+- Every spec now dumps `decisions.observation`, so every registered hash changed; environment IDs
+  are not bumped before the paper's release (ADR 0033). Observations and event logs are unchanged.
+- Observation builders read the information state only (`build(info, epoch, action_mask)`
+  instead of `build(sim, ...)`); simulators return their costs through `Simulator.take_costs`.
 - The `sb3` extra adds `tqdm` and `rich`, for SB3's progress bar (`learn(..., progress_bar=True)`).
 
 ### Fixed

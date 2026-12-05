@@ -67,6 +67,7 @@ def report_card(
         "versions": _versions(),
         "platform": {"system": platform.system(), "machine": platform.machine()},
         "training": training or {},
+        "unvalidated_costs": list(evaluation.unvalidated_costs),
     }
     if evaluation.anticipative:
         card["kind"] = "perfect-information bound" if bound else "perfect-information heuristic"

@@ -274,7 +274,7 @@
     },
     "DecisionsSpec": {
       "additionalProperties": false,
-      "description": "When the agent decides and what it decides.\n\nAttributes\n----------\nepochs\n    ``on_event``: when a vehicle becomes idle or a request arrives (time-ordered).\n    ``sequential``: one vehicle builds its whole route before the next starts (static\n    problems only). ``periodic``: every ``period`` time units. ``hybrid``: reserved.\ninterface\n    Name of the action interface.\nrouting\n    Built-in routing rule for interfaces that do not route themselves.\ncommitment\n    ``next_stop``: a vehicle commits only to its next destination. ``diversion``: reserved.\nrequest_epochs\n    When the request interfaces (``accept_reject``, ``assign``) decide on a released\n    request. ``on_release``: at once. ``on_vehicle_arrival``: at the next arrival of a vehicle\n    at a node, all requests released since then one by one in release order, as in Ulmer et\n    al.; while a vehicle waits with nothing planned, at once (the waiting vehicle can act).",
+      "description": "When the agent decides and what it decides.\n\nAttributes\n----------\nepochs\n    ``on_event``: when a vehicle becomes idle or a request arrives (time-ordered).\n    ``sequential``: one vehicle builds its whole route before the next starts (static\n    problems only). ``periodic``: every ``period`` time units. ``hybrid``: reserved.\ninterface\n    Name of the action interface.\nrouting\n    Built-in routing rule for interfaces that do not route themselves.\ncommitment\n    ``next_stop``: a vehicle commits only to its next destination. ``diversion``: reserved.\nobservation\n    Observation builder (``padded_graph`` by default; custom builders: ADR 0032).\nrequest_epochs\n    When the request interfaces (``accept_reject``, ``assign``) decide on a released\n    request. ``on_release``: at once. ``on_vehicle_arrival``: at the next arrival of a vehicle\n    at a node, all requests released since then one by one in release order, as in Ulmer et\n    al.; while a vehicle waits with nothing planned, at once (the waiting vehicle can act).",
       "properties": {
         "epochs": {
           "default": "on_event",
@@ -334,6 +334,9 @@
           ],
           "title": "Request Epochs",
           "type": "string"
+        },
+        "observation": {
+          "$ref": "#/$defs/ObservationSpec"
         }
       },
       "title": "DecisionsSpec",
@@ -1396,6 +1399,20 @@
         }
       },
       "type": "object"
+    },
+    "ObservationSpec": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "Padded node, vehicle and global feature arrays",
+          "properties": {
+            "builder": {
+              "const": "padded_graph"
+            }
+          },
+          "type": "object"
+        }
+      ]
     },
     "RateProfile": {
       "additionalProperties": false,

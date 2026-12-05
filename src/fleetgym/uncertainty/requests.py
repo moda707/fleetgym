@@ -34,13 +34,14 @@ from scipy import stats
 from fleetgym.errors import ConfigError, FleetGymError
 from fleetgym.spec.binding import BoundProblem
 from fleetgym.spec.models import DistSpec, ProblemSpec
-from fleetgym.uncertainty.arrivals import poisson_arrivals, thinned_arrivals
+from fleetgym.uncertainty.arrivals import ARRIVAL_CLASSES, ArrivalProcess
 from fleetgym.uncertainty.distributions import normal_mixture_points
 from fleetgym.uncertainty.sampling import distribution_at
 from fleetgym.uncertainty.streams import StreamFactory
 
 __all__ = [
     "RequestOverflowError",
+    "arrival_process",
     "arrival_window",
     "resample_future_requests",
     "sample_requests",
@@ -53,6 +54,14 @@ class RequestOverflowError(FleetGymError):
 
 def _error(spec: ProblemSpec, path: str, message: str) -> ConfigError:
     return ConfigError(message, source=spec.source, key_path=path)
+
+
+def arrival_process(problem: BoundProblem) -> ArrivalProcess:
+    """The configured arrival process (spec or instance), built from its parameters."""
+    assert problem.dynamics is not None
+    arrivals = problem.dynamics.arrivals
+    assert arrivals is not None  # binding resolves it (spec or instance)
+    return ARRIVAL_CLASSES.get(arrivals.name)(arrivals.params)
 
 
 def arrival_window(problem: BoundProblem) -> tuple[float, float]:
@@ -74,8 +83,9 @@ def arrival_window(problem: BoundProblem) -> tuple[float, float]:
     ends: list[float] = []
     if dyn.cutoff is not None:
         ends.append(float(dyn.cutoff))
-    if dyn.arrivals.name == "nhpp":
-        ends.append(float(dyn.arrivals.params.model_dump()["profile"]["breaks"][-1]))
+    process_end = arrival_process(problem).end()
+    if process_end is not None:
+        ends.append(process_end)
     instance = problem.instance
     # No request arrives after the depot closes or the shift ends.
     if instance.time_windows is not None:
@@ -155,13 +165,7 @@ def sample_requests(problem: BoundProblem, seed: int) -> dict[str, NDArray[np.fl
     instance = problem.instance
     streams = StreamFactory(seed)
     start, end = arrival_window(problem)
-    arrivals = dyn.arrivals.params.model_dump()
-    rng = streams.generator("dynamics.arrivals")
-    if dyn.arrivals.name == "poisson":
-        times = poisson_arrivals(rng, float(arrivals["rate"]), start, end)
-    else:
-        profile = arrivals["profile"]
-        times = thinned_arrivals(rng, profile["breaks"], profile["rates"], start, end)
+    times = arrival_process(problem).sample(streams.generator("dynamics.arrivals"), start, end)
     overflow = times[dyn.max_requests :]
     times = times[: dyn.max_requests]
     if overflow.size and dyn.overflow == "error":
@@ -267,13 +271,7 @@ def resample_future_requests(
     future_slots = np.flatnonzero(~known)
     _, end = arrival_window(problem)
     streams = StreamFactory(fresh_problem_seed)
-    rng = streams.generator("dynamics.arrivals")
-    arrivals = dyn.arrivals.params.model_dump()
-    if dyn.arrivals.name == "poisson":
-        times = poisson_arrivals(rng, float(arrivals["rate"]), now, end)
-    else:
-        profile = arrivals["profile"]
-        times = thinned_arrivals(rng, profile["breaks"], profile["rates"], now, end)
+    times = arrival_process(problem).sample(streams.generator("dynamics.arrivals"), now, end)
     times = times[times > now]
     keep = min(times.size, future_slots.size)
     overflow = times[keep:]

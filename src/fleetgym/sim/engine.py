@@ -71,6 +71,7 @@ from fleetgym.constraints.base import CONSTRAINT_CLASSES, Constraint
 from fleetgym.errors import ConfigError, FleetGymError, InfeasibleActionError, NotInScopeError
 from fleetgym.eventlog import EventLog
 from fleetgym.network.base import Network
+from fleetgym.sim.costs import make_cost_components
 from fleetgym.sim.decisions import Decision, Dispatch, EndRoute, RecourseChoice, Wait
 from fleetgym.sim.events import Event, EventKind
 from fleetgym.sim.info_state import DEPOT, InformationState, TimingRules
@@ -176,6 +177,7 @@ class Simulator:
         self.problem = problem
         self.network = network
         self.log = log if log is not None else EventLog()
+        self.custom_costs = make_cost_components(spec.objective.components())
         self._check_scope()
         self.mode: Literal["sequential", "on_event"] = (
             "sequential" if spec.decisions.epochs == "sequential" else "on_event"
@@ -712,11 +714,33 @@ class Simulator:
 
     def _transition(self) -> Transition:
         epoch = self._advance()
-        return Transition(
-            epoch=epoch,
-            costs=self.state.take_pending_costs(),
-            vehicle_costs=self.state.take_pending_vehicle_costs(),
-        )
+        costs, vehicle_costs = self.take_costs()
+        return Transition(epoch=epoch, costs=costs, vehicle_costs=vehicle_costs)
+
+    def take_costs(self) -> tuple[dict[str, float], dict[int, dict[str, float]]]:
+        """Return and clear the costs realized since the last epoch, in total and per vehicle.
+
+        Custom cost components are charged first, for the event-log rows added since the last
+        call (ADR 0032).
+        """
+        state = self.state
+        if self.custom_costs:
+            info = self.info
+            for row in self.log.rows[state.cost_cursor :]:
+                if row["kind"] == "cost":
+                    continue
+                for name, component in self.custom_costs:
+                    amount = float(component.cost(row, info))
+                    time = row.get("time")
+                    self._charge(
+                        state.time if time is None else float(time),
+                        name,
+                        amount,
+                        row.get("vehicle"),
+                        row.get("node"),
+                    )
+            state.cost_cursor = len(self.log)
+        return state.take_pending_costs(), state.take_pending_vehicle_costs()
 
     def _execute(self, decision: Decision) -> None:
         """Validate and carry out one vehicle decision (no advancing)."""

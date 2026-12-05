@@ -47,6 +47,7 @@ from fleetgym.errors import ValidationFailure
 from fleetgym.eventlog import EventLog
 from fleetgym.spec.binding import bind
 from fleetgym.spec.models import ProblemSpec
+from fleetgym.spec.registries import COST_COMPONENTS
 from fleetgym.uncertainty.scenario import Scenario, episode_instance
 
 __all__ = ["ValidationReport", "Violation", "validate"]
@@ -86,6 +87,9 @@ class ValidationReport:
         Sum of logged rewards.
     expected_return
         Minus the weighted recomputed cost (and logged invalid-action penalties).
+    unvalidated
+        Custom cost components without a validator function: their logged amounts are taken as
+        they are (ADR 0032).
     """
 
     violations: list[Violation] = field(default_factory=list)
@@ -93,6 +97,7 @@ class ValidationReport:
     logged_costs: dict[str, float] = field(default_factory=dict)
     episode_return: float = 0.0
     expected_return: float = 0.0
+    unvalidated: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -937,6 +942,15 @@ def validate(
                 Violation("coverage", f"nodes {untouched} are neither served nor unserved")
             )
 
+    for component in spec.objective.components():
+        entry = COST_COMPONENTS.get(component)
+        if not entry.custom:
+            continue
+        if entry.validator is None:
+            costs[component] = logged.get(component, 0.0)
+            report.unvalidated.append(component)
+        else:
+            costs[component] = float(entry.validator(log.rows, instance))
     for component in sorted(costs.keys() | logged.keys()):
         a, b = costs.get(component, 0.0), logged.get(component, 0.0)
         if not _close(a, b, max(tol, 1e-9)):

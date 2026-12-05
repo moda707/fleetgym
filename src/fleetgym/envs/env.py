@@ -22,7 +22,7 @@ from fleetgym.data.readers import read_instance
 from fleetgym.errors import ConfigError, InfeasibleActionError, NotInScopeError
 from fleetgym.eventlog import EventLog
 from fleetgym.interfaces.base import INTERFACE_CLASSES, ActionInterface
-from fleetgym.interfaces.observations import PaddedGraphObservation
+from fleetgym.interfaces.observations import ObservationBuilder, make_observation
 from fleetgym.interfaces.rewards import RewardModel
 from fleetgym.network.base import Network, build_network
 from fleetgym.sim.decisions import RecourseChoice, Wait
@@ -273,8 +273,8 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             self.max_vehicles,
             wait=spec.dynamics is not None and spec.decisions.interface == "next_node",
         )
-        self.observations = PaddedGraphObservation(
-            self.max_nodes, self.max_vehicles, self.interface.n_actions
+        self.observations: ObservationBuilder = make_observation(
+            spec.decisions, self.max_nodes, self.max_vehicles, self.interface.n_actions
         )
         self.action_space = self.interface.action_space  # pyright: ignore[reportAttributeAccessIssue]
         self.observation_space = self.observations.space  # pyright: ignore[reportAttributeAccessIssue]
@@ -433,8 +433,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         self._monitor.reset()
         self._epoch = self._sim.start()
         # Costs realized before the first decision count in the first step's reward.
-        self._carry_costs = self._sim.state.take_pending_costs()
-        self._carry_vehicle_costs = self._sim.state.take_pending_vehicle_costs()
+        self._carry_costs, self._carry_vehicle_costs = self._sim.take_costs()
         # An episode has at least one step: if nothing can be decided, action 0 ends it.
         self._final_step_pending = self._epoch is None
         self._mask = self._current_mask()
@@ -547,7 +546,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         """The observation from ``vehicle``'s point of view, with ``mask`` as its action mask."""
         sim = self.simulator
         perspective = Epoch(sim.state.time, "vehicle_idle", vehicle)
-        return self.observations.build(sim, perspective, mask)
+        return self.observations.build(sim.info, perspective, mask)
 
     def _finish_step(
         self, transition: Transition, repaired: bool, chosen: int | None
@@ -757,7 +756,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         return self.interface.explain(action, self._mask, self.simulator, self._epoch)
 
     def _observation(self) -> dict[str, NDArray[Any]]:
-        return self.observations.build(self.simulator, self._epoch, self._mask)
+        return self.observations.build(self.simulator.info, self._epoch, self._mask)
 
     def _info(self, costs: dict[str, float]) -> dict[str, Any]:
         sim = self.simulator

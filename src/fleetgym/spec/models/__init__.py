@@ -1,6 +1,6 @@
 """Pydantic models for each section of a `ProblemSpec`."""
 
-from fleetgym.spec.models.base import FrozenModel, InstanceRef
+from fleetgym.spec.models.base import FrozenModel, InstanceRef, NoParams
 from fleetgym.spec.models.distributions import DistSpec, Revelation, UncertainSpec
 from fleetgym.spec.models.problem import ENV_ID_PATTERN, ProblemSpec
 from fleetgym.spec.models.sections import (
@@ -37,6 +37,7 @@ __all__ = [
     "InstanceRef",
     "Meta",
     "NetworkSpec",
+    "NoParams",
     "ObjectiveSpec",
     "PluginEntry",
     "ProblemSpec",

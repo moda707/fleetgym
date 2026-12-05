@@ -18,6 +18,7 @@ Third-party plugins register here, for example::
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -34,6 +35,7 @@ __all__ = [
     "FAILURE_TYPES",
     "INTERFACES",
     "NETWORKS",
+    "OBSERVATIONS",
     "RECOURSE_RULES",
     "ROUTING_RULES",
     "UNCERTAINTY_SOURCES",
@@ -53,11 +55,18 @@ class PluginEntry:
         True for features declared in the design but not implemented in this version.
     description
         One-line description shown in the JSON Schema.
+    custom
+        True for cost components registered by users (charged from events, ADR 0032).
+    validator
+        For custom cost components: recomputes the episode total from the event-log rows and
+        the instance, for the independent validator.
     """
 
     params: type[FrozenModel]
     reserved: bool = False
     description: str = ""
+    custom: bool = False
+    validator: Callable[..., float] | None = None
 
 
 DISTRIBUTIONS: Registry[PluginEntry] = Registry("distribution")
@@ -67,6 +76,7 @@ ARRIVAL_PROCESSES: Registry[PluginEntry] = Registry("arrival process")
 RECOURSE_RULES: Registry[PluginEntry] = Registry("recourse rule")
 INTERFACES: Registry[PluginEntry] = Registry("action interface")
 ROUTING_RULES: Registry[PluginEntry] = Registry("routing rule")
+OBSERVATIONS: Registry[PluginEntry] = Registry("observation builder")
 
 #: Uncertainty source names (``uncertainty.<source>``). The params model is unused (empty).
 UNCERTAINTY_SOURCES: Registry[PluginEntry] = Registry("uncertainty source")

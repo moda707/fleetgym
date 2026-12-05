@@ -63,6 +63,10 @@ class FrozenModel(BaseModel):
     )
 
 
+class NoParams(FrozenModel):
+    """Parameters of a plugin that takes none."""
+
+
 # --------------------------------------------------------------------------- frozen containers
 
 

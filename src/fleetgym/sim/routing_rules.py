@@ -1,4 +1,6 @@
-"""Built-in routing rules for interfaces that do not route (``accept_reject``, ``assign``).
+"""Routing rules for interfaces that do not route (``accept_reject``, ``assign``).
+
+Custom rules subclass `RoutingRule` and register with `register_routing_rule` (ADR 0032).
 
 ``cheapest_insertion`` (plan Q27: it lives here, and the `CheapestInsertion` baseline wraps it)
 inserts a request into a vehicle's planned route at the position that adds the least distance,
@@ -11,13 +13,34 @@ plan stays feasible.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
+from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
 
-__all__ = ["Anchor", "Insertion", "RouteRules", "best_insertion", "plan_feasible"]
+from fleetgym.errors import ConfigError
+from fleetgym.plugins import Registry
+from fleetgym.spec.models import FrozenModel, NoParams, PluginEntry
+from fleetgym.spec.registries import ROUTING_RULES
+
+if TYPE_CHECKING:
+    from fleetgym.sim.info_state import InformationState
+
+__all__ = [
+    "ROUTING_CLASSES",
+    "Anchor",
+    "CheapestInsertion",
+    "Insertion",
+    "RouteRules",
+    "RoutingRule",
+    "best_insertion",
+    "make_routing_rule",
+    "plan_feasible",
+    "register_routing_rule",
+]
 
 _TOL = 1e-9
 
@@ -123,3 +146,105 @@ def best_insertion(
             if plan_feasible(rules, anchor, [*plan[:pos], node, *plan[pos:]]):
                 best = Insertion(v, pos, cost)
     return best if best is None or math.isfinite(best.cost) else None
+
+
+class RoutingRule(ABC):
+    """Where a planned-routing interface inserts an accepted request.
+
+    A rule sees what the decision maker knows: the information state, and plans, anchors and
+    feasibility rules built from known values. `check_non_anticipativity` compares its insertions
+    on forks, so a rule that reaches hidden values is caught.
+
+    Parameters
+    ----------
+    params
+        The rule's parameters (the model given at registration, with its defaults).
+    """
+
+    name: ClassVar[str]
+
+    def __init__(self, params: FrozenModel) -> None:
+        self.params: Any = params
+
+    @abstractmethod
+    def insert(
+        self,
+        info: InformationState,
+        rules: RouteRules,
+        anchors: Sequence[Anchor],
+        plans: Sequence[Sequence[int]],
+        node: int,
+        vehicles: Sequence[int],
+    ) -> Insertion | None:
+        """Where to insert ``node`` among ``vehicles``' plans, or ``None`` if nowhere.
+
+        The returned plan must stay feasible (`plan_feasible`); the simulator checks it.
+        """
+
+
+#: Implementations of the rules named in ``decisions.routing``.
+ROUTING_CLASSES: Registry[type[RoutingRule]] = Registry("routing rule implementation")
+
+
+def register_routing_rule(
+    name: str, *, params: type[FrozenModel] = NoParams, description: str = ""
+) -> Callable[[type[RoutingRule]], type[RoutingRule]]:
+    """Register a custom routing rule: its spec parameter model and its class.
+
+    Examples
+    --------
+    >>> @register_routing_rule("my_append_last")  # doctest: +SKIP
+    ... class AppendLast(RoutingRule):
+    ...     def insert(self, info, rules, anchors, plans, node, vehicles):
+    ...         for v in vehicles:
+    ...             if plan_feasible(rules, anchors[v], [*plans[v], node]):
+    ...                 return Insertion(v, len(plans[v]), 0.0)
+    ...         return None
+    """
+
+    def decorator(cls: type[RoutingRule]) -> type[RoutingRule]:
+        if name in ROUTING_RULES:
+            raise ConfigError(f"routing rule {name!r} is already registered")
+        ROUTING_RULES.register(name, PluginEntry(params, description=description))
+        ROUTING_CLASSES.register(name, cls)
+        cls.name = name
+        return cls
+
+    return decorator
+
+
+def make_routing_rule(name: str) -> RoutingRule:
+    """The rule registered as ``name``, built with its parameter defaults.
+
+    Raises
+    ------
+    ConfigError
+        If the rule's parameters have no defaults (rule parameters in specs come with the
+        decision composition of ADR 0028).
+    """
+    try:
+        params = ROUTING_RULES.get(name).params()
+    except ValueError as exc:
+        raise ConfigError(
+            f"decisions.routing: rule {name!r} needs parameters, which specs cannot give yet"
+        ) from exc
+    return ROUTING_CLASSES.get(name)(params)
+
+
+@ROUTING_CLASSES.register("cheapest_insertion")
+class CheapestInsertion(RoutingRule):
+    """`best_insertion`: the cheapest feasible position over the given vehicles."""
+
+    name = "cheapest_insertion"
+
+    def insert(
+        self,
+        info: InformationState,
+        rules: RouteRules,
+        anchors: Sequence[Anchor],
+        plans: Sequence[Sequence[int]],
+        node: int,
+        vehicles: Sequence[int],
+    ) -> Insertion | None:
+        """The cheapest feasible insertion (ties: lowest vehicle, then earliest position)."""
+        return best_insertion(rules, anchors, plans, node, vehicles)

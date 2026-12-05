@@ -29,6 +29,7 @@ from fleetgym.spec.models.base import (
     FrozenModel,
     InstanceRef,
     NonNegativeOrRef,
+    NoParams,
     PositiveOrRef,
     ReservedParams,
     StatusLiteral,
@@ -43,6 +44,7 @@ from fleetgym.spec.registries import (
     FAILURE_TYPES,
     INTERFACES,
     NETWORKS,
+    OBSERVATIONS,
     RECOURSE_RULES,
     ROUTING_RULES,
     PluginEntry,
@@ -73,8 +75,7 @@ NonNegativeFloat = Annotated[float, Field(ge=0.0)]
 PositiveInt = Annotated[int, Field(gt=0)]
 
 
-class _NoParams(FrozenModel):
-    """Plugin without parameters."""
+_NoParams = NoParams
 
 
 # --------------------------------------------------------------------------- meta
@@ -596,6 +597,19 @@ ROUTING_RULES.register(
     PluginEntry(_NoParams, description="Insert at the cheapest feasible position"),
 )
 
+OBSERVATIONS.register(
+    "padded_graph",
+    PluginEntry(_NoParams, description="Padded node, vehicle and global feature arrays"),
+)
+
+
+class ObservationSpec(FlatPluginModel):
+    """Observation builder, flat in YAML: ``{builder: padded_graph}``."""
+
+    discriminator: ClassVar[str] = "builder"
+    registry = OBSERVATIONS
+
+
 #: Interfaces whose routing is done by a built-in rule (``decisions.routing`` is required).
 INTERFACES_NEEDING_ROUTING = frozenset({"accept_reject", "assign"})
 
@@ -615,6 +629,8 @@ class DecisionsSpec(FrozenModel):
         Built-in routing rule for interfaces that do not route themselves.
     commitment
         ``next_stop``: a vehicle commits only to its next destination. ``diversion``: reserved.
+    observation
+        Observation builder (``padded_graph`` by default; custom builders: ADR 0032).
     request_epochs
         When the request interfaces (``accept_reject``, ``assign``) decide on a released
         request. ``on_release``: at once. ``on_vehicle_arrival``: at the next arrival of a vehicle
@@ -628,6 +644,9 @@ class DecisionsSpec(FrozenModel):
     routing: str | None = None
     commitment: Literal["next_stop", "diversion"] = "next_stop"
     request_epochs: Literal["on_release", "on_vehicle_arrival"] = "on_release"
+    observation: ObservationSpec = Field(
+        default_factory=lambda: ObservationSpec.model_validate({"builder": "padded_graph"})
+    )
 
     @model_validator(mode="after")
     def _consistent(self) -> DecisionsSpec:

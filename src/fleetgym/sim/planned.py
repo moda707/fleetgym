@@ -37,11 +37,18 @@ from numpy.typing import NDArray
 from fleetgym.errors import ConfigError, InfeasibleActionError, InstanceError, NotInScopeError
 from fleetgym.eventlog import EventLog
 from fleetgym.network.base import Network
+from fleetgym.plugins import PluginError
 from fleetgym.sim.decisions import Accept, Assign, Decision, OutsourceRequest, Reject
 from fleetgym.sim.engine import Epoch, Simulator, Transition
 from fleetgym.sim.events import Event, EventKind
 from fleetgym.sim.info_state import DEPOT
-from fleetgym.sim.routing_rules import Anchor, Insertion, RouteRules, best_insertion
+from fleetgym.sim.routing_rules import (
+    Anchor,
+    Insertion,
+    RouteRules,
+    make_routing_rule,
+    plan_feasible,
+)
 from fleetgym.sim.state import RequestStatus, SimState, VehicleState, VehicleStatus
 from fleetgym.spec.binding import BoundProblem
 from fleetgym.uncertainty.scenario import Scenario
@@ -49,6 +56,12 @@ from fleetgym.uncertainty.scenario import Scenario
 __all__ = ["PlannedRoutingSimulator"]
 
 _TOL = 1e-9
+
+
+def _inserted(plans: list[list[int]], insertion: Insertion, node: int) -> list[int]:
+    plan = list(plans[insertion.vehicle])
+    plan.insert(insertion.position, node)
+    return plan
 
 
 class PlannedRoutingSimulator(Simulator):
@@ -116,6 +129,8 @@ class PlannedRoutingSimulator(Simulator):
             max_duration=duration,
             shift_end=self.shift_end,
         )
+        assert spec.decisions.routing is not None  # required by the planned interfaces
+        self.routing_rule = make_routing_rule(spec.decisions.routing)
         self.outsourcing = spec.constraints.items.get("outsourcing")
         self.state.request_status[np.isinf(self.release)] = RequestStatus.NOT_RELEASED
         late = (self.release > self.shift_start + _TOL) & np.isfinite(self.release)
@@ -261,7 +276,18 @@ class PlannedRoutingSimulator(Simulator):
             and not (v.status == VehicleStatus.TRAVELING and v.node == DEPOT)
         ]
         vehicles = active if vehicle is None else [vehicle] if vehicle in active else []
-        return best_insertion(rules or self.rules, anchors, plans, node, vehicles)
+        rules = rules or self.rules
+        found = self.routing_rule.insert(self.info, rules, anchors, plans, node, vehicles)
+        if found is not None and not (
+            found.vehicle in vehicles
+            and 0 <= found.position <= len(plans[found.vehicle])
+            and plan_feasible(rules, anchors[found.vehicle], _inserted(plans, found, node))
+        ):
+            raise PluginError(
+                f"routing rule {self.routing_rule.name!r} returned an infeasible insertion "
+                f"{found} of node {node}"
+            )
+        return found
 
     def _first_unfit(self, nodes: list[int], rules: RouteRules) -> int | None:
         """Dry run: insert ``nodes`` in order into copies of the plans; the first that fails."""
@@ -337,11 +363,8 @@ class PlannedRoutingSimulator(Simulator):
                 raise InfeasibleActionError(f"request {node} has no feasible insertion{where}")
         state.active_vehicle = None
         epoch = self._advance()
-        return Transition(
-            epoch=epoch,
-            costs=state.take_pending_costs(),
-            vehicle_costs=state.take_pending_vehicle_costs(),
-        )
+        costs, vehicle_costs = self.take_costs()
+        return Transition(epoch=epoch, costs=costs, vehicle_costs=vehicle_costs)
 
     # ------------------------------------------------------------------ internals
 

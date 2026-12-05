@@ -14,6 +14,7 @@ from fleetgym.envs.factory import make_any
 from fleetgym.errors import ValidationFailure
 from fleetgym.eval.metrics import Summary, summarize
 from fleetgym.spec import ProblemSpec
+from fleetgym.spec.registries import COST_COMPONENTS
 from fleetgym.testing.validator import validate
 
 __all__ = ["Evaluation", "evaluate"]
@@ -29,6 +30,7 @@ class Evaluation:
     anticipative: bool
     seeds: list[int]
     episodes: list[Episode] = field(default_factory=list)
+    unvalidated_costs: list[str] = field(default_factory=list)
 
     @property
     def summary(self) -> Summary:
@@ -76,6 +78,11 @@ def evaluate(
         policy=chosen.name,
         anticipative=chosen.anticipative,
         seeds=list(seeds),
+        unvalidated_costs=[
+            c
+            for c in spec.objective.components()
+            if COST_COMPONENTS.get(c).custom and COST_COMPONENTS.get(c).validator is None
+        ],
     )
     for seed in seeds:
         episode = run_episode(environment, chosen, seed=seed)

@@ -8,16 +8,92 @@
 
 Arrivals are generated on ``[start, end)``; the cutoff truncates the window (plan Q25: requests
 after the cutoff are not generated).
+
+Custom processes subclass `ArrivalProcess` and register with `register_arrival_process` (ADR 0032).
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from abc import ABC, abstractmethod
+from collections.abc import Callable, Sequence
+from typing import Any, ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
 
-__all__ = ["expected_count", "piecewise_rate", "poisson_arrivals", "thinned_arrivals"]
+from fleetgym.errors import ConfigError
+from fleetgym.plugins import Registry
+from fleetgym.spec.models import FrozenModel, PluginEntry
+from fleetgym.spec.registries import ARRIVAL_PROCESSES
+
+__all__ = [
+    "ARRIVAL_CLASSES",
+    "ArrivalProcess",
+    "NHPPArrivals",
+    "PoissonArrivals",
+    "expected_count",
+    "piecewise_rate",
+    "poisson_arrivals",
+    "register_arrival_process",
+    "thinned_arrivals",
+]
+
+
+class ArrivalProcess(ABC):
+    """A request arrival process.
+
+    Forks redraw the arrivals after the current time with a fresh call to `sample` on
+    ``[now, end)``, so the process must have independent increments (as Poisson processes do):
+    what happens after ``now`` may not depend on the arrivals before it.
+
+    Parameters
+    ----------
+    params
+        The validated parameters from the spec or the instance (the model given at registration).
+    """
+
+    name: ClassVar[str]
+
+    def __init__(self, params: FrozenModel) -> None:
+        self.params: Any = params
+
+    @abstractmethod
+    def sample(self, rng: np.random.Generator, start: float, end: float) -> NDArray[np.float64]:
+        """Sorted arrival times on ``[start, end)``, drawn from ``rng`` only."""
+
+    def end(self) -> float | None:
+        """Time after which the process has no arrivals (``None``: no end of its own)."""
+        return None
+
+
+#: Implementations of the arrival processes named in ``dynamics.arrivals.process``.
+ARRIVAL_CLASSES: Registry[type[ArrivalProcess]] = Registry("arrival process implementation")
+
+
+def register_arrival_process(
+    name: str, *, params: type[FrozenModel], description: str = ""
+) -> Callable[[type[ArrivalProcess]], type[ArrivalProcess]]:
+    """Register a custom arrival process: its spec parameter model and its class.
+
+    Examples
+    --------
+    >>> class FixedGapParams(FrozenModel):
+    ...     gap: float
+    >>> @register_arrival_process("my_fixed_gap", params=FixedGapParams)  # doctest: +SKIP
+    ... class FixedGap(ArrivalProcess):
+    ...     def sample(self, rng, start, end):
+    ...         return np.arange(start + self.params.gap, end, self.params.gap)
+    """
+
+    def decorator(cls: type[ArrivalProcess]) -> type[ArrivalProcess]:
+        if name in ARRIVAL_PROCESSES:
+            raise ConfigError(f"arrival process {name!r} is already registered")
+        ARRIVAL_PROCESSES.register(name, PluginEntry(params, description=description))
+        ARRIVAL_CLASSES.register(name, cls)
+        cls.name = name
+        return cls
+
+    return decorator
 
 
 def poisson_arrivals(
@@ -72,3 +148,30 @@ def expected_count(
         if overlap > 0:
             total += rate * overlap
     return total
+
+
+@ARRIVAL_CLASSES.register("poisson")
+class PoissonArrivals(ArrivalProcess):
+    """Homogeneous Poisson process with ``rate`` arrivals per time unit."""
+
+    name = "poisson"
+
+    def sample(self, rng: np.random.Generator, start: float, end: float) -> NDArray[np.float64]:
+        """Exponential inter-arrival times."""
+        return poisson_arrivals(rng, float(self.params.rate), start, end)
+
+
+@ARRIVAL_CLASSES.register("nhpp")
+class NHPPArrivals(ArrivalProcess):
+    """Nonhomogeneous Poisson process with a piecewise-constant ``profile``, by thinning."""
+
+    name = "nhpp"
+
+    def sample(self, rng: np.random.Generator, start: float, end: float) -> NDArray[np.float64]:
+        """Thinning of a homogeneous process at the profile's maximum rate."""
+        profile = self.params.profile
+        return thinned_arrivals(rng, profile.breaks, profile.rates, start, end)
+
+    def end(self) -> float | None:
+        """The end of the rate profile."""
+        return float(self.params.profile.breaks[-1])
