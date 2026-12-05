@@ -6,9 +6,10 @@ import argparse
 from typing import Any
 
 from fleetgym.spec import REGISTRY, load_spec, resolve_raw
+from fleetgym.spec.explain import explain
 from fleetgym.spec.yaml_io import dump_yaml
 
-__all__ = ["add_list_parser", "add_show_parser"]
+__all__ = ["add_explain_parser", "add_list_parser", "add_show_parser"]
 
 
 def add_list_parser(subparsers: Any) -> None:
@@ -38,6 +39,20 @@ def add_show_parser(subparsers: Any) -> None:
         "--defaults", action="store_true", help="validate and include every default value"
     )
     parser.set_defaults(handler=_run_show)
+
+
+def add_explain_parser(subparsers: Any) -> None:
+    """Register ``fleetgym explain``."""
+    parser: argparse.ArgumentParser = subparsers.add_parser(
+        "explain", help="print a config as a decision problem in plain words"
+    )
+    parser.add_argument("config", help="environment ID or path to a YAML file")
+    parser.set_defaults(handler=_run_explain)
+
+
+def _run_explain(args: argparse.Namespace) -> int:
+    print(explain(load_spec(args.config)), end="")
+    return 0
 
 
 def _run_list(args: argparse.Namespace) -> int:

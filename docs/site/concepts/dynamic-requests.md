@@ -1,6 +1,7 @@
 # Requests arriving during the day
 
 ```yaml
+# base: DVRP-v1
 dynamics:
   arrivals: {process: nhpp, profile: {breaks: [0, 120, 300, 480], rates: [0.2, 0.5, 0.1]}}
   request_class:
@@ -25,7 +26,7 @@ that day (Ulmer, Mattfeld and Köster 2017). Unreleased requests are invisible t
 
 - **Request decisions** (`accept_reject`, `assign`): the agent decides on each request; a built-in
   routing rule (`cheapest_insertion`) drives the vehicles. Accept is masked exactly when no feasible
-  insertion exists. `decisions.request_epochs` says when: `on_release` (at once, the default) or
+  insertion exists. `requests.when` (in the shorthand, `request_epochs`) says when: `on_release` (at once, the default) or
   `on_vehicle_arrival` (at the next arrival of a vehicle, the requests made since then one by one
   in release order, as in Ulmer et al.; at once while a vehicle waits with nothing planned).
 - **Routing decisions** (`next_node`): requests are accepted automatically and become customers the
@@ -43,6 +44,7 @@ decisions:   # = {interface: accept_reject, routing: cheapest_insertion}
 ```
 
 ```yaml
+# needs plugin: my_near_depot (registered with fg.register_request_rule)
 decisions:   # a rule decides on requests, the agent routes
   requests: {decide: accept_reject, by: {rule: my_near_depot, radius: 40}}
   routing: {by: agent, action: next_node}

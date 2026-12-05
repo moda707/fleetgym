@@ -14,6 +14,7 @@ from fleetgym.errors import FleetGymError
 _COMMANDS = {
     "list": show.add_list_parser,
     "show": show.add_show_parser,
+    "explain": show.add_explain_parser,
     "validate": validate.add_parser,
     "schema": schema.add_parser,
     "replicate": replicate.add_parser,

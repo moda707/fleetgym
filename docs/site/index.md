@@ -8,6 +8,10 @@ has: the fleet, the constraints, what is uncertain and when it becomes known, ho
 and what it pays. **Instances**, in a published format with your own fields, carry every number.
 Changing a variant means editing YAML and data, not writing a new simulator.
 
+**New here? Write the spec of your own problem:** {doc}`guides/write-your-yaml` walks you through
+it question by question, the {doc}`reference/spec` lists every key and every allowed value, and
+{doc}`guides/papers` shows published models written as specs.
+
 - **Problems as data**: CVRP, VRPTW, stochastic demands with recourse, requests arriving during
   the day, multi-agent fleets, and your own variants, from YAML models that extend each other and
   instances that follow extensible schemas.
@@ -53,6 +57,8 @@ environments
 :maxdepth: 2
 :caption: Guides
 
+guides/write-your-yaml
+guides/papers
 guides/build-your-own-variant
 guides/stochastic-and-dynamic
 guides/baselines-and-evaluation
@@ -64,6 +70,8 @@ guides/visualization
 :maxdepth: 1
 :caption: Reference
 
+reference/spec
+reference/glossary
 reference/api
 reference/cli
 reference/design-decisions

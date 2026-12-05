@@ -56,6 +56,25 @@ class ProblemSpec(FrozenModel):
         Documentation and replication data (not hashed).
     instance_source
         Where instances come from when none is passed to the environment.
+    network
+        How distances and travel times are computed (``{type: euclidean}`` by default).
+    fleet
+        The vehicles: types, sizing (``fixed``, ``limited``, ``unlimited``) and shift.
+    constraints
+        Constraints by name (capacity, time windows, route duration, outsourcing, your own).
+    uncertainty
+        Uncertain parameters by source (``demand``, ``service_time``, ``travel_time``): their
+        distribution and when they are revealed. Absent: everything is known.
+    dynamics
+        Requests released during the day. Absent: every request is known at the start.
+    decisions
+        When decisions are taken, who takes which (the agent or a rule) and what they commit.
+    recourse
+        What happens on a failure (``capacity_failure``), by failure type.
+    objective
+        Weighted cost components, or a lexicographic order.
+    agents
+        Single agent, or one agent per vehicle.
     ev
         Reserved for the EV module (not in this version).
     """

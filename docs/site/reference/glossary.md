@@ -1,0 +1,47 @@
+# Glossary: paper terms to spec keys
+
+Terms from the vehicle routing literature and the keys that express them. Every key is described in
+the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
+
+| Term in papers | In FleetGym |
+| --- | --- |
+| Static, deterministic problem | no `uncertainty`, no `dynamics` |
+| Stochastic demands (VRPSD) | `uncertainty: {demand: {revealed: on_arrival}}` and a `recourse` rule |
+| Stochastic service or travel times | `uncertainty.service_time`, `uncertainty.travel_time` |
+| Revealed / observed / learned on arrival | `revealed: on_arrival` (also `a_priori`, `on_request`, `on_departure`, `on_completion`) |
+| Dynamic requests, online customers, stochastic requests | `dynamics` (arrival process, request attributes, `cutoff`) |
+| Early requests / late requests | customers known at the start (`dynamics.initial_requests`) / requests released during the day |
+| Early requests must be served | `dynamics.initial_requests: mandatory` |
+| Degree of dynamism | share of requests released during the day: set by the arrivals and the instance; `fleetgym.uncertainty.dynamism.degree_of_dynamism` measures it |
+| Decision epoch, decision point | `decisions.epochs` (`on_event`, `sequential`, `periodic`) |
+| Accept / reject a request (order acceptance) | `decisions.requests: {decide: accept_reject}` |
+| Assign a request to a vehicle | `decisions.requests: {decide: assign}` |
+| Next customer, routing decision | `decisions.routing: {action: next_node}` |
+| Route-based MDP, choose a route plan | `decisions.routing: {action: plan_choice}`, or `env.step_plan(SetPlan(...))` |
+| Waves, dispatching, batching at fixed times | `decisions: {epochs: periodic, routing: {action: dispatch}}` |
+| Must-go (dispatch) | requests that cannot wait for the next epoch: forced by the dispatch mask |
+| Commitment (next stop, vehicle, route) | `decisions.commitment: next_stop \| vehicle \| route` |
+| Insertion heuristic, cheapest insertion | routing rule `cheapest_insertion` (`routing: {by: {rule: cheapest_insertion}}`) |
+| Recourse, route failure | `recourse: {capacity_failure: ...}` |
+| Restock / return to the depot and come back | `remainder: come_back` |
+| Split delivery | `remainder: open` |
+| Outsourcing, third-party delivery | `remainder: outsource` (recourse) or the `outsourcing` constraint (requests) |
+| Preventive restocking | a custom recourse rule with `after_service` ({doc}`../guides/build-your-own-variant`) |
+| Multi-trip, reloading | `fleet: {multi_trip: true, reload_time: ...}` |
+| Heterogeneous fleet | several entries in `fleet.types` |
+| Fleet size fixed / limited / unlimited | `fleet.sizing` |
+| Working day, shift | `fleet.shift` |
+| Duration limit, maximum route length | `constraints.route_duration` |
+| Hard / soft time windows | `constraints.time_windows.mode` |
+| Lateness, earliness, overtime penalties | objective components `lateness`, `earliness`, `overtime` |
+| Number of vehicles first, then distance | `objective: {lexicographic: [vehicles, distance]}` |
+| Maximize served demand / served requests | `served_demand` with a negative weight / `rejected` as a cost |
+| Myopic policy | a baseline that ignores the future, for example `fleetgym.baselines.NearestNeighbor` |
+| Re-optimization | `fleetgym.baselines.pyvrp_reopt.PyVRPReoptimization` (extra `solvers`) |
+| Perfect information, hindsight bound | `fleetgym.baselines.PerfectInformation` |
+| Rollout | `fleetgym.baselines.Rollout` |
+| Common random numbers | fixed scenarios per seed: every policy sees the same realizations |
+
+Not in this version: pickup and delivery (dial-a-ride, meal delivery; decided at Gate 4),
+time-dependent travel times, electric vehicle routing with several customers, and VRP-SDO
+(selection plus routing). Using them raises `NotInScopeError` naming the feature.

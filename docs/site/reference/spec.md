@@ -1,0 +1,426 @@
+# Spec reference
+
+Every key a problem spec (YAML) can have, generated from FleetGym's models (`scripts/build_spec_reference.py`; do not edit by hand). For how to choose the keys for your problem, read {doc}`../guides/write-your-yaml` first.
+
+Keys left out take their default.
+
+**Values from the instance.** Wherever a value can be read from the instance, write `{from_instance: <field>}` (any field the instance has, for example `{from_instance: demands}`). Some keys also accept the bare `from_instance`, which reads their default field:
+
+| Key | Bare `from_instance` reads |
+| --- | --- |
+| `fleet.types.*.capacity` | `capacity` |
+| `fleet.types.*.count` | `n_vehicles` |
+| `uncertainty.demand.*` | `demands` |
+| `uncertainty.service_time.*` | `service_times` |
+| `constraints.route_duration.max` | `max_route_duration` |
+| `fleet.reload_time` | `reload_time` |
+| `constraints.outsourcing.value` | `outsourcing_costs` |
+| `dynamics.request_class.location.data` | `customer_coords` |
+
+## Top level
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `id` | text (optional) | none | Environment ID, for example ``CVRP-v1``. Optional for ad-hoc specs. |
+| `meta` | mapping with `name`, `description`, `status`, `references`, `instances`, `expected` | `{status: experimental, references: []}` | Documentation and replication data (not hashed). |
+| `instance_source` | mapping with `type`, `paths`, `format` or mapping with `type`, `collection`, `name`, `first_customers`, `drop` (optional) | none | Where instances come from when none is passed to the environment. |
+| `network` | `{type: <name>, ...}`, see [network type](#catalogue-networks) | `{type: euclidean}` | How distances and travel times are computed (``{type: euclidean}`` by default). |
+| `fleet` | mapping with `sizing`, `types`, `shift`, `multi_trip`, `reload_time`, `end_route` | required | The vehicles: types, sizing (``fixed``, ``limited``, ``unlimited``) and shift. |
+| `constraints` | mapping, see [constraints](#keyed-constraints) | (empty) | Constraints by name (capacity, time windows, route duration, outsourcing, your own). |
+| `uncertainty` | mapping, see [uncertainty](#keyed-uncertainty) | (empty) | Uncertain parameters by source (``demand``, ``service_time``, ``travel_time``): their distribution and when they are revealed. Absent: everything is known. |
+| `dynamics` | mapping with `arrivals`, `request_class`, `cutoff`, `cancellations`, `max_requests`, `overflow`, `initial_requests`, `initial_infeasible` (optional) | none | Requests released during the day. Absent: every request is known at the start. |
+| `decisions` | mapping with `epochs`, `period`, `requests`, `routing`, `commitment`, `observation` | see the section below | When decisions are taken, who takes which (the agent or a rule) and what they commit. |
+| `recourse` | mapping, see [recourse](#keyed-recourse) | (empty) | What happens on a failure (``capacity_failure``), by failure type. |
+| `objective` | mapping, see [objective](#keyed-objective) | required | Weighted cost components, or a lexicographic order. |
+| `agents` | mapping with `mode`, `api`, `reward`, `reward_mix`, `conflict` | `{mode: single, api: aec, reward: global, conflict: priority}` | Single agent, or one agent per vehicle. |
+| `ev` | `Any` | none | Reserved for the EV module (not in this version). |
+
+(meta)=
+## meta
+
+Documentation and replication data. Not hashed and never inherited through ``extends``.
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `name` | text (optional) | none | Display name. |
+| `description` | text (optional) | none | One-paragraph description. |
+| `status` | `stable` \| `experimental` \| `planned` | `experimental` | ``stable``: passes the replication suite. ``experimental``: implemented, not yet replicated. ``planned``: validates against the schema but cannot be made into an environment in this version. |
+| `references` | list of text | (empty) | Citation keys of the defining papers. |
+| `instances` | `Any` | none | Benchmark instances used for replication (free-form). |
+| `expected` | `Any` | none | Replication targets (free-form until the replication suite defines its schema). |
+
+(collectionsource)=
+## instance_source (`type: collection`)
+
+One instance of a benchmark collection with a shipped manifest, downloaded and verified.
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `type` | `collection` | `collection` | ``collection``. |
+| `collection` | text | required | Collection name: ``cvrplib/X`` or ``solomon/100`` (listed in the spec reference). |
+| `name` | text | required | Instance name in the collection's manifest, for example ``r101``. |
+| `first_customers` | integer > 0 (optional) | none | Keep only the first ``n`` customers (in file order), as papers that use subsets do. |
+| `drop` | list of `time_windows` \| `service_times` | (empty) | Instance fields to remove (``time_windows``, ``service_times``), for problems that ignore them. |
+
+(filessource)=
+## instance_source (`type: files`)
+
+Load instances from files or instance sets (relative paths resolve against the config file).
+
+A path may be an instance file (FleetGym JSON, VRPLIB or Solomon) or the folder of an instance set (`fleetgym.data.read_instance_set`); each episode draws one instance among all of them.
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `type` | `files` | `files` | `files`. |
+| `paths` | list of text | required | Instance files or instance-set folders (relative paths resolve against the config file); each episode draws one instance among all of them. |
+| `format` | `fleetgym` \| `vrplib` \| `solomon` (optional) | none | File format: `fleetgym`, `vrplib` or `solomon` (none: recognized from the file). |
+
+(fleetspec)=
+## fleet
+
+The fleet: vehicle types, sizing mode and shift.
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `sizing` | `fixed` \| `limited` \| `unlimited` | `unlimited` | ``fixed``: exactly ``count`` vehicles per type are available. ``limited``: at most ``count`` may be used. ``unlimited``: as many as needed. |
+| `types` | list of mapping with `name`, `capacity`, `count`, `fixed_cost` | (empty) | ``from_instance`` (the default): the instance's ``vehicle_types`` (capacity, count, fixed cost). Or explicit types, for quick experiments. |
+| `shift` | list of number or `from_instance` (optional) | none | Start and end of the working day: two numbers, ``from_instance`` (the instance's ``shift_start``, 0 if absent, and ``shift_end``), or ``None`` for no shift limits. |
+| `multi_trip` | true/false | `False` | A vehicle that returns to the depot during the day reloads and its route goes on (it may leave again); a full vehicle may only go to the depot. Without it, returning to the depot ends the route (recourse trips excepted). |
+| `reload_time` | number >= 0 or `from_instance` or `{from_instance: <field>}` (optional) | none | Time a reload at the depot takes: a number, or ``from_instance`` (the instance's global ``reload_time``). ``None``: reloading is instantaneous. |
+| `end_route` | `anytime` \| `when_nothing_reachable` | `anytime` | ``anytime``: a vehicle at the depot may end its day whenever it wants. ``when_nothing_reachable``: only when no customer is feasible for it. |
+
+(vehicletypespec)=
+### fleet.types
+
+One vehicle type.
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `name` | text | required | Type name, unique in the fleet. |
+| `capacity` | number > 0 or `from_instance` or `{from_instance: <field>}` (optional) | none | Vehicle capacity; ``from_instance`` reads the instance's capacity. |
+| `count` | integer > 0 or `from_instance` or `{from_instance: <field>}` (optional) | none | Number of vehicles; required for ``fixed`` and ``limited`` fleets, forbidden for ``unlimited`` ones. ``from_instance`` reads the instance's vehicle count. |
+| `fixed_cost` | number >= 0.0 | `0.0` | Cost charged once per vehicle used. |
+
+(keyed-constraints)=
+## constraints
+
+A mapping from a constraint name to its parameters. The possible keys are listed in [constraint](#catalogue-constraints).
+
+(keyed-uncertainty)=
+## uncertainty
+
+A mapping from an uncertain parameter to how it is uncertain (below). The possible keys are listed in [uncertainty source](#catalogue-uncertainty-sources).
+
+(uncertainspec)=
+### uncertainty.<parameter>
+
+An uncertain parameter: a distribution plus when its realization is revealed.
+
+YAML forms (flat):
+
+```yaml
+# not a spec
+demand: {revealed: on_arrival}           # the instance gives the distribution
+demand: {dist: poisson, mean: from_instance, revealed: on_arrival}
+```
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `dist` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | The distribution of the parameter, or ``None``: each instance gives it in its ``distributions`` block (ADR 0023). |
+| `revealed` | `never` \| `a_priori` \| `on_request` \| `on_departure` \| `on_arrival` \| `on_completion` | required | When the realization becomes known to the agent. ``a_priori``: at the start of the episode. ``on_request``: when the request is released (at the start for customers known then). ``on_departure``: when a vehicle leaves for the customer. ``on_arrival``: when a vehicle arrives there (for ``travel_time``: when the arc has been driven, the only choice). ``on_completion``: when service ends (service times only). ``never``: not used by the built-in sources. Demand: ``a_priori``, ``on_request``, ``on_departure`` or ``on_arrival``; service time: those or ``on_completion``. |
+| `correlated_with` | list of text | (empty) | Names of latent factors (reserved; must be empty in this version). |
+| `forecast` | `none` \| `mean` | `mean` | What the agent sees before the realization: nothing, or the distribution's mean. |
+
+(dynamicsspec)=
+## dynamics
+
+Requests arriving during the day.
+
+The model declares that requests arrive and how they are handled; the numbers may come from each instance (ADR 0023): the instance's ``distributions`` block gives ``arrivals`` (the process, written like the spec's), ``request.location``, ``request.demand``, ``request.time_window_width``, ``request.service_time`` and ``cancellation``, and its global ``cutoff`` field the cutoff. What the spec gives is used first.
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `arrivals` | `{process: <name>, ...}`, see [arrival process](#catalogue-arrival-processes) (optional) | none | The arrival process, ``{process: poisson, rate: ...}`` or ``{process: nhpp, profile: ...}`` (none: the instance's ``distributions.arrivals``). |
+| `request_class` | mapping with `location`, `demand`, `time_window_width`, `service_time` | (empty) | Distributions of a request's attributes (or the instance's ``distributions.request.*``). |
+| `cutoff` | number >= 0.0 (optional) | none | Time after which no requests arrive. |
+| `cancellations` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | A 0/1 distribution (for example ``{dist: bernoulli, p: 0.1}``): whether a request cancels; it cancels at a time uniform between its release and its deadline. None: no cancellations (or the instance's ``distributions.cancellation``). |
+| `max_requests` | integer > 0 | required | Upper bound on the number of requests released during the day (the customers known at the start do not count); observations are padded to it. It does not cut the arrival process: a day with more arrivals is handled by ``overflow``. |
+| `overflow` | `error` \| `reject` | `error` | What happens if a scenario has more requests than ``max_requests``: ``error`` raises, ``reject`` rejects the extra requests automatically (logged and charged as rejected). |
+| `initial_requests` | `instance` \| `mandatory` \| `none` | `instance` | ``instance``: the instance's customers are requests known at the start, decided like any other request. ``mandatory``: the same requests, but they must be served: they are accepted at the start, in node order, by the routing rule (an instance whose initial requests do not fit raises `InstanceError`); with interfaces that route themselves (``next_node``) it is the same as ``instance``. ``none``: only requests arriving during the day (the instance's customers serve as data, for example for the location distribution). |
+| `initial_infeasible` | `error` \| `serve_all` | `error` | What happens when mandatory initial requests do not fit within the time limits. ``error`` raises `InstanceError`. ``serve_all``: they are planned without the closing times, the route may end late, and no other request is accepted that day (Ulmer, Mattfeld and Koester 2017, Section 3.1); the log records an ``initial_overtime`` row. Only time limits are relaxed: requests that exceed the capacity still raise. |
+
+(requestclassspec)=
+### dynamics.request_class
+
+Distributions of the attributes of a dynamically arriving request.
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `location` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | Where a request is: a point distribution (`kde`, `uniform` on a square, `normal_mixture`). |
+| `demand` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | Its demand: a scalar distribution (0 when not given). |
+| `time_window_width` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | Its window opens at release and closes this long after (capped at the depot's closing time); none: it closes with the depot. Used with the `time_windows` constraint. |
+| `service_time` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | Its service time: a scalar distribution (0 when not given). |
+
+(decisionsspec)=
+## decisions
+
+When decisions are taken, what they are, and who takes them (ADR 0028).
+
+YAML forms:
+
+```yaml
+# not a spec
+decisions: {epochs: on_event, interface: accept_reject, routing: cheapest_insertion}
+decisions:
+  epochs: on_event
+  requests: {decide: accept_reject, by: agent, when: on_release}
+  routing: {by: {rule: cheapest_insertion}}
+```
+
+The first (``interface:``, with ``routing: <rule>`` and ``request_epochs``) is a shorthand for the second, expanded before validation, so both have one hash.
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `epochs` | `on_event` \| `sequential` \| `periodic` \| `hybrid` | `on_event` | ``on_event``: when a vehicle becomes idle or a request arrives (time-ordered). ``sequential``: one vehicle builds its whole route before the next starts (static problems only). ``periodic``: every ``period`` time units. ``hybrid``: reserved. |
+| `period` | number > 0.0 (optional) | none | Time between periodic epochs; required with ``epochs: periodic`` and only then. |
+| `requests` | mapping with `decide`, `by`, `when` (optional) | none | Decisions on released requests; absent: every released request is accepted (the routing decides whether it is served). |
+| `routing` | mapping with `by`, `action`, `candidates`, `generator`, `builder` | `{by: agent, action: next_node}` | Who routes the vehicles, and the agent's routing action. |
+| `commitment` | `next_stop` \| `vehicle` \| `route` \| `diversion` | `next_stop` | What a decision fixes: ``next_stop`` (the next destination; planned routes may move requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted for: required by ``decide: assign`` with agent routing, optional with planned routing), ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV module's en-route changes). |
+| `observation` | `{builder: <name>, ...}`, see [observation builder](#catalogue-observation-builders) | `{builder: padded_graph}` | Observation builder (``padded_graph`` by default; custom builders: ADR 0032). |
+
+(requestdecisions)=
+### decisions.requests
+
+What happens to a released request (ADR 0028).
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `decide` | `accept_reject` \| `assign` | required | ``accept_reject``: accept, reject (or outsource) it. ``assign``: choose its vehicle (or reject it). ``accept_all`` is written by leaving ``requests`` out. |
+| `by` | `agent` or `{rule: <name>, ...}`, see [request rule](#catalogue-request-rules) | `agent` | ``agent``, or a registered request rule ``{rule: <name>, **params}``. |
+| `when` | `on_release` \| `on_vehicle_arrival` \| `at_epoch` | `on_release` | ``on_release``: at once. ``on_vehicle_arrival``: at the next arrival of a vehicle at a node, all requests released since then one by one in release order (Ulmer et al.); while a vehicle waits with nothing planned, at once. ``at_epoch``: at the next periodic epoch. |
+
+(routingdecisions)=
+### decisions.routing
+
+How vehicles are routed (ADR 0028).
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `by` | `agent` or `{rule: <name>, ...}`, see [routing rule](#catalogue-routing-rules) | `agent` | ``agent``, or a registered routing rule ``{rule: cheapest_insertion, **params}``. |
+| `action` | `next_node` \| `plan_choice` \| `dispatch` \| `ev_route` (optional) | none | With ``by: agent``: ``next_node`` (the vehicle's next node), ``plan_choice`` (one of the candidate plans a generator proposes, ADR 0029), ``dispatch`` (which pending requests leave now, at periodic epochs; ``builder`` routes them), ``ev_route`` (the EV module's next station and target battery level). Absent with a rule. |
+| `candidates` | integer > 0 (optional) | none | ``plan_choice`` only: K, the most candidate plans offered at a request epoch. |
+| `generator` | `{name: <name>, ...}`, see [plan generator](#catalogue-plan-generators) (optional) | none | ``plan_choice`` only: the plan generator (default ``cheapest_insertions``). |
+| `builder` | `{rule: <name>, ...}`, see [routing rule](#catalogue-routing-rules) (optional) | none | ``dispatch`` only: the routing rule that builds routes from the dispatched requests (default ``cheapest_insertion``). |
+
+(keyed-recourse)=
+## recourse
+
+A mapping from a failure type to the recourse rule: a name (`return_to_depot`) or `{rule: <name>, ...}`; see [recourse rules](#catalogue-recourse-rules). The possible keys are listed in [failure type](#catalogue-failure-types).
+
+A recourse rule, in one of three forms.
+
+* ``{serve: what_fits | none, remainder: come_back | open | outsource | ask | <custom rule>, <params>}``: the documented form. ``serve`` is what the vehicle delivers before the rest is resolved; ``remainder`` is what happens to the rest: the vehicle restocks at the depot and comes back (``come_back``), the rest stays open for any vehicle (``open``), a third party takes it (``outsource``), or the policy chooses at a recourse epoch (``ask``).
+* ``{rule: <name>, <params>}`` or just ``<name>``: the registered rule directly (the stored form; the two forms of the same rule have the same hash).
+
+(keyed-objective)=
+## objective
+
+A mapping from a cost component to its weight. The possible keys are listed in [cost component](#catalogue-cost-components).
+
+(agentsspec)=
+## agents
+
+Single- or multi-agent setup.
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `mode` | `single` \| `multi` | `single` | ``single``: one agent decides for every vehicle. ``multi``: one agent per vehicle (PettingZoo). |
+| `api` | `aec` \| `parallel` | `aec` | ``aec``: agents act one at a time. ``parallel``: every vehicle that needs a decision acts at once. |
+| `reward` | `global` \| `individual` \| `mixed` | `global` | ``global``: every agent receives the total reward. ``individual``: each agent receives its own costs. ``mixed``: ``reward_mix * global + (1 - reward_mix) * individual``. |
+| `reward_mix` | number >= 0.0 <= 1.0 (optional) | none | Weight of the global reward, in [0, 1]; required with ``reward: mixed`` and only then. |
+| `conflict` | `priority` \| `distance` \| `lottery` \| `reject` | `priority` | Parallel API, two vehicles choosing the same customer at once: ``priority`` (the lowest vehicle index wins), ``distance`` (the nearest wins), ``lottery`` (a random winner) or ``reject`` (no decision of that step is applied; every agent is penalized). |
+
+## Catalogue
+
+Every registered plugin, with its parameters.
+
+(catalogue-collections)=
+### Benchmark collections
+
+For `instance_source: {type: collection, collection: <name>, name: <instance>}`; the files are downloaded once and verified against their checksums.
+
+- **`cvrplib/X`**: 100 instances, for example `X-n1001-k43`, `X-n101-k25`, `X-n106-k14`.
+- **`solomon/100`**: 56 instances, for example `c101`, `c102`, `c103`.
+
+(catalogue-networks)=
+### Network types
+
+- **`euclidean`**: Euclidean coordinates
+  - `rounding`: `none` \| `nearest_int` \| `from_instance`; default `none`. ``none`` keeps double precision. ``nearest_int`` rounds each arc to the nearest integer, as in the TSPLIB ``EUC_2D`` convention. ``from_instance``: the instance's convention, its global ``edge_weight_type`` (``EUC_2D`` rounds to the nearest integer; no value or ``EXACT_2D`` keeps double precision).
+  - `speed`: number > 0.0; default `1.0`. Travel time equals distance divided by ``speed``.
+  - `time_rounding`: `none` \| `ceil`; default `none`. ``none`` keeps travel times as computed. ``ceil`` rounds each travel time up to a whole time unit (Ulmer et al.: Euclidean kilometers at 25 km/h, rounded up to whole minutes). Distances are not affected.
+  - `time_model`: `Any`; default none. Reserved for time-dependent travel (not in this version).
+- **`matrix`**: Explicit matrices
+  - `speed`: number > 0.0; default `1.0`. Travel time = distance / speed when the instance gives no travel-time matrix.
+
+(catalogue-constraints)=
+### Constraints
+
+- **`capacity`**: Vehicle capacity
+- **`energy`** (reserved: not implemented in this version): Battery and energy (EV module)
+- **`outsourcing`**: Outsourcing at a cost
+  - `cost`: `per_customer` \| `per_request`; default required. `per_customer` or `per_request`; recorded for VRP-SDO (out of scope), it does not change the charge in this version.
+  - `value`: number >= 0 or `from_instance` or `{from_instance: <field>}`; default required. Cost of outsourcing one request: a number, or per node from the instance (bare `from_instance` reads `outsourcing_costs`).
+- **`route_duration`**: Maximum route duration
+  - `mode`: `hard` \| `soft`; default `hard`. ``hard``: customers that would make the route too long are masked. ``soft``: the excess is reported as the ``overtime`` cost component when the route ends.
+  - `max`: number > 0 or `from_instance` or `{from_instance: <field>}` or `depot_due_time`; default `from_instance`. The limit: ``from_instance`` (the default, the instance's ``max_route_duration``), a number, or ``depot_due_time`` (the closing time of the depot's time window).
+- **`time_windows`**: Hard or soft time windows
+  - `mode`: `hard` \| `soft`; default `hard`. ``hard``: windows are masked. ``soft``: lateness is allowed and reported as the ``lateness`` cost component (priced by ``objective.lateness``). ``soft: true`` is accepted for ``mode: soft``.
+  - `waiting`: `allowed` \| `forbidden`; default `allowed`. Whether a vehicle arriving early may wait for the window to open.
+  - `early`: `wait` \| `serve`; default `wait`. Soft windows only. ``wait``: service starts when the window opens (with ``waiting: allowed``). ``serve``: service starts on arrival, and the time before the window opens is charged as ``earliness`` (Taş et al. 2012: no waiting, early and late service penalized).
+  - `depot`: `enforce` \| `ignore`; default `enforce`. ``enforce``: routes end before the depot's window closes (hard windows). ``ignore``: the depot has no time window, routes may end at any time (Errico et al. 2018). Customer windows apply either way.
+
+(catalogue-uncertainty-sources)=
+### Uncertainty sources
+
+- **`breakdown`** (reserved: not implemented in this version): Vehicle breakdowns
+- **`demand`**: Customer demand
+- **`energy_consumption`** (reserved: not implemented in this version): Noise on energy consumption (EV module)
+- **`presence`** (reserved: not implemented in this version): Whether a known customer requests service (stochastic customers, after v0.1)
+- **`service_time`**: Service duration at a customer
+- **`station_wait`** (reserved: not implemented in this version): Waiting time at a charging station (EV module)
+- **`travel_time`**: Travel time of an arc (gamma_per_distance), revealed on arrival
+
+(catalogue-distributions)=
+### Distributions
+
+- **`bernoulli`**: 1 with probability p, else 0
+  - `p`: number >= 0.0 <= 1.0; default required. Probability of 1, in [0, 1].
+- **`categorical`**: Discrete values with probabilities
+  - `values`: list of number; default required. The possible values.
+  - `probs`: list of number; default required. Their probabilities, one per value, non-negative, summing to 1.
+- **`discrete_triangular`**: Triangular discretized on a grid
+  - `low`: number; default required. Lowest value.
+  - `mode`: number; default required. Most likely value, with low <= mode <= high.
+  - `high`: number; default required. Highest value, larger than `low`.
+  - `step`: number > 0.0; default required. Grid step; (high - low) must be a whole number of steps.
+- **`discrete_uniform`**: Integers center +- half width, equally likely
+  - `center`: number or `from_instance` or `{from_instance: <field>}`; default required. Center of the range (a number, or read from the instance: see `from_instance`).
+  - `half_width`: integer >= 0; default required. Half width w, a non-negative integer.
+  - `floor`: number (optional); default none. Lowest value allowed: the half width shrinks per element so no value falls below it (none: no floor).
+- **`empirical`**: Resampling of observed values
+  - `values`: list of number or `from_instance` or `{from_instance: <field>}`; default required. Observed values to resample, or `from_instance`.
+  - `weights`: list of number (optional); default none. Optional resampling weights, one per value, non-negative, not all zero (not with `values: from_instance`).
+- **`exponential`**: Exponential with mean
+  - `mean`: number > 0 or `from_instance` or `{from_instance: <field>}`; default required. Mean, positive; the rate is 1 / mean (a number, or read from the instance: see `from_instance`).
+- **`fixed`**: Always the same value (deterministic case)
+  - `value`: number or `from_instance` or `{from_instance: <field>}`; default required. The value (a number, or read from the instance: see `from_instance`).
+- **`gamma`**: Gamma with shape and mean
+  - `shape`: number > 0.0; default required. Shape k, positive.
+  - `mean`: number > 0 or `from_instance` or `{from_instance: <field>}`; default required. Mean, positive; the scale is mean / shape (a number, or read from the instance: see `from_instance`).
+- **`gamma_per_distance`**: Arc travel time Gamma(shape * d, scale)
+  - `shape`: number > 0.0; default required. Shape per unit of distance: an arc of length d has shape `shape * d`.
+  - `scale`: number > 0.0; default required. Scale of the Gamma, positive.
+- **`kde`**: Gaussian kernel density estimate
+  - `data`: `from_instance` or `{from_instance: <field>}` or list of list of number; default required. Points to fit (a list of points of one dimension), or `from_instance` (the instance's customer coordinates for request locations).
+  - `bandwidth`: `scott` \| `silverman` or number > 0.0; default `scott`. `scott`, `silverman`, or a positive number (scipy's `gaussian_kde` factor).
+- **`lognormal`**: exp(mu + sigma Z)
+  - `mu`: number; default required. Mean of the underlying normal (of log X).
+  - `sigma`: number > 0.0; default required. Standard deviation of the underlying normal, positive.
+- **`normal`**: Normal(mean, std)
+  - `mean`: number or `from_instance` or `{from_instance: <field>}`; default required. Mean (a number, or read from the instance: see `from_instance`).
+  - `std`: number > 0 or `from_instance` or `{from_instance: <field>}`; default required. Standard deviation, positive (a number, or read from the instance: see `from_instance`).
+- **`normal_mixture`**: Isotropic normal clusters with weights
+  - `centers`: list of list of number; default required. Cluster centers, points of one dimension (two-dimensional for request locations).
+  - `std`: number > 0.0; default required. Standard deviation of every coordinate around its center, positive.
+  - `weights`: list of number (optional); default none. Probability of each center (none: equal), non-negative, not all zero.
+- **`poisson`**: Poisson with mean
+  - `mean`: number >= 0 or `from_instance` or `{from_instance: <field>}`; default required. Mean (rate), non-negative (a number, or read from the instance: see `from_instance`).
+- **`scaled_categorical`**: Multiples of a scale with probabilities
+  - `scale`: number or `from_instance` or `{from_instance: <field>}`; default required. The base value multiplied by each factor (a number, or read from the instance: see `from_instance`).
+  - `factors`: list of number; default required. Multipliers of `scale`.
+  - `probs`: list of number; default required. Their probabilities, one per factor, summing to 1.
+- **`truncated_normal`**: Normal(mean, std) truncated to [low, high]
+  - `mean`: number or `from_instance` or `{from_instance: <field>}`; default required. Mean of the untruncated normal (a number, or read from the instance: see `from_instance`).
+  - `std`: number > 0 or `from_instance` or `{from_instance: <field>}`; default required. Standard deviation of the untruncated normal, positive (a number, or read from the instance: see `from_instance`).
+  - `low`: number (optional); default none. Lower truncation bound (none: unbounded below). At least one of `low` and `high` is required.
+  - `high`: number (optional); default none. Upper truncation bound (none: unbounded above); larger than `low`.
+- **`uniform`**: Continuous uniform on [low, high)
+  - `low`: number or `from_instance` or `{from_instance: <field>}`; default required. Lower bound, included (a number, or read from the instance: see `from_instance`).
+  - `high`: number or `from_instance` or `{from_instance: <field>}`; default required. Upper bound, excluded; larger than `low` (a number, or read from the instance: see `from_instance`).
+- **`weibull`**: Weibull with shape and scale
+  - `shape`: number > 0.0; default required. Shape k, positive.
+  - `scale`: number > 0 or `from_instance` or `{from_instance: <field>}`; default required. Scale lambda, positive (a number, or read from the instance: see `from_instance`).
+
+(catalogue-arrival-processes)=
+### Arrival processes
+
+- **`nhpp`**: Nonhomogeneous Poisson process
+  - `profile`: mapping with `breaks`, `rates`; default required. Piecewise-constant rate: `breaks` (strictly increasing times, one more than `rates`) and `rates` (requests per time unit on `[breaks[i], breaks[i+1])`, non-negative). No request arrives outside the profile.
+- **`poisson`**: Homogeneous Poisson process
+  - `rate`: number > 0.0; default required. Expected requests per time unit, positive.
+
+(catalogue-failure-types)=
+### Failure types (recourse)
+
+- **`capacity_failure`**: Demand revealed at a customer exceeds the remaining load
+- **`energy_failure`** (reserved: not implemented in this version): Battery shortfall (EV module)
+- **`time_window_failure`** (reserved: not implemented in this version): Arrival after a hard time window closes
+
+(catalogue-recourse-rules)=
+### Recourse rules
+
+- **`agent_decides`**: The policy chooses at a recourse decision epoch
+  - `per_customer`: number >= 0 or `from_instance` or `{from_instance: <field>}`; default `0.0`. Fixed cost per outsourced customer (a number, or read from the instance).
+  - `per_unit`: number >= 0 or `from_instance` or `{from_instance: <field>}`; default `0.0`. Cost per unit of demand outsourced (a number, or read from the instance).
+  - `options`: list of `return_to_depot` \| `outsource`; default `('return_to_depot', 'outsource')`. What the policy may choose: ``return_to_depot`` (restock and come back) and/or ``outsource`` (priced like the ``outsource`` rule).
+  - `partial_service`: true/false; default `True`. Serve what fits before the recourse epoch.
+- **`outsource`**: Outsource the demand that does not fit
+  - `per_customer`: number >= 0 or `from_instance` or `{from_instance: <field>}`; default `0.0`. Fixed cost per outsourced customer (a number, or read from the instance).
+  - `per_unit`: number >= 0 or `from_instance` or `{from_instance: <field>}`; default `0.0`. Cost per unit of demand outsourced (a number, or read from the instance).
+  - `partial_service`: true/false; default `True`. ``True``: serve what fits and outsource the rest. ``False``: outsource the whole remaining demand of the failing customer.
+- **`return_to_depot`**: Restock at the depot and come back
+  - `partial_service`: true/false; default `True`. ``True``: serve what fits, restock at the depot, come back and finish. ``False``: restock first, then come back and serve (demand above capacity still needs several trips).
+  - `on_exact_depletion`: `continue` \| `restock`; default `continue`. ``continue``: a vehicle emptied exactly by a customer continues, and fails at the next customer with positive demand. ``restock``: it restocks at the depot right away (when customers are still pending) and decides its next customer from there.
+- **`split`**: Serve what fits; the rest stays open for any vehicle
+
+(catalogue-request-rules)=
+### Request rules
+
+
+(catalogue-routing-rules)=
+### Routing rules
+
+- **`cheapest_insertion`**: Insert at the cheapest feasible position
+
+(catalogue-plan-generators)=
+### Plan generators
+
+- **`cheapest_insertions`**: The K cheapest feasible insertions of the request into the current plans
+
+(catalogue-observation-builders)=
+### Observation builders
+
+- **`padded_graph`**: Padded node, vehicle and global feature arrays
+
+(catalogue-cost-components)=
+### Cost components
+
+- **`charge`**: EV charging time (ev.shortest_path)
+- **`charging_time`** (reserved: not implemented in this version): Time spent charging (EV module)
+- **`distance`**: Total travel distance
+- **`drive`**: EV driving time (ev.shortest_path)
+- **`earliness`**: Total time served before windows open (soft windows, `early: serve`)
+- **`emissions`** (reserved: not implemented in this version): Emissions
+- **`energy`** (reserved: not implemented in this version): Energy cost (EV module)
+- **`imbalance`** (reserved: not implemented in this version): Workload imbalance
+- **`lateness`**: Total lateness under soft time windows
+- **`outsourcing`**: Outsourcing cost
+- **`overtime`**: Route time beyond a soft duration limit
+- **`rejected`**: Requests rejected
+- **`served_demand`**: Demand delivered (a revenue: give it a negative weight)
+- **`time`**: Total travel time
+- **`unserved`**: Requests left unserved
+- **`vehicles`**: Number of vehicles used
+- **`wait`**: EV waiting time at charging stations (ev.shortest_path)
+- **`waiting`**: Total waiting time

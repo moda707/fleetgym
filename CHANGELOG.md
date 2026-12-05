@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Documentation for writing specs (M18f): a generated spec reference (`reference/spec`: every key,
+  allowed value, default and meaning, and every registered plugin with its parameters; a test
+  fails if it is stale or a key is undocumented), the guide *Write the YAML for your problem*,
+  *Papers as specs* (generated from the presets), a glossary from paper terms to keys, and
+  `fleetgym explain <spec>` (the spec as a decision problem in plain words). Every YAML block in
+  the docs is loaded by a test.
+- `fleetgym validate` builds the environment when an instance is at hand (`--instance FILE`, or the
+  spec's `instance_source`), so checks that need the simulator (an `unserved` weight for a fixed
+  fleet, the instance's fields) run there too (`--spec-only` skips it). Found by the M18f pilot,
+  in which an agent wrote two specs from the documentation alone.
 - Periodic dispatch (M18e): `routing: {action: dispatch, builder: {rule: ...}}` with
   `epochs: periodic` and `commitment: route`; a `MultiBinary` action with paired masks (must-go
   requests forced), new committed routes per dispatch, route commitment checked by the
@@ -65,6 +75,7 @@ All notable changes to this project are documented here. The format follows
 - The `sb3` extra adds `tqdm` and `rich`, for SB3's progress bar (`learn(..., progress_bar=True)`).
 
 ### Fixed
+- The recourse concept page used `end_early`, a key removed in v0.1 (now `fleet.end_route`).
 - Planned routing counted a customer's demand twice in a serving vehicle's load once its service
   had started, so accept masks and insertions were too conservative during service. Event logs
   of `accept_reject` settings change (digests refreshed); the Ulmer et al. myopic numbers do not.

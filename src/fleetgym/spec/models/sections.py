@@ -92,6 +92,10 @@ class Meta(FrozenModel):
         ``stable``: passes the replication suite. ``experimental``: implemented, not yet
         replicated. ``planned``: validates against the schema but cannot be made into an
         environment in this version.
+    name
+        Display name.
+    description
+        One-paragraph description.
     references
         Citation keys of the defining papers.
     instances
@@ -116,6 +120,16 @@ class FilesSource(FrozenModel):
 
     A path may be an instance file (FleetGym JSON, VRPLIB or Solomon) or the folder of an instance
     set (`fleetgym.data.read_instance_set`); each episode draws one instance among all of them.
+
+    Attributes
+    ----------
+    type
+        `files`.
+    paths
+        Instance files or instance-set folders (relative paths resolve against the config file);
+        each episode draws one instance among all of them.
+    format
+        File format: `fleetgym`, `vrplib` or `solomon` (none: recognized from the file).
     """
 
     type: Literal["files"] = "files"
@@ -128,8 +142,10 @@ class CollectionSource(FrozenModel):
 
     Attributes
     ----------
+    type
+        ``collection``.
     collection
-        Collection name, for example ``solomon/100`` (see `fleetgym.data.collections`).
+        Collection name: ``cvrplib/X`` or ``solomon/100`` (listed in the spec reference).
     name
         Instance name in the collection's manifest, for example ``r101``.
     first_customers
@@ -192,7 +208,13 @@ class EuclideanParams(FrozenModel):
 
 
 class MatrixParams(FrozenModel):
-    """Explicit distance (and optional time) matrices taken from the instance."""
+    """Explicit distance (and optional time) matrices taken from the instance.
+
+    Attributes
+    ----------
+    speed
+        Travel time = distance / speed when the instance gives no travel-time matrix.
+    """
 
     speed: PositiveFloat = 1.0
 
@@ -216,6 +238,8 @@ class VehicleTypeSpec(FrozenModel):
 
     Attributes
     ----------
+    name
+        Type name, unique in the fleet.
     capacity
         Vehicle capacity; ``from_instance`` reads the instance's capacity.
     count
@@ -386,7 +410,17 @@ class RouteDurationParams(FrozenModel):
 
 
 class OutsourcingParams(FrozenModel):
-    """Outsourcing of requests to a third party at a cost (semantics finalized at Gate 2)."""
+    """Outsourcing of requests to a third party at a cost (semantics finalized at Gate 2).
+
+    Attributes
+    ----------
+    cost
+        `per_customer` or `per_request`; recorded for VRP-SDO (out of scope), it does not change the
+        charge in this version.
+    value
+        Cost of outsourcing one request: a number, or per node from the instance (bare
+        `from_instance` reads `outsourcing_costs`).
+    """
 
     cost: Literal["per_customer", "per_request"]
     value: NonNegativeOrRef
@@ -470,7 +504,13 @@ class ConstraintsSpec(FrozenModel):
 
 
 class PoissonArrivalParams(FrozenModel):
-    """Homogeneous Poisson arrivals with ``rate`` requests per time unit."""
+    """Homogeneous Poisson arrivals with ``rate`` requests per time unit.
+
+    Attributes
+    ----------
+    rate
+        Expected requests per time unit, positive.
+    """
 
     rate: PositiveFloat
 
@@ -494,7 +534,15 @@ class RateProfile(FrozenModel):
 
 
 class NHPPArrivalParams(FrozenModel):
-    """Nonhomogeneous Poisson arrivals with a piecewise-constant rate profile."""
+    """Nonhomogeneous Poisson arrivals with a piecewise-constant rate profile.
+
+    Attributes
+    ----------
+    profile
+        Piecewise-constant rate: `breaks` (strictly increasing times, one more than `rates`) and
+        `rates` (requests per time unit on `[breaks[i], breaks[i+1])`, non-negative). No request
+        arrives outside the profile.
+    """
 
     profile: RateProfile
 
@@ -515,7 +563,20 @@ class ArrivalSpec(FlatPluginModel):
 
 
 class RequestClassSpec(FrozenModel):
-    """Distributions of the attributes of a dynamically arriving request."""
+    """Distributions of the attributes of a dynamically arriving request.
+
+    Attributes
+    ----------
+    location
+        Where a request is: a point distribution (`kde`, `uniform` on a square, `normal_mixture`).
+    demand
+        Its demand: a scalar distribution (0 when not given).
+    time_window_width
+        Its window opens at release and closes this long after (capped at the depot's closing time);
+        none: it closes with the depot. Used with the `time_windows` constraint.
+    service_time
+        Its service time: a scalar distribution (0 when not given).
+    """
 
     location: DistSpec | None = None
     demand: DistSpec | None = None
@@ -534,10 +595,21 @@ class DynamicsSpec(FrozenModel):
 
     Attributes
     ----------
+    arrivals
+        The arrival process, ``{process: poisson, rate: ...}`` or ``{process: nhpp, profile:
+        ...}`` (none: the instance's ``distributions.arrivals``).
+    request_class
+        Distributions of a request's attributes (or the instance's ``distributions.request.*``).
     cutoff
         Time after which no requests arrive.
     max_requests
-        Upper bound on the number of requests per episode; observations are padded to it.
+        Upper bound on the number of requests released during the day (the customers known at
+        the start do not count); observations are padded to it. It does not cut the arrival
+        process: a day with more arrivals is handled by ``overflow``.
+    cancellations
+        A 0/1 distribution (for example ``{dist: bernoulli, p: 0.1}``): whether a request cancels;
+        it cancels at a time uniform between its release and its deadline. None: no
+        cancellations (or the instance's ``distributions.cancellation``).
     overflow
         What happens if a scenario has more requests than ``max_requests``: ``error`` raises,
         ``reject`` rejects the extra requests automatically (logged and charged as rejected).
@@ -783,6 +855,8 @@ class DecisionsSpec(FrozenModel):
         ``on_event``: when a vehicle becomes idle or a request arrives (time-ordered).
         ``sequential``: one vehicle builds its whole route before the next starts (static
         problems only). ``periodic``: every ``period`` time units. ``hybrid``: reserved.
+    period
+        Time between periodic epochs; required with ``epochs: periodic`` and only then.
     requests
         Decisions on released requests; absent: every released request is accepted (the routing
         decides whether it is served).
@@ -947,6 +1021,16 @@ class ReturnToDepotParams(FrozenModel):
 
 
 class _OutsourceCosts(FrozenModel):
+    """Costs of outsourcing demand.
+
+    Attributes
+    ----------
+    per_customer
+        Fixed cost per outsourced customer (a number, or read from the instance).
+    per_unit
+        Cost per unit of demand outsourced (a number, or read from the instance).
+    """
+
     per_customer: NonNegativeOrRef = 0.0
     per_unit: NonNegativeOrRef = 0.0
 
@@ -1253,11 +1337,21 @@ class AgentsSpec(FrozenModel):
 
     Attributes
     ----------
+    mode
+        ``single``: one agent decides for every vehicle. ``multi``: one agent per vehicle
+        (PettingZoo).
+    api
+        ``aec``: agents act one at a time. ``parallel``: every vehicle that needs a decision acts
+        at once.
     reward
         ``global``: every agent receives the total reward. ``individual``: each agent receives its
         own costs. ``mixed``: ``reward_mix * global + (1 - reward_mix) * individual``.
+    reward_mix
+        Weight of the global reward, in [0, 1]; required with ``reward: mixed`` and only then.
     conflict
-        How to resolve two agents choosing the same request.
+        Parallel API, two vehicles choosing the same customer at once: ``priority`` (the lowest
+        vehicle index wins), ``distance`` (the nearest wins), ``lottery`` (a random winner) or
+        ``reject`` (no decision of that step is applied; every agent is penalized).
     """
 
     mode: Literal["single", "multi"] = "single"

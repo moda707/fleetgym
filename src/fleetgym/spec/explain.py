@@ -1,0 +1,201 @@
+"""A spec in plain words, as a sequential decision problem (`fleetgym explain`).
+
+Meant to be read next to a paper's model section: what the problem is, what is known when, when
+decisions are taken, what an action means, and what is paid.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel
+
+from fleetgym.spec.models import ProblemSpec
+
+__all__ = ["explain"]
+
+_REVEALED = {
+    "a_priori": "known at the start",
+    "on_request": "known when the request is released",
+    "on_departure": "known when a vehicle leaves for the customer",
+    "on_arrival": "known when a vehicle arrives",
+    "on_completion": "known when service ends",
+    "never": "never known",
+}
+
+
+def _value(value: Any) -> str:
+    """A spec value in words (instance references read as such)."""
+    if value == "from_instance":
+        return "from the instance"
+    if isinstance(value, dict) and set(value) == {"from_instance"}:
+        return f"the instance's {value['from_instance']}"
+    if isinstance(value, BaseModel):
+        return _value(value.model_dump(mode="json"))
+    return str(value)
+
+
+def _params(params: Any) -> str:
+    data = {k: v for k, v in params.model_dump(mode="json").items() if v is not None}
+    return ", ".join(f"{k} = {_value(v)}" for k, v in data.items())
+
+
+def _dist(dist: Any) -> str:
+    return f"{dist.name} ({_params(dist.params)})" if dist is not None else "not given"
+
+
+def _problem(spec: ProblemSpec) -> list[str]:
+    net = spec.network
+    fleet = spec.fleet
+    lines = ["Problem", f"  Network: {net.name} ({_params(net.params) or 'defaults'})."]
+    types = (
+        "types from the instance"
+        if fleet.from_instance
+        else "; ".join(
+            f"{t.name}: capacity {_value(t.capacity) if t.capacity is not None else 'none'}, "
+            f"count {_value(t.count) if t.count is not None else '-'}"
+            for t in fleet.types
+        )
+    )
+    extras = [
+        f"shift {fleet.shift}" if fleet.shift is not None else "no shift limit",
+        "multi-trip routes (a depot visit reloads)"
+        if fleet.multi_trip
+        else "one route per vehicle",
+    ]
+    if fleet.end_route == "when_nothing_reachable":
+        extras.append("a vehicle ends its day only when no customer is reachable")
+    lines.append(f"  Fleet: {fleet.sizing} ({types}); {', '.join(extras)}.")
+    if spec.constraints.names():
+        for name in spec.constraints.names():
+            params = spec.constraints.items[name]
+            lines.append(f"  Constraint {name}: {_params(params) or 'on'}.")
+    else:
+        lines.append("  No constraints.")
+    return lines
+
+
+def _information(spec: ProblemSpec) -> list[str]:
+    lines = ["Information (what the agent knows, and when)"]
+    if not spec.uncertainty and spec.dynamics is None:
+        lines.append("  Everything is known at the start (deterministic and static).")
+    for source, uncertain in spec.uncertainty.items():
+        dist = (
+            f"{uncertain.dist.name} ({_params(uncertain.dist.params)})"
+            if uncertain.dist is not None
+            else "the instance's distribution"
+        )
+        before = "its mean" if uncertain.forecast == "mean" else "nothing"
+        lines.append(
+            f"  {source}: random, {dist}; {_REVEALED[str(uncertain.revealed)]}; "
+            f"before that the agent sees {before}."
+        )
+    dyn = spec.dynamics
+    if dyn is not None:
+        arrivals = (
+            f"{dyn.arrivals.name} ({_params(dyn.arrivals.params)})"
+            if dyn.arrivals is not None
+            else "the instance's process"
+        )
+        lines.append(
+            f"  Requests arrive during the day: {arrivals}, at most {dyn.max_requests} a day"
+            + (f", none after {dyn.cutoff}" if dyn.cutoff is not None else "")
+            + f"; customers known at the start: {dyn.initial_requests}."
+        )
+        rc = dyn.request_class
+        lines.append(
+            f"  A new request: location {_dist(rc.location)}, demand {_dist(rc.demand)}, window "
+            f"width {_dist(rc.time_window_width)}, service time {_dist(rc.service_time)}; "
+            "an attribute not given comes from the instance, else 0."
+        )
+        lines.append("  A request is invisible to the agent until it is released.")
+    return lines
+
+
+def _decisions(spec: ProblemSpec) -> list[str]:
+    d = spec.decisions
+    epochs = {
+        "on_event": "whenever a vehicle is free or a request arrives",
+        "sequential": "one vehicle at a time: it builds its whole route, then the next starts",
+        "periodic": f"every {d.period} time units",
+        "hybrid": "reserved",
+    }[d.epochs]
+    lines = ["Decisions (the MDP)", f"  Decision epochs: {epochs}."]
+    depot = (
+        "the depot reloads and the route goes on, or ends the route at the depot"
+        if spec.fleet.multi_trip
+        else "the depot ends the route"
+    )
+    outsource = (
+        ", or outsources (2)" if "outsourcing" in spec.constraints else " (outsourcing is masked)"
+    )
+    actions = {
+        "next_node": f"routing epoch: the agent picks the vehicle's next node ({depot}"
+        + (", or waits for the next event" if spec.dynamics else "")
+        + ").",
+        "accept_reject": f"request epoch: the agent rejects (0) or accepts (1){outsource} "
+        f"the released request; the rule {_rule(d)} inserts accepted ones and drives the "
+        "vehicles.",
+        "assign": "request epoch: the agent picks the vehicle of the released request (or "
+        f"rejects it); the rule {_rule(d)} inserts it and drives the vehicles.",
+        "accept_reject+next_node": "request epoch: the agent accepts or rejects each released "
+        "request; routing epoch: it picks each vehicle's next node.",
+        "assign+next_node": "request epoch: the agent assigns each released request to a vehicle "
+        "(only that vehicle may serve it) or rejects it; routing epoch: it picks each vehicle's "
+        "next node.",
+        "plan_choice": "request epoch: a plan generator proposes up to "
+        f"{d.routing.candidates} plans with the request; the agent keeps the current plans "
+        "(rejecting the request, action 0) or adopts one (action i).",
+        "dispatch": "dispatch epoch: the agent marks which pending requests leave now (requests "
+        "that cannot wait are forced); a routing rule builds new routes for them.",
+        "ev_route": "the EV picks its next station and target battery level.",
+    }
+    lines.append("  " + actions.get(d.interface, f"composition {d.interface!r}."))
+    if d.requests is not None and spec.dynamics is not None:
+        initial = spec.dynamics.initial_requests
+        known = {
+            "instance": "decided like the others, at the start, in node order",
+            "mandatory": "accepted at the start (they must be served)",
+            "none": "not requests (only data)",
+        }[initial]
+        lines.append(f"  Customers known at the start: {known}.")
+    if spec.recourse.rules:
+        for failure, rule in spec.recourse.rules.items():
+            lines.append(f"  On {failure}: {rule.name} ({_params(rule.params) or 'defaults'}).")
+    if d.request_rule is not None:
+        lines.append(f"  Requests are decided by the rule {d.request_rule.name}.")
+    lines.append(f"  Commitment: {d.commitment}.")
+    if spec.agents.mode == "multi":
+        lines.append(f"  One agent per vehicle (PettingZoo {spec.agents.api}).")
+    return lines
+
+
+def _rule(d: Any) -> str:
+    rule = d.routing_rule
+    return rule.name if rule is not None else "-"
+
+
+def _costs(spec: ProblemSpec) -> list[str]:
+    objective = spec.objective
+    if objective.lexicographic is not None:
+        text = " then ".join(objective.lexicographic) + " (lexicographic)"
+    else:
+        text = " + ".join(f"{w} x {c}" for c, w in objective.weights.items())
+    return [
+        "Costs and reward",
+        f"  Objective (minimized): {text}.",
+        "  Reward of a step: minus the weighted cost realized since the previous decision.",
+    ]
+
+
+def explain(spec: ProblemSpec, *, title: str | None = None) -> str:
+    """``spec`` in plain words: the problem, the information, the decisions and the costs.
+
+    ``title`` names it (default: its ID, or the file it was loaded from).
+    """
+    source = spec.source if spec.source and not spec.source.startswith("<") else None
+    title = title or spec.id or source or "spec"
+    head = [f"{title}: {spec.meta.name}" if spec.meta.name else title, ""]
+    parts = [_problem(spec), _information(spec), _decisions(spec), _costs(spec)]
+    body = [line for part in parts for line in [*part, ""]]
+    return "\n".join(head + body).rstrip() + "\n"

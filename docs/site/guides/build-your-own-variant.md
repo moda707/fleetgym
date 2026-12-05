@@ -132,6 +132,7 @@ class Stops(fg.CostComponent):
 ```
 
 ```yaml
+# needs plugin: my.stops (registered above)
 objective: {distance: 1.0, my.stops: 5.0}
 ```
 

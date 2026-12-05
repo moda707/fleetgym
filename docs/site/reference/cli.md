@@ -4,6 +4,7 @@
 | --- | --- |
 | `fleetgym list` | list registered environments (`--all` includes planned ones) |
 | `fleetgym show <env>` | print the resolved spec as YAML |
+| `fleetgym explain <env>` | print the spec as a decision problem in plain words (information, epochs, actions, costs) |
 | `fleetgym validate <config>...` | validate configs; errors name the file and key path |
 | `fleetgym schema [-o file]` | export the JSON Schema of config files |
 | `fleetgym replicate <env>` | replay published best-known solutions (downloads data) |

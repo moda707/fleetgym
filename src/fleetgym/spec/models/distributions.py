@@ -63,13 +63,28 @@ class Revelation(StrEnum):
 
 
 class FixedParams(FrozenModel):
-    """Degenerate distribution: always ``value``."""
+    """Degenerate distribution: always ``value``.
+
+    Attributes
+    ----------
+    value
+        The value (a number, or read from the instance: see `from_instance`).
+    """
 
     value: NumberOrRef
 
 
 class UniformParams(FrozenModel):
-    """Continuous uniform on ``[low, high)``."""
+    """Continuous uniform on ``[low, high)``.
+
+    Attributes
+    ----------
+    low
+        Lower bound, included (a number, or read from the instance: see `from_instance`).
+    high
+        Upper bound, excluded; larger than `low` (a number, or read from the instance: see
+        `from_instance`).
+    """
 
     low: NumberOrRef
     high: NumberOrRef
@@ -82,7 +97,15 @@ class UniformParams(FrozenModel):
 
 
 class NormalParams(FrozenModel):
-    """Normal with mean ``mean`` and standard deviation ``std``."""
+    """Normal with mean ``mean`` and standard deviation ``std``.
+
+    Attributes
+    ----------
+    mean
+        Mean (a number, or read from the instance: see `from_instance`).
+    std
+        Standard deviation, positive (a number, or read from the instance: see `from_instance`).
+    """
 
     mean: NumberOrRef
     std: PositiveOrRef
@@ -93,6 +116,19 @@ class TruncatedNormalParams(FrozenModel):
 
     ``mean`` and ``std`` are the parameters of the untruncated normal, not the moments of the
     truncated one. At least one bound is required.
+
+    Attributes
+    ----------
+    mean
+        Mean of the untruncated normal (a number, or read from the instance: see `from_instance`).
+    std
+        Standard deviation of the untruncated normal, positive (a number, or read from the instance:
+        see `from_instance`).
+    low
+        Lower truncation bound (none: unbounded below). At least one of `low` and `high` is
+        required.
+    high
+        Upper truncation bound (none: unbounded above); larger than `low`.
     """
 
     mean: NumberOrRef
@@ -114,6 +150,13 @@ class LogNormalParams(FrozenModel):
 
     ``mu`` and ``sigma`` are the parameters of the underlying normal, not the mean and standard
     deviation of ``X``.
+
+    Attributes
+    ----------
+    mu
+        Mean of the underlying normal (of log X).
+    sigma
+        Standard deviation of the underlying normal, positive.
     """
 
     mu: float
@@ -121,33 +164,69 @@ class LogNormalParams(FrozenModel):
 
 
 class GammaParams(FrozenModel):
-    """Gamma with shape ``shape`` and mean ``mean`` (scale = mean / shape)."""
+    """Gamma with shape ``shape`` and mean ``mean`` (scale = mean / shape).
+
+    Attributes
+    ----------
+    shape
+        Shape k, positive.
+    mean
+        Mean, positive; the scale is mean / shape (a number, or read from the instance: see
+        `from_instance`).
+    """
 
     shape: PositiveFloat
     mean: PositiveOrRef
 
 
 class WeibullParams(FrozenModel):
-    """Weibull with shape ``shape`` and scale ``scale``: ``P(X > x) = exp(-(x / scale)^shape)``."""
+    """Weibull with shape ``shape`` and scale ``scale``: ``P(X > x) = exp(-(x / scale)^shape)``.
+
+    Attributes
+    ----------
+    shape
+        Shape k, positive.
+    scale
+        Scale lambda, positive (a number, or read from the instance: see `from_instance`).
+    """
 
     shape: PositiveFloat
     scale: PositiveOrRef
 
 
 class ExponentialParams(FrozenModel):
-    """Exponential with mean ``mean`` (rate = 1 / mean)."""
+    """Exponential with mean ``mean`` (rate = 1 / mean).
+
+    Attributes
+    ----------
+    mean
+        Mean, positive; the rate is 1 / mean (a number, or read from the instance: see
+        `from_instance`).
+    """
 
     mean: PositiveOrRef
 
 
 class PoissonParams(FrozenModel):
-    """Poisson with mean ``mean``."""
+    """Poisson with mean ``mean``.
+
+    Attributes
+    ----------
+    mean
+        Mean (rate), non-negative (a number, or read from the instance: see `from_instance`).
+    """
 
     mean: NonNegativeOrRef
 
 
 class BernoulliParams(FrozenModel):
-    """Bernoulli: 1 with probability ``p``, else 0."""
+    """Bernoulli: 1 with probability ``p``, else 0.
+
+    Attributes
+    ----------
+    p
+        Probability of 1, in [0, 1].
+    """
 
     p: Probability
 
@@ -163,7 +242,15 @@ def _check_probabilities(probs: tuple[float, ...], n_values: int) -> None:
 
 
 class CategoricalParams(FrozenModel):
-    """Discrete distribution on ``values`` with probabilities ``probs`` (summing to 1)."""
+    """Discrete distribution on ``values`` with probabilities ``probs`` (summing to 1).
+
+    Attributes
+    ----------
+    values
+        The possible values.
+    probs
+        Their probabilities, one per value, non-negative, summing to 1.
+    """
 
     values: tuple[float, ...] = Field(min_length=1)
     probs: tuple[float, ...] = Field(min_length=1)
@@ -183,6 +270,16 @@ class DiscreteUniformParams(FrozenModel):
     and the mean is ``center``. ``center`` must be an integer (per element, possibly
     ``from_instance``). Example (Gendreau, Laporte and Seguin 1995, as used by Dastpak et al.):
     ``{center: from_instance, half_width: 5, floor: 1}`` gives ``5 +- 4``, ``10 +- 5``, ``15 +- 5``.
+
+    Attributes
+    ----------
+    center
+        Center of the range (a number, or read from the instance: see `from_instance`).
+    half_width
+        Half width w, a non-negative integer.
+    floor
+        Lowest value allowed: the half width shrinks per element so no value falls below it (none:
+        no floor).
     """
 
     center: NumberOrRef
@@ -196,6 +293,16 @@ class ScaledCategoricalParams(FrozenModel):
     ``scale`` is a number or a per-element value (for example ``from_instance``: each customer's
     expected demand); the mean is ``scale * sum(factors * probs)``. Example (Goodson, Thomas and
     Ohlmann 2016, low variability): ``factors: [0.5, 1, 1.5]``, ``probs: [0.05, 0.9, 0.05]``.
+
+    Attributes
+    ----------
+    scale
+        The base value multiplied by each factor (a number, or read from the instance: see
+        `from_instance`).
+    factors
+        Multipliers of `scale`.
+    probs
+        Their probabilities, one per factor, summing to 1.
     """
 
     scale: NumberOrRef
@@ -209,7 +316,16 @@ class ScaledCategoricalParams(FrozenModel):
 
 
 class EmpiricalParams(FrozenModel):
-    """Resample observed ``values`` with replacement, uniformly or with ``weights``."""
+    """Resample observed ``values`` with replacement, uniformly or with ``weights``.
+
+    Attributes
+    ----------
+    values
+        Observed values to resample, or `from_instance`.
+    weights
+        Optional resampling weights, one per value, non-negative, not all zero (not with `values:
+        from_instance`).
+    """
 
     values: tuple[float, ...] | InstanceRef
     weights: tuple[float, ...] | None = None
@@ -231,6 +347,14 @@ class KDEParams(FrozenModel):
 
     ``bandwidth`` is ``"scott"``, ``"silverman"`` or a positive factor, with the meaning of
     ``scipy.stats.gaussian_kde``'s ``bw_method``.
+
+    Attributes
+    ----------
+    data
+        Points to fit (a list of points of one dimension), or `from_instance` (the instance's
+        customer coordinates for request locations).
+    bandwidth
+        `scott`, `silverman`, or a positive number (scipy's `gaussian_kde` factor).
     """
 
     data: InstanceRef | tuple[tuple[float, ...], ...]
@@ -245,6 +369,17 @@ class DiscreteTriangularParams(FrozenModel):
     density, so every grid point is possible.
     Example (Errico et al. 2018, Basic family, R and RC classes): ``low: 8, mode: 10, high: 12,
     step: 0.1``.
+
+    Attributes
+    ----------
+    low
+        Lowest value.
+    mode
+        Most likely value, with low <= mode <= high.
+    high
+        Highest value, larger than `low`.
+    step
+        Grid step; (high - low) must be a whole number of steps.
     """
 
     low: float
@@ -269,6 +404,13 @@ class GammaPerDistanceParams(FrozenModel):
     and de Kok 2012, eq. 14-17): mean ``shape * scale * d``, variance ``shape * scale**2 * d``,
     coefficient of variation per unit distance ``1 / sqrt(shape)``. Only for ``travel_time``; its
     mean must equal the network's travel time (``shape * scale = 1 / speed``).
+
+    Attributes
+    ----------
+    shape
+        Shape per unit of distance: an arc of length d has shape `shape * d`.
+    scale
+        Scale of the Gamma, positive.
     """
 
     shape: PositiveFloat
@@ -284,6 +426,15 @@ class NormalMixtureParams(FrozenModel):
     Centers are points of any one dimension (``[[5, 5], [5, 15]]`` for request locations, or
     ``[[3], [8]]`` for a scalar). Example (Ulmer et al., three clusters, large area):
     ``centers: [[5, 5], [5, 15], [15, 10]]``, ``std: 1``, ``weights: [1, 2, 1]``.
+
+    Attributes
+    ----------
+    centers
+        Cluster centers, points of one dimension (two-dimensional for request locations).
+    std
+        Standard deviation of every coordinate around its center, positive.
+    weights
+        Probability of each center (none: equal), non-negative, not all zero.
     """
 
     centers: tuple[tuple[float, ...], ...] = Field(min_length=1)
@@ -374,7 +525,13 @@ class UncertainSpec(FrozenModel):
         The distribution of the parameter, or ``None``: each instance gives it in its
         ``distributions`` block (ADR 0023).
     revealed
-        When the realization becomes known.
+        When the realization becomes known to the agent. ``a_priori``: at the start of the
+        episode. ``on_request``: when the request is released (at the start for customers known
+        then). ``on_departure``: when a vehicle leaves for the customer. ``on_arrival``: when a
+        vehicle arrives there (for ``travel_time``: when the arc has been driven, the only choice).
+        ``on_completion``: when service ends (service times only). ``never``: not used by the
+        built-in sources. Demand: ``a_priori``, ``on_request``, ``on_departure`` or
+        ``on_arrival``; service time: those or ``on_completion``.
     correlated_with
         Names of latent factors (reserved; must be empty in this version).
     forecast
