@@ -208,7 +208,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
     -----
     ``info`` contains ``costs`` (components realized in the step), ``total_costs``,
     ``action_mask``, ``vehicle`` (the vehicle that must decide next, or ``None``), ``epoch_kind``
-    (``"vehicle_idle"``, ``"recourse"`` or ``"request"``), ``time``, ``spec_hash`` and
+    (``"routing"``, ``"recourse"`` or ``"request"``), ``time``, ``spec_hash`` and
     ``episode_seed``. The
     scenario is deliberately absent (its id would identify the future); see `scenario`.
     """
@@ -545,7 +545,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
     def observe_vehicle(self, vehicle: int, mask: NDArray[np.bool_]) -> dict[str, NDArray[Any]]:
         """The observation from ``vehicle``'s point of view, with ``mask`` as its action mask."""
         sim = self.simulator
-        perspective = Epoch(sim.state.time, "vehicle_idle", vehicle)
+        perspective = Epoch(sim.state.time, "routing", vehicle)
         return self.observations.build(sim.info, perspective, mask)
 
     def _finish_step(

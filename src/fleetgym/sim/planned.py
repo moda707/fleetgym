@@ -2,7 +2,7 @@
 
 Used with the ``accept_reject`` and ``assign`` interfaces (ADR 0014). The agent decides on each
 request when it is released (a ``request`` epoch); accepted requests are inserted into a vehicle's
-plan by ``decisions.routing`` (`fleetgym.sim.routing_rules`), and vehicles follow their plans:
+plan by the routing rule (`fleetgym.sim.routing_rules`), and vehicles follow their plans:
 
 * drive first: an idle vehicle with a non-empty plan leaves at once for its next stop (its
   commitment); a vehicle never changes its committed stop;
@@ -16,7 +16,7 @@ plan by ``decisions.routing`` (`fleetgym.sim.routing_rules`), and vehicles follo
   (`InstanceError` if they do not fit; with ``initial_infeasible: serve_all`` they are planned
   without the closing times, an ``initial_overtime`` row is logged, and no other request can be
   accepted that day);
-* with ``decisions.request_epochs: on_vehicle_arrival`` a released request is held until a vehicle
+* with ``requests.when: on_vehicle_arrival`` a released request is held until a vehicle
   arrives at a node (or at once while a vehicle waits with nothing planned); the held requests are
   then decided one by one in release order. Requests still held when nothing else can happen are
   decided before the episode ends;
@@ -129,8 +129,9 @@ class PlannedRoutingSimulator(Simulator):
             max_duration=duration,
             shift_end=self.shift_end,
         )
-        assert spec.decisions.routing is not None  # required by the planned interfaces
-        self.routing_rule = make_routing_rule(spec.decisions.routing)
+        rule = spec.decisions.routing_rule
+        assert rule is not None  # the planned interfaces route by a rule
+        self.routing_rule = make_routing_rule(rule)
         self.outsourcing = spec.constraints.items.get("outsourcing")
         self.state.request_status[np.isinf(self.release)] = RequestStatus.NOT_RELEASED
         late = (self.release > self.shift_start + _TOL) & np.isfinite(self.release)

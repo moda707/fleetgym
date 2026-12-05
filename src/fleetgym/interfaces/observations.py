@@ -20,6 +20,8 @@ Layout of `PaddedGraphObservation` (all ``float32`` except masks, which are ``in
     Time, pending requests, vehicles used, fraction of requests served.
 ``action_mask`` ``(n_actions,)``
     1 for valid actions.
+``epoch_kind`` ``(3,)``
+    One-hot kind of the current epoch: routing, request, recourse (all 0 at the end; ADR 0028).
 
 Values are raw (not normalized); wrappers normalize. Infinite capacities are reported as 0.
 
@@ -46,6 +48,7 @@ from fleetgym.spec.models import DecisionsSpec, FrozenModel, NoParams, PluginEnt
 from fleetgym.spec.registries import OBSERVATIONS
 
 __all__ = [
+    "EPOCH_KINDS",
     "GLOBAL_FEATURES",
     "NODE_FEATURES",
     "OBSERVATION_CLASSES",
@@ -56,6 +59,8 @@ __all__ = [
     "register_observation",
 ]
 
+#: Order of the one-hot ``epoch_kind`` observation.
+EPOCH_KINDS = ("routing", "request", "recourse")
 NODE_FEATURES = 10
 VEHICLE_FEATURES = 6
 GLOBAL_FEATURES = 4
@@ -175,6 +180,7 @@ class PaddedGraphObservation(ObservationBuilder):
                 "vehicle_valid": _flag((self.max_vehicles,)),
                 "globals": _box((GLOBAL_FEATURES,)),
                 "action_mask": _flag((self.n_actions,)),
+                "epoch_kind": _flag((len(EPOCH_KINDS),)),
             }
         )
 
@@ -182,6 +188,9 @@ class PaddedGraphObservation(ObservationBuilder):
         self, info: InformationState, epoch: Epoch | None, action_mask: NDArray[np.bool_]
     ) -> dict[str, NDArray[Any]]:
         """Observation at ``epoch`` (``None`` at the end of the episode)."""
+        kind = np.zeros(len(EPOCH_KINDS), dtype=np.int8)
+        if epoch is not None:
+            kind[EPOCH_KINDS.index(epoch.kind)] = 1
         status = info.request_status()
         fleet = [info.vehicle(i) for i in range(info.n_vehicles)]
         instance = info.problem.instance
@@ -238,4 +247,5 @@ class PaddedGraphObservation(ObservationBuilder):
             "vehicle_valid": vehicle_valid,
             "globals": globals_,
             "action_mask": action_mask.astype(np.int8),
+            "epoch_kind": kind,
         }

@@ -273,74 +273,132 @@
       "type": "object"
     },
     "DecisionsSpec": {
-      "additionalProperties": false,
-      "description": "When the agent decides and what it decides.\n\nAttributes\n----------\nepochs\n    ``on_event``: when a vehicle becomes idle or a request arrives (time-ordered).\n    ``sequential``: one vehicle builds its whole route before the next starts (static\n    problems only). ``periodic``: every ``period`` time units. ``hybrid``: reserved.\ninterface\n    Name of the action interface.\nrouting\n    Built-in routing rule for interfaces that do not route themselves.\ncommitment\n    ``next_stop``: a vehicle commits only to its next destination. ``diversion``: reserved.\nobservation\n    Observation builder (``padded_graph`` by default; custom builders: ADR 0032).\nrequest_epochs\n    When the request interfaces (``accept_reject``, ``assign``) decide on a released\n    request. ``on_release``: at once. ``on_vehicle_arrival``: at the next arrival of a vehicle\n    at a node, all requests released since then one by one in release order, as in Ulmer et\n    al.; while a vehicle waits with nothing planned, at once (the waiting vehicle can act).",
-      "properties": {
-        "epochs": {
-          "default": "on_event",
-          "enum": [
-            "on_event",
-            "sequential",
-            "periodic",
-            "hybrid"
-          ],
-          "title": "Epochs",
-          "type": "string"
-        },
-        "period": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0.0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Period"
-        },
-        "interface": {
-          "default": "next_node",
-          "title": "Interface",
-          "type": "string"
-        },
-        "routing": {
-          "anyOf": [
-            {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "When decisions are taken, what they are, and who takes them (ADR 0028).\n\nYAML forms::\n\n    decisions: {epochs: on_event, interface: accept_reject, routing: cheapest_insertion}\n    decisions:\n      epochs: on_event\n      requests: {decide: accept_reject, by: agent, when: on_release}\n      routing: {by: {rule: cheapest_insertion}}\n\nThe first (``interface:``, with ``routing: <rule>`` and ``request_epochs``) is a shorthand\nfor the second, expanded before validation, so both have one hash.\n\nAttributes\n----------\nepochs\n    ``on_event``: when a vehicle becomes idle or a request arrives (time-ordered).\n    ``sequential``: one vehicle builds its whole route before the next starts (static\n    problems only). ``periodic``: every ``period`` time units. ``hybrid``: reserved.\nrequests\n    Decisions on released requests; absent: every released request is accepted (the routing\n    decides whether it is served).\nrouting\n    Who routes the vehicles, and the agent's routing action.\ncommitment\n    What a decision fixes: ``next_stop`` (the next destination), ``vehicle`` and ``route``\n    (reserved until M18b and M18c); ``diversion`` (the EV module's en-route changes).\nobservation\n    Observation builder (``padded_graph`` by default; custom builders: ADR 0032).",
+          "properties": {
+            "epochs": {
+              "default": "on_event",
+              "enum": [
+                "on_event",
+                "sequential",
+                "periodic",
+                "hybrid"
+              ],
+              "title": "Epochs",
               "type": "string"
             },
-            {
-              "type": "null"
+            "period": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Period"
+            },
+            "requests": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RequestDecisions"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "routing": {
+              "$ref": "#/$defs/RoutingDecisions"
+            },
+            "commitment": {
+              "default": "next_stop",
+              "enum": [
+                "next_stop",
+                "vehicle",
+                "route",
+                "diversion"
+              ],
+              "title": "Commitment",
+              "type": "string"
+            },
+            "observation": {
+              "$ref": "#/$defs/ObservationSpec"
             }
-          ],
-          "default": null,
-          "title": "Routing"
+          },
+          "title": "DecisionsSpec",
+          "type": "object"
         },
-        "commitment": {
-          "default": "next_stop",
-          "enum": [
-            "next_stop",
-            "diversion"
-          ],
-          "title": "Commitment",
-          "type": "string"
-        },
-        "request_epochs": {
-          "default": "on_release",
-          "enum": [
-            "on_release",
-            "on_vehicle_arrival"
-          ],
-          "title": "Request Epochs",
-          "type": "string"
-        },
-        "observation": {
-          "$ref": "#/$defs/ObservationSpec"
+        {
+          "additionalProperties": false,
+          "properties": {
+            "epochs": {
+              "default": "on_event",
+              "enum": [
+                "on_event",
+                "sequential",
+                "periodic",
+                "hybrid"
+              ],
+              "title": "Epochs",
+              "type": "string"
+            },
+            "period": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Period"
+            },
+            "commitment": {
+              "default": "next_stop",
+              "enum": [
+                "next_stop",
+                "vehicle",
+                "route",
+                "diversion"
+              ],
+              "title": "Commitment",
+              "type": "string"
+            },
+            "observation": {
+              "$ref": "#/$defs/ObservationSpec"
+            },
+            "interface": {
+              "enum": [
+                "accept_reject",
+                "assign",
+                "ev_route",
+                "next_node"
+              ]
+            },
+            "routing": {
+              "enum": [
+                "cheapest_insertion"
+              ]
+            },
+            "request_epochs": {
+              "enum": [
+                "on_release",
+                "on_vehicle_arrival"
+              ]
+            }
+          },
+          "type": "object"
         }
-      },
-      "title": "DecisionsSpec",
-      "type": "object"
+      ],
+      "description": "When decisions are taken, what they are, and who takes them (ADR 0028).\n\nYAML forms::\n\n    decisions: {epochs: on_event, interface: accept_reject, routing: cheapest_insertion}\n    decisions:\n      epochs: on_event\n      requests: {decide: accept_reject, by: agent, when: on_release}\n      routing: {by: {rule: cheapest_insertion}}\n\nThe first (``interface:``, with ``routing: <rule>`` and ``request_epochs``) is a shorthand\nfor the second, expanded before validation, so both have one hash.\n\nAttributes\n----------\nepochs\n    ``on_event``: when a vehicle becomes idle or a request arrives (time-ordered).\n    ``sequential``: one vehicle builds its whole route before the next starts (static\n    problems only). ``periodic``: every ``period`` time units. ``hybrid``: reserved.\nrequests\n    Decisions on released requests; absent: every released request is accepted (the routing\n    decides whether it is served).\nrouting\n    Who routes the vehicles, and the agent's routing action.\ncommitment\n    What a decision fixes: ``next_stop`` (the next destination), ``vehicle`` and ``route``\n    (reserved until M18b and M18c); ``diversion`` (the EV module's en-route changes).\nobservation\n    Observation builder (``padded_graph`` by default; custom builders: ADR 0032)."
     },
     "DistSpec": {
       "anyOf": [
@@ -1541,6 +1599,104 @@
       },
       "title": "RequestClassSpec",
       "type": "object"
+    },
+    "RequestDecisions": {
+      "additionalProperties": false,
+      "description": "What happens to a released request (ADR 0028).\n\nAttributes\n----------\ndecide\n    ``accept_reject``: accept, reject (or outsource) it. ``assign``: choose its vehicle (or\n    reject it). ``accept_all`` is written by leaving ``requests`` out.\nby\n    ``agent``, or a registered request rule ``{rule: <name>, **params}``.\nwhen\n    ``on_release``: at once. ``on_vehicle_arrival``: at the next arrival of a vehicle at a node,\n    all requests released since then one by one in release order (Ulmer et al.); while a vehicle\n    waits with nothing planned, at once. ``at_epoch``: at the next periodic epoch.",
+      "properties": {
+        "decide": {
+          "enum": [
+            "accept_reject",
+            "assign"
+          ],
+          "title": "Decide",
+          "type": "string"
+        },
+        "by": {
+          "anyOf": [
+            {
+              "const": "agent",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/RequestRuleRef"
+            }
+          ],
+          "default": "agent",
+          "title": "By"
+        },
+        "when": {
+          "default": "on_release",
+          "enum": [
+            "on_release",
+            "on_vehicle_arrival",
+            "at_epoch"
+          ],
+          "title": "When",
+          "type": "string"
+        }
+      },
+      "title": "RequestDecisions",
+      "type": "object"
+    },
+    "RequestRuleRef": {
+      "anyOf": []
+    },
+    "RoutingDecisions": {
+      "additionalProperties": false,
+      "description": "How vehicles are routed (ADR 0028).\n\nAttributes\n----------\nby\n    ``agent``, or a registered routing rule ``{rule: cheapest_insertion, **params}``.\naction\n    With ``by: agent``: ``next_node`` (the vehicle's next node), ``plan_choice`` and\n    ``dispatch`` (reserved until M18d and M18e), ``ev_route`` (the EV module's next station and\n    target battery level). Absent with a rule.",
+      "properties": {
+        "by": {
+          "anyOf": [
+            {
+              "const": "agent",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/RoutingRuleRef"
+            }
+          ],
+          "default": "agent",
+          "title": "By"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "enum": [
+                "next_node",
+                "plan_choice",
+                "dispatch",
+                "ev_route"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action"
+        }
+      },
+      "title": "RoutingDecisions",
+      "type": "object"
+    },
+    "RoutingRuleRef": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "Insert at the cheapest feasible position",
+          "properties": {
+            "rule": {
+              "const": "cheapest_insertion"
+            }
+          },
+          "required": [
+            "rule"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "UncertainSpec": {
       "anyOf": [

@@ -32,6 +32,26 @@ that day (Ulmer, Mattfeld and Köster 2017). Unreleased requests are invisible t
   vehicles can choose. A vehicle may also **wait** until the next event, return to the depot to reload
   and leave again, or end its route at the depot while another vehicle is still working.
 
+These are shorthands. The full form says who takes each decision, the agent or a registered rule
+(ADR 0028); both forms give the same spec and hash, and a child config may use either form:
+
+```yaml
+decisions:   # = {interface: accept_reject, routing: cheapest_insertion}
+  epochs: on_event
+  requests: {decide: accept_reject, by: agent, when: on_release}
+  routing: {by: {rule: cheapest_insertion}}
+```
+
+```yaml
+decisions:   # a rule decides on requests, the agent routes
+  requests: {decide: accept_reject, by: {rule: my_near_depot, radius: 40}}
+  routing: {by: agent, action: next_node}
+```
+
+A request rule (`fg.register_request_rule`) sees what the decision maker knows; a rejected request
+costs one `rejected` and can no longer be served. Every observation carries `epoch_kind`, a one-hot
+of the current epoch's kind (routing, request, recourse).
+
 Travel times can be rounded up to whole units (`network: {time_rounding: ceil}`), for example
 kilometers at 25 km/h in whole minutes (`speed: 0.4166666666666667`).
 

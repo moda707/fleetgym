@@ -323,7 +323,7 @@ class FleetGymParallelEnv(_MultiBase, ParallelEnv[str, Obs, int]):
             mask = self._mask(agent)
             perspective = sim.state.vehicles[_vehicle(agent)]
             out[agent] = self._builder.build(
-                sim.info, Epoch(sim.state.time, "vehicle_idle", perspective.index), mask
+                sim.info, Epoch(sim.state.time, "routing", perspective.index), mask
             )
         return out
 
@@ -416,7 +416,7 @@ class FleetGymParallelEnv(_MultiBase, ParallelEnv[str, Obs, int]):
             if agent not in observations:
                 observations[agent] = self._builder.build(
                     sim.info,
-                    Epoch(sim.state.time, "vehicle_idle", _vehicle(agent)),
+                    Epoch(sim.state.time, "routing", _vehicle(agent)),
                     np.eye(self.noop + 1, dtype=bool)[self.noop],
                 )
         return observations, rewards, terminations, truncations, infos

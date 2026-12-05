@@ -33,6 +33,7 @@ from fleetgym.envs import (
 from fleetgym.interfaces.observations import ObservationBuilder, register_observation
 from fleetgym.sim.costs import CostComponent, register_cost_component
 from fleetgym.sim.recourse import RecourseRule, register_recourse
+from fleetgym.sim.request_rules import RequestRule, register_request_rule
 from fleetgym.sim.routing_rules import RoutingRule, register_routing_rule
 from fleetgym.spec import REGISTRY, ProblemSpec, load_spec
 from fleetgym.spec.presets import Preset, load_preset, preset_names
@@ -54,6 +55,7 @@ __all__ = [
     "Preset",
     "ProblemSpec",
     "RecourseRule",
+    "RequestRule",
     "RoutingRule",
     "Scenario",
     "__version__",
@@ -72,5 +74,6 @@ __all__ = [
     "register_distribution",
     "register_observation",
     "register_recourse",
+    "register_request_rule",
     "register_routing_rule",
 ]

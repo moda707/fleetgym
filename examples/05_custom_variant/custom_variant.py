@@ -167,7 +167,7 @@ class NearestThatFits(PolicyBase):
         sim = self.env.simulator
         valid = valid_actions(info)
         epoch = self.env.epoch
-        if epoch is None or epoch.kind != "vehicle_idle":
+        if epoch is None or epoch.kind != "routing":
             return int(valid[0])
         vehicle = sim.state.vehicles[epoch.vehicle]
         known = sim.info

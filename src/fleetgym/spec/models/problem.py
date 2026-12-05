@@ -12,6 +12,7 @@ from fleetgym._hashing import content_hash, short_hash
 from fleetgym.spec.models.base import FrozenJSON, FrozenMap, FrozenModel
 from fleetgym.spec.models.distributions import UncertainSpec
 from fleetgym.spec.models.sections import (
+    RESERVED_ROUTING_ACTIONS,
     AgentsSpec,
     ConstraintsSpec,
     DecisionsSpec,
@@ -27,7 +28,6 @@ from fleetgym.spec.registries import (
     CONSTRAINTS,
     COST_COMPONENTS,
     FAILURE_TYPES,
-    INTERFACES,
     RECOURSE_RULES,
     UNCERTAINTY_SOURCES,
 )
@@ -113,9 +113,12 @@ class ProblemSpec(FrozenModel):
             except ValueError as error:
                 raise ValueError(f"ev.shortest_path: {error}") from None
             if self.decisions.interface != "ev_route":
-                raise ValueError("`ev.shortest_path` needs `decisions.interface: ev_route`")
+                raise ValueError(
+                    "`ev.shortest_path` needs `decisions.interface: ev_route` "
+                    "(`routing.action: ev_route`)"
+                )
         elif self.decisions.interface == "ev_route":
-            raise ValueError("`decisions.interface: ev_route` needs the `ev.shortest_path` section")
+            raise ValueError("`routing.action: ev_route` needs the `ev.shortest_path` section")
         return self
 
     @model_validator(mode="after")
@@ -157,11 +160,16 @@ class ProblemSpec(FrozenModel):
             for n, rule in self.recourse.rules.items()
             if FAILURE_TYPES.get(n).reserved or RECOURSE_RULES.get(rule.name).reserved
         ]
-        if INTERFACES.get(self.decisions.interface).reserved:
-            found.append("decisions.interface")
-        if self.decisions.epochs == "hybrid":
+        decisions = self.decisions
+        if decisions.routing.action in RESERVED_ROUTING_ACTIONS:
+            found.append("decisions.routing.action")
+        elif decisions.interface == "composed":
+            found.append("decisions")  # compositions of M18b to M18e
+        if decisions.epochs == "hybrid":
             found.append("decisions.epochs")
-        if self.decisions.commitment == "diversion" and not self.is_ev_shortest_path:
+        if decisions.commitment in ("vehicle", "route") or (
+            decisions.commitment == "diversion" and not self.is_ev_shortest_path
+        ):
             found.append("decisions.commitment")
         found += [
             f"objective.{c}" for c in self.objective.components() if COST_COMPONENTS.get(c).reserved

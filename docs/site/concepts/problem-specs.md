@@ -26,7 +26,7 @@ recourse:
 | `uncertainty` | which parameters are random and when they are revealed (the distribution: the instance's, or given here) |
 | `dynamics` | requests arriving during the day: arrival process, request class, cutoff |
 | `recourse` | what happens when revealed information makes planned service impossible |
-| `decisions` | when the agent decides (`on_event`, `sequential`) and how (`next_node`, `accept_reject`, `assign`) |
+| `decisions` | when decisions are taken (`on_event`, `sequential`), and who takes which: `requests` (accept, reject, assign), `routing` (the agent's `next_node`, or a rule), `commitment` |
 | `objective` | weighted cost components, or a lexicographic order |
 | `agents` | single or multi-agent, reward sharing, conflict rules |
 

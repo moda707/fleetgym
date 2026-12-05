@@ -79,7 +79,7 @@ class PyVRPReoptimization(NearestNeighbor):
         env = self.env
         epoch = env.epoch
         mask = info["action_mask"]
-        if epoch is None or epoch.kind != "vehicle_idle" or epoch.vehicle is None:
+        if epoch is None or epoch.kind != "routing" or epoch.vehicle is None:
             return super().act(obs, info)
         route = self.route(epoch.vehicle)
         if route:

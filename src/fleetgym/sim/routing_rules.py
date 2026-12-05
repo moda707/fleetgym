@@ -16,14 +16,14 @@ import math
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 from fleetgym.errors import ConfigError
 from fleetgym.plugins import Registry
-from fleetgym.spec.models import FrozenModel, NoParams, PluginEntry
+from fleetgym.spec.models import FrozenModel, NoParams, PluginEntry, RoutingRuleRef
 from fleetgym.spec.registries import ROUTING_RULES
 
 if TYPE_CHECKING:
@@ -161,7 +161,7 @@ class RoutingRule(ABC):
         The rule's parameters (the model given at registration, with its defaults).
     """
 
-    name: ClassVar[str]
+    name: str
 
     def __init__(self, params: FrozenModel) -> None:
         self.params: Any = params
@@ -182,7 +182,7 @@ class RoutingRule(ABC):
         """
 
 
-#: Implementations of the rules named in ``decisions.routing``.
+#: Implementations of the rules named in ``decisions.routing.by``.
 ROUTING_CLASSES: Registry[type[RoutingRule]] = Registry("routing rule implementation")
 
 
@@ -213,22 +213,11 @@ def register_routing_rule(
     return decorator
 
 
-def make_routing_rule(name: str) -> RoutingRule:
-    """The rule registered as ``name``, built with its parameter defaults.
-
-    Raises
-    ------
-    ConfigError
-        If the rule's parameters have no defaults (rule parameters in specs come with the
-        decision composition of ADR 0028).
-    """
-    try:
-        params = ROUTING_RULES.get(name).params()
-    except ValueError as exc:
-        raise ConfigError(
-            f"decisions.routing: rule {name!r} needs parameters, which specs cannot give yet"
-        ) from exc
-    return ROUTING_CLASSES.get(name)(params)
+def make_routing_rule(ref: RoutingRuleRef) -> RoutingRule:
+    """The rule named by ``decisions.routing.by``, built with its parameters."""
+    rule = ROUTING_CLASSES.get(ref.name)(ref.params)
+    rule.name = ref.name  # one class may be registered under several names
+    return rule
 
 
 @ROUTING_CLASSES.register("cheapest_insertion")

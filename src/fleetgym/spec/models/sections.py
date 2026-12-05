@@ -46,6 +46,7 @@ from fleetgym.spec.registries import (
     NETWORKS,
     OBSERVATIONS,
     RECOURSE_RULES,
+    REQUEST_RULES,
     ROUTING_RULES,
     PluginEntry,
 )
@@ -610,12 +611,130 @@ class ObservationSpec(FlatPluginModel):
     registry = OBSERVATIONS
 
 
-#: Interfaces whose routing is done by a built-in rule (``decisions.routing`` is required).
+#: Shorthand interfaces whose routing is done by a rule (``decisions.routing`` names it).
 INTERFACES_NEEDING_ROUTING = frozenset({"accept_reject", "assign"})
 
 
+class RoutingRuleRef(FlatPluginModel):
+    """A routing rule, flat in YAML: ``{rule: cheapest_insertion, **params}``."""
+
+    discriminator: ClassVar[str] = "rule"
+    registry = ROUTING_RULES
+
+
+class RequestRuleRef(FlatPluginModel):
+    """A request rule, flat in YAML: ``{rule: <name>, **params}``."""
+
+    discriminator: ClassVar[str] = "rule"
+    registry = REQUEST_RULES
+
+
+class RequestDecisions(FrozenModel):
+    """What happens to a released request (ADR 0028).
+
+    Attributes
+    ----------
+    decide
+        ``accept_reject``: accept, reject (or outsource) it. ``assign``: choose its vehicle (or
+        reject it). ``accept_all`` is written by leaving ``requests`` out.
+    by
+        ``agent``, or a registered request rule ``{rule: <name>, **params}``.
+    when
+        ``on_release``: at once. ``on_vehicle_arrival``: at the next arrival of a vehicle at a node,
+        all requests released since then one by one in release order (Ulmer et al.); while a vehicle
+        waits with nothing planned, at once. ``at_epoch``: at the next periodic epoch.
+    """
+
+    decide: Literal["accept_reject", "assign"]
+    by: Literal["agent"] | RequestRuleRef = "agent"
+    when: Literal["on_release", "on_vehicle_arrival", "at_epoch"] = "on_release"
+
+
+class RoutingDecisions(FrozenModel):
+    """How vehicles are routed (ADR 0028).
+
+    Attributes
+    ----------
+    by
+        ``agent``, or a registered routing rule ``{rule: cheapest_insertion, **params}``.
+    action
+        With ``by: agent``: ``next_node`` (the vehicle's next node), ``plan_choice`` and
+        ``dispatch`` (reserved until M18d and M18e), ``ev_route`` (the EV module's next station and
+        target battery level). Absent with a rule.
+    """
+
+    by: Literal["agent"] | RoutingRuleRef = "agent"
+    action: Literal["next_node", "plan_choice", "dispatch", "ev_route"] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _default_action(cls, data: Any) -> Any:
+        agent = isinstance(data, Mapping) and data.get("by", "agent") == "agent"
+        if agent and "action" not in data:
+            return {**data, "action": "next_node"}
+        return data
+
+    @model_validator(mode="after")
+    def _consistent(self) -> RoutingDecisions:
+        if self.by == "agent" and self.action is None:
+            raise ValueError("`routing.action` is required when the agent routes")
+        if self.by != "agent" and self.action is not None:
+            raise ValueError("`routing.action` applies only when the agent routes (`by: agent`)")
+        return self
+
+    @property
+    def rule(self) -> RoutingRuleRef | None:
+        """The routing rule, if a rule routes."""
+        return None if self.by == "agent" else self.by
+
+
+#: Reserved routing actions (implemented in later milestones).
+RESERVED_ROUTING_ACTIONS = frozenset({"plan_choice", "dispatch"})
+
+
+def _expand_shorthand(data: Mapping[str, Any]) -> dict[str, Any]:
+    """``interface: ...`` (with ``routing: <rule>`` and ``request_epochs``) in the full form."""
+    out = dict(data)
+    interface = out.pop("interface")
+    when = out.pop("request_epochs", "on_release")
+    routing = out.pop("routing", None)
+    if "requests" in out or isinstance(routing, Mapping):
+        raise ValueError(
+            "`interface` is a shorthand: do not combine it with `requests` or a `routing` mapping "
+            "(also through `extends`); write the full form"
+        )
+    if interface not in INTERFACES:
+        raise ValueError(f"unknown interface {interface!r}; known: {', '.join(INTERFACES.names())}")
+    if INTERFACES.get(interface).reserved:
+        raise ValueError(f"interface {interface!r} is reserved (not implemented)")
+    if interface in INTERFACES_NEEDING_ROUTING:
+        if routing is None:
+            raise ValueError(f"interface {interface!r} requires `routing`")
+        out["requests"] = {"decide": interface, "by": "agent", "when": when}
+        out["routing"] = {"by": {"rule": routing}}
+        return out
+    if when != "on_release":
+        raise ValueError(
+            "`request_epochs` applies to the request interfaces (accept_reject, assign) only"
+        )
+    # A routing rule next to next_node was never used: it is dropped, as before.
+    out["routing"] = {"by": "agent", "action": interface}
+    return out
+
+
 class DecisionsSpec(FrozenModel):
-    """When the agent decides and what it decides.
+    """When decisions are taken, what they are, and who takes them (ADR 0028).
+
+    YAML forms::
+
+        decisions: {epochs: on_event, interface: accept_reject, routing: cheapest_insertion}
+        decisions:
+          epochs: on_event
+          requests: {decide: accept_reject, by: agent, when: on_release}
+          routing: {by: {rule: cheapest_insertion}}
+
+    The first (``interface:``, with ``routing: <rule>`` and ``request_epochs``) is a shorthand
+    for the second, expanded before validation, so both have one hash.
 
     Attributes
     ----------
@@ -623,50 +742,104 @@ class DecisionsSpec(FrozenModel):
         ``on_event``: when a vehicle becomes idle or a request arrives (time-ordered).
         ``sequential``: one vehicle builds its whole route before the next starts (static
         problems only). ``periodic``: every ``period`` time units. ``hybrid``: reserved.
-    interface
-        Name of the action interface.
+    requests
+        Decisions on released requests; absent: every released request is accepted (the routing
+        decides whether it is served).
     routing
-        Built-in routing rule for interfaces that do not route themselves.
+        Who routes the vehicles, and the agent's routing action.
     commitment
-        ``next_stop``: a vehicle commits only to its next destination. ``diversion``: reserved.
+        What a decision fixes: ``next_stop`` (the next destination), ``vehicle`` and ``route``
+        (reserved until M18b and M18c); ``diversion`` (the EV module's en-route changes).
     observation
         Observation builder (``padded_graph`` by default; custom builders: ADR 0032).
-    request_epochs
-        When the request interfaces (``accept_reject``, ``assign``) decide on a released
-        request. ``on_release``: at once. ``on_vehicle_arrival``: at the next arrival of a vehicle
-        at a node, all requests released since then one by one in release order, as in Ulmer et
-        al.; while a vehicle waits with nothing planned, at once (the waiting vehicle can act).
     """
 
     epochs: Literal["on_event", "sequential", "periodic", "hybrid"] = "on_event"
     period: PositiveFloat | None = None
-    interface: str = "next_node"
-    routing: str | None = None
-    commitment: Literal["next_stop", "diversion"] = "next_stop"
-    request_epochs: Literal["on_release", "on_vehicle_arrival"] = "on_release"
+    requests: RequestDecisions | None = None
+    routing: RoutingDecisions = Field(default_factory=RoutingDecisions)
+    commitment: Literal["next_stop", "vehicle", "route", "diversion"] = "next_stop"
     observation: ObservationSpec = Field(
         default_factory=lambda: ObservationSpec.model_validate({"builder": "padded_graph"})
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _shorthand(cls, data: Any) -> Any:
+        if isinstance(data, Mapping) and "interface" in data:
+            return _expand_shorthand(data)
+        if isinstance(data, Mapping) and "request_epochs" in data:
+            raise ValueError("`request_epochs` belongs to the shorthand; use `requests.when`")
+        if isinstance(data, Mapping) and isinstance(data.get("routing"), str):
+            raise ValueError(
+                "`routing: <rule>` belongs to the shorthand; use `routing: {by: {rule: <rule>}}`"
+            )
+        return data
+
     @model_validator(mode="after")
     def _consistent(self) -> DecisionsSpec:
-        if self.interface not in INTERFACES:
-            raise ValueError(
-                f"unknown interface {self.interface!r}; known: {', '.join(INTERFACES.names())}"
-            )
-        if self.routing is not None and self.routing not in ROUTING_RULES:
-            raise ValueError(
-                f"unknown routing rule {self.routing!r}; known: {', '.join(ROUTING_RULES.names())}"
-            )
-        if self.interface in INTERFACES_NEEDING_ROUTING and self.routing is None:
-            raise ValueError(f"interface {self.interface!r} requires `routing`")
         if (self.epochs == "periodic") != (self.period is not None):
             raise ValueError("`period` is required with periodic epochs and only then")
-        if self.request_epochs != "on_release" and self.interface not in INTERFACES_NEEDING_ROUTING:
+        requests, routing = self.requests, self.routing
+        if requests is not None and requests.when == "at_epoch" and self.epochs != "periodic":
+            raise ValueError("`requests.when: at_epoch` needs periodic epochs")
+        if routing.by != "agent" and (requests is None or requests.by != "agent"):
             raise ValueError(
-                "`request_epochs` applies to the request interfaces (accept_reject, assign) only"
+                "no decision is taken by the agent: give `requests` or `routing` to the agent"
             )
+        if routing.action == "ev_route" and requests is not None:
+            raise ValueError("the EV module (`routing.action: ev_route`) has no request decisions")
         return self
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        full = dict(handler.resolve_ref_schema(handler(core_schema)))
+        properties = dict(full["properties"])
+        short = {k: v for k, v in properties.items() if k not in ("requests", "routing")}
+        short["interface"] = {"enum": [n for n, e in INTERFACES.items() if not e.reserved]}
+        short["routing"] = {"enum": list(ROUTING_RULES.names())}
+        short["request_epochs"] = {"enum": ["on_release", "on_vehicle_arrival"]}
+        shorthand = {"type": "object", "properties": short, "additionalProperties": False}
+        return {"anyOf": [full, shorthand], "description": full.get("description", "")}
+
+    # Views of the composition used by the simulators (ADR 0028, M18a).
+
+    @property
+    def interface(self) -> str:
+        """The action interface that implements this composition.
+
+        ``next_node``, ``accept_reject``, ``assign``, ``ev_route``, or ``composed`` for
+        compositions implemented in later milestones.
+        """
+        requests, routing = self.requests, self.routing
+        if routing.action == "ev_route":
+            return "ev_route"
+        if routing.action == "next_node" and (
+            requests is None or (requests.by != "agent" and requests.decide == "accept_reject")
+        ):
+            return "next_node"
+        if requests is not None and requests.by == "agent" and routing.by != "agent":
+            return requests.decide
+        return "composed"
+
+    @property
+    def routing_rule(self) -> RoutingRuleRef | None:
+        """The routing rule, when a rule routes."""
+        return self.routing.rule
+
+    @property
+    def request_rule(self) -> RequestRuleRef | None:
+        """The request rule, when a rule decides on requests."""
+        if self.requests is None or self.requests.by == "agent":
+            return None
+        return self.requests.by
+
+    @property
+    def request_epochs(self) -> str:
+        """When requests are decided (``on_release`` without request decisions)."""
+        return "on_release" if self.requests is None else self.requests.when
 
 
 # --------------------------------------------------------------------------- recourse

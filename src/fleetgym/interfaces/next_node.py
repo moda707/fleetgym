@@ -61,7 +61,7 @@ class NextNode(ActionInterface):
         out = np.zeros(self.n_actions, dtype=bool)
         out[: node_mask.size] = node_mask
         if self.wait:
-            out[self.max_nodes] = epoch.kind == "vehicle_idle" and sim.can_wait(vehicle)
+            out[self.max_nodes] = epoch.kind == "routing" and sim.can_wait(vehicle)
         return out
 
     def decode(self, action: Any, sim: Simulator, epoch: Epoch) -> Decision:
@@ -88,13 +88,16 @@ class NextNode(ActionInterface):
     def repair(self, action: Any, mask: NDArray[np.bool_], sim: Simulator, epoch: Epoch) -> int:
         """The feasible node closest to the chosen node (or to the vehicle, for padding slots).
 
-        Ties go to the lowest node index.
+        Ties go to the lowest node index; waiting is chosen only when no node is feasible.
         """
         node = int(action)
         if 0 <= node < mask.size and mask[node]:
             return node
-        feasible = np.flatnonzero(mask)
         distances = sim.info.distances
+        allowed = np.flatnonzero(mask)
+        feasible = allowed[allowed < distances.shape[1]]  # the wait slot is not a node
+        if feasible.size == 0:
+            return int(allowed[0])
         origin = (
             node
             if 0 <= node < sim.problem.instance.n_nodes

@@ -4,8 +4,9 @@ At every decision epoch of an episode, `check_non_anticipativity` forks the envi
 (`FleetGymEnv.fork`), which keeps the state and every revealed value but redraws everything still
 hidden. The observation, the action mask and the agent-facing ``info`` fields must be identical in
 the original and in each fork; if they are not, some unrevealed value leaked into them. With
-planned routing, the routing rule's insertion of the request being decided must be identical too
-(a rule that reads hidden values is caught even when the mask does not show it).
+planned routing, the routing rule's insertion of the request being decided must be identical too,
+and with a request rule its decisions on the pending requests (a rule that reads hidden values is
+caught even when the mask does not show it).
 """
 
 from __future__ import annotations
@@ -69,6 +70,10 @@ def check_non_anticipativity(
                 raise AnticipationError(
                     f"the routing rule's insertion at epoch {step} depends on hidden data"
                 )
+            if _request_rule_decisions(env) != _request_rule_decisions(fork):
+                raise AnticipationError(
+                    f"the request rule's decisions at epoch {step} depend on hidden data"
+                )
         action = int(rng.choice(np.flatnonzero(env.action_masks())))
         obs, _, terminated, truncated, info = env.step(action)
         if terminated or truncated:
@@ -85,6 +90,16 @@ def _insertion(env: FleetGymEnv) -> object:
     if epoch.kind != "request":
         return None
     return sim.insertion(epoch.node)
+
+
+def _request_rule_decisions(env: FleetGymEnv) -> object:
+    """The request rule's decision on every pending request (with a request rule only)."""
+    sim = env.simulator
+    rule = sim.request_rule
+    if rule is None:
+        return None
+    pending = np.flatnonzero(sim.state.pending_mask())
+    return tuple(bool(rule.accept(sim.info, int(n))) for n in pending)
 
 
 def check_policy_non_anticipative(

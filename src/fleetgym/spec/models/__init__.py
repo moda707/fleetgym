@@ -18,6 +18,10 @@ from fleetgym.spec.models.sections import (
     RecourseRuleSpec,
     RecourseSpec,
     RequestClassSpec,
+    RequestDecisions,
+    RequestRuleRef,
+    RoutingDecisions,
+    RoutingRuleRef,
     VehicleTypeSpec,
 )
 from fleetgym.spec.registries import PluginEntry
@@ -44,7 +48,11 @@ __all__ = [
     "RecourseRuleSpec",
     "RecourseSpec",
     "RequestClassSpec",
+    "RequestDecisions",
+    "RequestRuleRef",
     "Revelation",
+    "RoutingDecisions",
+    "RoutingRuleRef",
     "UncertainSpec",
     "VehicleTypeSpec",
 ]

@@ -252,6 +252,7 @@ def validate(
     released: set[int] = set()
     accepted: dict[int, int] = {}
     decided: set[int] = set()
+    rejected: set[int] = set()
     cancelled: set[int] = set()
     overflow_seen = 0
 
@@ -597,6 +598,8 @@ def validate(
                 fail("double_service", f"node {node} served after it was completed", row, node=node)
             if planned and (node not in accepted or node in cancelled):
                 fail("assignment", f"service at {node}, which is not an accepted request", row)
+            if node in rejected:
+                fail("assignment", f"service at {node}, which was rejected", row, node=node)
             quantity = float(row.get("quantity", math.nan))
             left = float(remaining[node])
             free = v.capacity - v.load if capacity_on else math.inf
@@ -766,6 +769,7 @@ def validate(
                     fail("request", f"reject of {node}, which awaits no decision", row)
                 else:
                     decided.add(node)
+                    rejected.add(node)
                     if mandatory and float(release_times[node]) <= shift_start + tol:
                         fail("request", f"request {node} is mandatory but was rejected", row)
             charge("rejected", 1.0)
@@ -904,7 +908,7 @@ def validate(
             )
     customers = set(range(instance.n_depots, n))
     if dynamic and not planned:
-        customers = released - cancelled
+        customers = released - cancelled - rejected
     if planned:
         customers = released - cancelled - (released - accepted.keys())
         undecided = released - decided - cancelled

@@ -7,6 +7,8 @@
   ``function``, ``rule``), the subtree is replaced instead of merged. A recourse rule written as
   ``rule`` in one and ``remainder`` in the other (two spellings of one choice) is replaced too.
 * ``objective`` is always replaced, never merged.
+* ``decisions`` written in the other form than the parent's (the ``interface:`` shorthand or the
+  full ``requests``/``routing`` form, ADR 0028) replaces the parent's decision keys of that form.
 * ``meta`` and ``id`` are never inherited.
 """
 
@@ -87,4 +89,21 @@ def merge_configs(parent: Mapping[str, Any], child: Mapping[str, Any]) -> dict[s
     base = {k: v for k, v in parent.items() if k not in NOT_INHERITED}
     for section in REPLACED_SECTIONS & child.keys():
         base.pop(section, None)
+    if isinstance(base.get("decisions"), Mapping) and isinstance(child.get("decisions"), Mapping):
+        base["decisions"] = _decisions_base(base["decisions"], child["decisions"])
     return merge_maps(base, child)
+
+
+def _decisions_base(parent: Mapping[str, Any], child: Mapping[str, Any]) -> dict[str, Any]:
+    """The parent's decisions without the keys of the form the child does not use."""
+    out = dict(parent)
+    if "requests" in child or isinstance(child.get("routing"), Mapping):  # full form
+        for key in ("interface", "request_epochs"):
+            out.pop(key, None)
+        if isinstance(out.get("routing"), str):
+            out.pop("routing")
+    elif "interface" in child:  # shorthand
+        out.pop("requests", None)
+        if isinstance(out.get("routing"), Mapping):
+            out.pop("routing")
+    return out

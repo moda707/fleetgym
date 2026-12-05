@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Decisions as a composition (ADR 0028, M18a): `decisions.requests` (`decide`, `by`, `when`),
+  `decisions.routing` (`by: agent | {rule: ...}`, `action`) and `decisions.commitment`; the
+  `interface:` form stays as a shorthand with the same hash. Request rules
+  (`fg.register_request_rule`, `RequestRule`) decide on requests while the agent routes; rule
+  parameters come from the spec. Observations carry `epoch_kind` (one-hot: routing, request,
+  recourse).
+- `tests/regression`: event logs of every family and the planned interfaces at fixed seeds must
+  stay as recorded before the decision composition.
 - Extension points (ADR 0032, M17): `fg.register_arrival_process` (`ArrivalProcess`),
   `fg.register_routing_rule` (`RoutingRule`), `fg.register_observation` (`ObservationBuilder`,
   chosen by the new `decisions.observation: {builder: padded_graph}`) and
@@ -28,6 +36,8 @@ All notable changes to this project are documented here. The format follows
   curves; example `09_vrp_vcsd` trains both on its fixed-size state, with a validation set.
 
 ### Changed
+- The epoch kind `vehicle_idle` is now `routing` (`Epoch.kind`, `info["epoch_kind"]`). Spec dumps
+  use the full `decisions` form; every registered hash changed again (ADR 0033).
 - Every spec now dumps `decisions.observation`, so every registered hash changed; environment IDs
   are not bumped before the paper's release (ADR 0033). Observations and event logs are unchanged.
 - Observation builders read the information state only (`build(info, epoch, action_mask)`
@@ -35,6 +45,8 @@ All notable changes to this project are documented here. The format follows
 - The `sb3` extra adds `tqdm` and `rich`, for SB3's progress bar (`learn(..., progress_bar=True)`).
 
 ### Fixed
+- `invalid_action="repair"` with dynamic `next_node`: an invalid action no longer looks up the
+  distance to the wait action as if it were a node (`IndexError`).
 - The error for a masked depot action at the depot now gives the actual rule (end of day only when
   nothing is reachable, last vehicle working with dynamic requests, or retiring from an unlimited
   fleet) instead of always citing an unlimited fleet (new `Simulator.why_cannot_end`).

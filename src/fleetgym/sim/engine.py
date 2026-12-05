@@ -76,6 +76,7 @@ from fleetgym.sim.decisions import Decision, Dispatch, EndRoute, RecourseChoice,
 from fleetgym.sim.events import Event, EventKind
 from fleetgym.sim.info_state import DEPOT, InformationState, TimingRules
 from fleetgym.sim.recourse import RECOURSE_CLASSES, CapacityFailure, RecourseAction, RecourseRule
+from fleetgym.sim.request_rules import make_request_rule
 from fleetgym.sim.state import RequestStatus, SimState, VehicleState, VehicleStatus
 from fleetgym.spec.binding import BoundProblem
 from fleetgym.spec.models import Revelation
@@ -103,13 +104,13 @@ class RecourseLoopError(FleetGymError):
 class Epoch:
     """A decision epoch at ``time``.
 
-    ``kind`` is ``"vehicle_idle"`` (``vehicle`` chooses its next move), ``"recourse"`` (``vehicle``
+    ``kind`` is ``"routing"`` (``vehicle`` chooses its next move), ``"recourse"`` (``vehicle``
     resolves the capacity failure at ``node``) or ``"request"`` (decide on request ``node``; no
     vehicle).
     """
 
     time: float
-    kind: Literal["vehicle_idle", "recourse", "request"]
+    kind: Literal["routing", "recourse", "request"]
     vehicle: int | None
     node: int | None = None
 
@@ -178,6 +179,14 @@ class Simulator:
         self.network = network
         self.log = log if log is not None else EventLog()
         self.custom_costs = make_cost_components(spec.objective.components())
+        request_rule = spec.decisions.request_rule
+        self.request_rule = make_request_rule(request_rule) if request_rule is not None else None
+        if self.request_rule is not None and "rejected" not in spec.objective.components():
+            raise ConfigError(
+                "a request rule can reject requests; give the objective a `rejected` weight",
+                source=spec.source,
+                key_path="objective",
+            )
         self._check_scope()
         self.mode: Literal["sequential", "on_event"] = (
             "sequential" if spec.decisions.epochs == "sequential" else "on_event"
@@ -507,6 +516,10 @@ class Simulator:
     def _release(self, node: int, time: float) -> None:
         self.state.request_status[node] = RequestStatus.PENDING
         self.log.append("request", time=time, node=node)
+        if self.request_rule is not None and not self.request_rule.accept(self.info, node):
+            self.state.request_status[node] = RequestStatus.REJECTED
+            self.log.append("reject", time=time, node=node, component="rule")
+            self._charge(time, "rejected", 1.0, node=node)
 
     def latest_departure(self, vehicle: int) -> float:
         """Latest time ``vehicle`` can leave for the depot without breaking a hard limit."""
@@ -704,7 +717,7 @@ class Simulator:
             if v.awaiting_recourse is not None:
                 out.append(Epoch(state.time, "recourse", v.index, v.awaiting_recourse))
             elif v.node != DEPOT or self._depot_vehicle_decides(v):
-                out.append(Epoch(state.time, "vehicle_idle", v.index))
+                out.append(Epoch(state.time, "routing", v.index))
         return out
 
     def _depot_vehicle_decides(self, v: VehicleState) -> bool:
@@ -1228,10 +1241,10 @@ class Simulator:
             if self.dynamic:
                 v.time = max(v.time, self.state.time)  # idle until now: masks use the present
             if v.node != DEPOT:
-                return Epoch(v.time, "vehicle_idle", v.index)
+                return Epoch(v.time, "routing", v.index)
             if self.dynamic:
                 if self._work_left() and (self.mask(v.index).any() or self.can_wait(v.index)):
-                    return Epoch(v.time, "vehicle_idle", v.index)
+                    return Epoch(v.time, "routing", v.index)
                 if v.used:
                     self._end_route(v, v.time)
                 else:
@@ -1245,7 +1258,7 @@ class Simulator:
                 else:
                     self._retire(v)
                 continue
-            return Epoch(v.time, "vehicle_idle", v.index)
+            return Epoch(v.time, "routing", v.index)
         return None
 
     def _activate_next(self) -> bool:
