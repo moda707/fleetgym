@@ -6,6 +6,11 @@ FleetGym environments work with SB3 and sb3-contrib out of the box (dictionary o
 `action_masks()` for MaskablePPO). `MaskableGraphPolicy` keeps one embedding per node and points at
 nodes with an attention decoder; `MaskableDQN` masks Q-values in selection and targets.
 
+Pass `progress_bar=True` to `learn` for a progress bar. The `LearningCurves` callback records what
+SB3 logs and validates the policy every few steps on validation seeds: the validation return and
+the algorithm's own critic loss on the validation episodes (PPO: value loss; DQN: TD loss), so the
+training and validation losses compare (ADR 0027). `fleetgym.viz.plot_learning_curves` draws them.
+
 ```{literalinclude} ../../../examples/06_train_agent/train_agent.py
 :language: python
 ```

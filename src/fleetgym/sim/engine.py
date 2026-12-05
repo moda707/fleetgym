@@ -613,6 +613,27 @@ class Simulator:
             mask[DEPOT] = not mask[1:].any()
         return mask
 
+    def why_cannot_end(self, vehicle: int) -> str:
+        """Why ``vehicle``, at the depot, may not retire or end its route now (see `mask`)."""
+        v = self.state.vehicles[vehicle]
+        customers = bool(self.mask(vehicle)[1:].any())
+        if self.end_when_nothing_reachable and customers:
+            return (
+                f"vehicle {vehicle} cannot end its route: with end_route when_nothing_reachable, "
+                "a vehicle ends only when no customer is reachable"
+            )
+        if self.dynamic:
+            return (
+                f"vehicle {vehicle} cannot end its route: it is the last vehicle working "
+                "while customers are pending or requests can still arrive"
+            )
+        if not v.used and self.unlimited:
+            return (
+                f"vehicle {vehicle} cannot retire: the fleet is unlimited and customers are "
+                "feasible"
+            )
+        return f"vehicle {vehicle} cannot retire or end its route now"
+
     def recourse_options(self, vehicle: int) -> tuple[RecourseAction, ...]:
         """Recourse actions allowed for ``vehicle`` at its recourse epoch."""
         if self.state.vehicles[vehicle].awaiting_recourse is None or self.recourse is None:
@@ -729,10 +750,12 @@ class Simulator:
             v.time = max(v.time, state.time)
             mask = self.mask(vehicle)
             if isinstance(decision, EndRoute):
-                if v.node != DEPOT or not mask[DEPOT]:
+                if v.node != DEPOT:
                     raise InfeasibleActionError(
-                        f"vehicle {vehicle} cannot retire or end its route here"
+                        f"vehicle {vehicle} cannot retire or end its route away from the depot"
                     )
+                if not mask[DEPOT]:
+                    raise InfeasibleActionError(self.why_cannot_end(vehicle))
                 if v.used:
                     self._end_route(v, v.time)
                 else:

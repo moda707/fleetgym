@@ -28,7 +28,11 @@ def _builder() -> ModuleType:
 
 
 BUILDER = _builder()
-NEEDS = {"06_train_agent": "sb3_contrib", "08_render": "matplotlib"}
+NEEDS = {
+    "06_train_agent": ("sb3_contrib", "matplotlib"),
+    "08_render": ("matplotlib",),
+    "09_vrp_vcsd": ("sb3_contrib", "matplotlib"),
+}
 NETWORK = {
     "10_vrpsd_goodson",
     "12_vrptw_solomon",
@@ -72,8 +76,8 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
 
 
 def _needs(script: Path) -> None:
-    if script.parent.name in NEEDS:
-        pytest.importorskip(NEEDS[script.parent.name])
+    for module in NEEDS.get(script.parent.name, ()):
+        pytest.importorskip(module)
 
 
 @pytest.mark.parametrize("script", SCRIPTS)

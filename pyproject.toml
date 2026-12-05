@@ -51,7 +51,7 @@ Issues = "https://github.com/moda707/fleetgym/issues"
 Changelog = "https://github.com/moda707/fleetgym/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-sb3 = ["stable-baselines3>=2.4", "sb3-contrib>=2.4", "torch>=2.4"]
+sb3 = ["stable-baselines3>=2.4", "sb3-contrib>=2.4", "torch>=2.4", "tqdm>=4.66", "rich>=13.7"]
 gnn = ["torch-geometric>=2.6"]
 solvers = ["pyvrp>=0.14,<0.15"]
 viz = ["matplotlib>=3.8"]
@@ -132,7 +132,10 @@ minversion = "8.0"
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not slow and not network"]
 xfail_strict = true
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    "ignore:rich is experimental/alpha",  # SB3's progress bar (tqdm.rich), ADR 0027
+]
 markers = [
     "slow: long-running suites (gate tests, training sanity checks)",
     "network: tests that download data; never run in default CI",

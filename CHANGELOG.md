@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Example `09_vrp_vcsd`: two new sections, writing your own policies (largest demand, demand per
+  unit of distance) and training MaskablePPO on a fixed-size state padded with zeros up to a
+  maximum number of customers, with vehicles deciding one at a time. The example now needs
+  `fleetgym[sb3]` for its last section.
+- `fleetgym.agents.LearningCurves` (callback) and `validation_episode`: training logs and periodic
+  validation, with the algorithm's own critic loss on validation episodes (ADR 0027);
+  `fleetgym.viz.plot_learning_curves`.
+- Example `06_train_agent` trains MaskablePPO and MaskableDQN with progress bars and learning
+  curves; example `09_vrp_vcsd` trains both on its fixed-size state, with a validation set.
+
+### Changed
+- The `sb3` extra adds `tqdm` and `rich`, for SB3's progress bar (`learn(..., progress_bar=True)`).
+
+### Fixed
+- The error for a masked depot action at the depot now gives the actual rule (end of day only when
+  nothing is reachable, last vehicle working with dynamic requests, or retiring from an unlimited
+  fleet) instead of always citing an unlimited fleet (new `Simulator.why_cannot_end`).
+
 ## [0.1.0] - 2026-11-21
 
 

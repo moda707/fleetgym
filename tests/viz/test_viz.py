@@ -117,3 +117,20 @@ def test_cli_render(tmp_path: Path, capsys):
     )
     assert out.exists() and out.stat().st_size > 1000
     assert "saved" in capsys.readouterr().out
+
+
+def test_plot_learning_curves():
+    from fleetgym.viz import plot_learning_curves
+
+    curves = {
+        "return/train": [(10, -5.0), (20, -4.0)],
+        "return/validation": [(0, -6.0), (20, -3.5)],
+        "loss/train": [(20, 1.0)],
+    }
+    figure = plot_learning_curves(curves, title="t", return_scale=-1, return_label="cost")
+    objective, loss = figure.axes
+    assert [line.get_label() for line in objective.lines] == ["train", "validation"]
+    assert np.asarray(objective.lines[1].get_ydata()).tolist() == [6.0, 3.5]
+    assert [line.get_label() for line in loss.lines] == ["train"]  # no validation loss given
+    with pytest.raises(ValueError, match="2 axes"):
+        plot_learning_curves(curves, axes=[objective])

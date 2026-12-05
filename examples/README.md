@@ -17,10 +17,10 @@ mapping the paper's definitions to the model and the instances).
 | `03_dynamic_day/` | requests during the day: accept/reject, and next_node with wait | |
 | `04_compare_policies/` | fixed test sets, confidence intervals, CVaR, paired tests, report card | |
 | `05_custom_variant/` | **build your own variant**, step by step: your instance schema and instances, a YAML model, a custom distribution, constraint, recourse rule and policy, verification and a fair comparison | |
-| `06_train_agent/` | MaskablePPO with a graph attention policy, evaluated against a baseline | `fleetgym[sb3]` |
+| `06_train_agent/` | MaskablePPO (graph attention policy) and MaskableDQN: progress bars, learning curves (objective and losses, train and validation), evaluation against a baseline | `fleetgym[sb3]`, `fleetgym[viz]` |
 | `07_multi_agent/` | PettingZoo Parallel API, one agent per vehicle | |
 | `08_render/` | map and vehicle Gantt figure, `rgb_array` frames | `fleetgym[viz]` |
-| `09_vrp_vcsd/` | preset `dastpak2022-vcsd`: the VRP-VCSD of Dastpak, Errico and Jabali, the paper's 15 instances | |
+| `09_vrp_vcsd/` | preset `dastpak2022-vcsd`: the VRP-VCSD of Dastpak, Errico and Jabali, the paper's 15 instances; writing your own policies; training MaskablePPO and MaskableDQN on a fixed-size, zero-padded state, with learning curves | `fleetgym[sb3]`, `fleetgym[viz]` (last section) |
 | `10_vrpsd_goodson/` | preset `dastpak2022-goodson`: Goodson et al.'s VRPSD with duration limits on Solomon R101 (27 instances) | download |
 | `11_cvrp_kool/` | preset `kool2019-cvrp`: the instance distribution of Kool et al. (2019), n = 20, 50, 100 | |
 | `12_vrptw_solomon/` | preset `solomon1987-vrptw`: replaying R101's best-known solution reproduces its cost | download |

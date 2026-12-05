@@ -14,7 +14,7 @@ import pytest
 import fleetgym as fg
 from fleetgym.data import Instance
 from fleetgym.envs.env import FleetGymEnv
-from fleetgym.errors import NotInScopeError
+from fleetgym.errors import InfeasibleActionError, NotInScopeError
 from fleetgym.eventlog import EventLog
 from fleetgym.spec import load_spec
 from fleetgym.testing.non_anticipativity import check_non_anticipativity
@@ -293,3 +293,9 @@ def test_soft_duration_limit_charges_overtime_instead_of_masking():
     assert costs["overtime"] == pytest.approx(6.0 - 3.0)  # route 0-3-2-1-0 lasts 6
     rewards = sum(r["reward"] for r in env.event_log.of_kind("epoch"))
     assert rewards == pytest.approx(3.0 - 2.0 * 3.0)
+
+
+def test_masked_end_of_day_explains_the_end_route_rule():
+    env, _, _ = start(spec(), [0.0, 2.0, 2.0, 2.0])
+    with pytest.raises(InfeasibleActionError, match="when_nothing_reachable"):
+        env.step(0)  # customers are reachable: the vehicle may not end its day

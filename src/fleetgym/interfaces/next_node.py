@@ -104,7 +104,7 @@ class NextNode(ActionInterface):
         return int(feasible[order[0]])
 
     def explain(self, action: Any, mask: NDArray[np.bool_], sim: Simulator, epoch: Epoch) -> str:
-        """Padding slot, recourse epoch, retiring an unlimited fleet, or the violated constraint."""
+        """Padding slot, recourse epoch, why the vehicle cannot end, or the violated constraint."""
         node = int(action)
         n = sim.problem.instance.n_nodes
         if self.wait and node == self.max_nodes:
@@ -118,5 +118,5 @@ class NextNode(ActionInterface):
             )
         vehicle = _vehicle(epoch)
         if node == DEPOT and sim.state.vehicles[vehicle].node == DEPOT:
-            return "this vehicle cannot retire: the fleet is unlimited and customers are feasible"
+            return sim.why_cannot_end(vehicle)
         return sim._explain(vehicle, node)  # pyright: ignore[reportPrivateUsage]

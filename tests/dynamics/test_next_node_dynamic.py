@@ -126,6 +126,8 @@ def test_reload_at_the_depot_and_leave_again():
     assert sim.state.vehicles[0].used and sim.state.vehicles[0].load == 0
     assert env.event_log.of_kind("restock")
     assert not env.action_masks()[0]  # the only vehicle cannot end while the window is open
+    with pytest.raises(InfeasibleActionError, match="last vehicle working"):
+        env.step(0)
     env.step(WAIT)  # wait at the depot for the request at time 5
     env.step(2)
     env.step(0)
