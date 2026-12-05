@@ -132,6 +132,12 @@ class SimState:
         The part of ``pending_costs`` attributed to each vehicle (multi-agent rewards).
     cost_cursor
         Event-log rows already passed to custom cost components.
+    request_queue
+        Released requests awaiting the agent's decision, in release order (agent request
+        decisions with agent routing, ADR 0028).
+    assigned_to
+        Per node, the vehicle a request is assigned to (``-1``: none); only that vehicle may
+        serve it.
     total_costs
         Costs realized since the start of the episode, by component.
     remaining_demand
@@ -163,6 +169,8 @@ class SimState:
     revealed: dict[str, NDArray[np.bool_]] = field(default_factory=dict)
     known_values: dict[str, NDArray[np.float64]] = field(default_factory=dict)
     cost_cursor: int = 0
+    request_queue: list[int] = field(default_factory=list)
+    assigned_to: NDArray[np.int64] = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
 
     def add_cost(self, component: str, amount: float, vehicle: int | None = None) -> None:
         """Record a realized cost (zero amounts are ignored), attributed to ``vehicle`` if given."""

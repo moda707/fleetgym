@@ -48,6 +48,13 @@ decisions:   # a rule decides on requests, the agent routes
   routing: {by: agent, action: next_node}
 ```
 
+The agent can also decide on requests **and** route (Bent and Van Hentenryck's flexible and
+commitment settings): `requests: {decide: accept_reject}` with `routing: {by: agent, action:
+next_node}` and `commitment: next_stop`, or `requests: {decide: assign}` with `commitment:
+vehicle`, where only the assigned vehicle may serve the request. A request epoch comes before any
+vehicle moves; accept (or assign) is always allowed, and an accepted request left unserved costs
+`unserved`.
+
 A request rule (`fg.register_request_rule`) sees what the decision maker knows; a rejected request
 costs one `rejected` and can no longer be served. Every observation carries `epoch_kind`, a one-hot
 of the current epoch's kind (routing, request, recourse).

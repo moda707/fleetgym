@@ -748,8 +748,9 @@ class DecisionsSpec(FrozenModel):
     routing
         Who routes the vehicles, and the agent's routing action.
     commitment
-        What a decision fixes: ``next_stop`` (the next destination), ``vehicle`` and ``route``
-        (reserved until M18b and M18c); ``diversion`` (the EV module's en-route changes).
+        What a decision fixes: ``next_stop`` (the next destination), ``vehicle`` (a request's
+        vehicle: required by ``decide: assign`` with agent routing), ``route`` (reserved until
+        M18c); ``diversion`` (the EV module's en-route changes).
     observation
         Observation builder (``padded_graph`` by default; custom builders: ADR 0032).
     """
@@ -789,6 +790,14 @@ class DecisionsSpec(FrozenModel):
             )
         if routing.action == "ev_route" and requests is not None:
             raise ValueError("the EV module (`routing.action: ev_route`) has no request decisions")
+        if routing.action == "next_node" and requests is not None and requests.by == "agent":
+            # Assigning commits the vehicle; accepting commits nothing beyond the next stop.
+            want = "vehicle" if requests.decide == "assign" else "next_stop"
+            if self.commitment != want:
+                raise ValueError(
+                    f"`requests.decide: {requests.decide}` with agent routing needs "
+                    f"`commitment: {want}`"
+                )
         return self
 
     @classmethod
@@ -810,12 +819,15 @@ class DecisionsSpec(FrozenModel):
     def interface(self) -> str:
         """The action interface that implements this composition.
 
-        ``next_node``, ``accept_reject``, ``assign``, ``ev_route``, or ``composed`` for
+        ``next_node``, ``accept_reject``, ``assign``, ``ev_route``, ``accept_reject+next_node``
+        and ``assign+next_node`` (the agent decides on requests and routes), or ``composed`` for
         compositions implemented in later milestones.
         """
         requests, routing = self.requests, self.routing
         if routing.action == "ev_route":
             return "ev_route"
+        if routing.action == "next_node" and requests is not None and requests.by == "agent":
+            return f"{requests.decide}+next_node"
         if routing.action == "next_node" and (
             requests is None or (requests.by != "agent" and requests.decide == "accept_reject")
         ):

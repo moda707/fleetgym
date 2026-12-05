@@ -233,9 +233,13 @@ def validate(
         if scenario.spec_hash != spec.content_hash() or scenario.instance_hash != base_hash:
             fail("identity", "the scenario belongs to a different spec or instance")
     planned = spec.decisions.interface in ("accept_reject", "assign")
+    # The agent decides on requests and routes (ADR 0028, M18b): served requests must be accepted,
+    # and an assigned request is served by its vehicle only.
+    agent_requests = spec.decisions.interface.endswith("+next_node")
+    decides = planned or agent_requests
     dynamic = spec.dynamics is not None
     mandatory = (
-        planned and spec.dynamics is not None and spec.dynamics.initial_requests == "mandatory"
+        decides and spec.dynamics is not None and spec.dynamics.initial_requests == "mandatory"
     )
     waits = planned or dynamic  # vehicles may stay idle before departing or ending
     release_times = np.asarray(
@@ -496,6 +500,14 @@ def validate(
             v.expected_target = None
             if dynamic and not planned and target != DEPOT and target not in released:
                 fail("request", f"vehicle {index} drives to {target} before it is released", row)
+            if (
+                agent_requests
+                and target != DEPOT
+                and accepted.get(target, index) not in (-1, index)
+            ):
+                fail("assignment", f"vehicle {index} drives to {target}, assigned elsewhere", row)
+            if agent_requests and target != DEPOT and target in released and target not in accepted:
+                fail("request", f"vehicle {index} drives to {target}, which was not accepted", row)
             if planned and target != DEPOT and accepted.get(target) != index:
                 fail(
                     "assignment",
@@ -596,7 +608,7 @@ def validate(
                 )
             if node in completed:
                 fail("double_service", f"node {node} served after it was completed", row, node=node)
-            if planned and (node not in accepted or node in cancelled):
+            if decides and (node not in accepted or node in cancelled):
                 fail("assignment", f"service at {node}, which is not an accepted request", row)
             if node in rejected:
                 fail("assignment", f"service at {node}, which was rejected", row, node=node)
@@ -750,7 +762,7 @@ def validate(
             node, index = row["node"], row.get("vehicle", -1)
             if node not in released or node in decided or node in cancelled:
                 fail("request", f"accept of {node}, which awaits no decision", row)
-            if index not in vehicles:
+            if index not in vehicles and not (agent_requests and index == -1):
                 fail("unknown_vehicle", f"request {node} accepted for vehicle {index}", row)
             decided.add(node)
             accepted[node] = index
@@ -907,9 +919,9 @@ def validate(
                 )
             )
     customers = set(range(instance.n_depots, n))
-    if dynamic and not planned:
+    if dynamic and not decides:
         customers = released - cancelled - rejected
-    if planned:
+    if decides:
         customers = released - cancelled - (released - accepted.keys())
         undecided = released - decided - cancelled
         if undecided and any(r["kind"] == "episode_end" for r in log.rows):

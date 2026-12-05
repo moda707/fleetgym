@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The agent decides on requests and routes (M18b): `requests: {decide: accept_reject | assign}`
+  with `routing: {by: agent, action: next_node}` (Bent and Van Hentenryck's flexible and
+  commitment settings). Request epochs come before any vehicle moves; with `assign`
+  (`commitment: vehicle`) only the assigned vehicle may serve a request, which the validator
+  checks.
 - Decisions as a composition (ADR 0028, M18a): `decisions.requests` (`decide`, `by`, `when`),
   `decisions.routing` (`by: agent | {rule: ...}`, `action`) and `decisions.commitment`; the
   `interface:` form stays as a shorthand with the same hash. Request rules

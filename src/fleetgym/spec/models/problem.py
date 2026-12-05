@@ -167,8 +167,11 @@ class ProblemSpec(FrozenModel):
             found.append("decisions")  # compositions of M18b to M18e
         if decisions.epochs == "hybrid":
             found.append("decisions.epochs")
-        if decisions.commitment in ("vehicle", "route") or (
-            decisions.commitment == "diversion" and not self.is_ev_shortest_path
+        vehicle_ok = decisions.interface == "assign+next_node"
+        if (
+            decisions.commitment == "route"
+            or (decisions.commitment == "vehicle" and not vehicle_ok)
+            or (decisions.commitment == "diversion" and not self.is_ev_shortest_path)
         ):
             found.append("decisions.commitment")
         found += [

@@ -22,6 +22,7 @@ from fleetgym.data.readers import read_instance
 from fleetgym.errors import ConfigError, InfeasibleActionError, NotInScopeError
 from fleetgym.eventlog import EventLog
 from fleetgym.interfaces.base import INTERFACE_CLASSES, ActionInterface
+from fleetgym.interfaces.composed import RequestsAndNextNode
 from fleetgym.interfaces.observations import ObservationBuilder, make_observation
 from fleetgym.interfaces.rewards import RewardModel
 from fleetgym.network.base import Network, build_network
@@ -245,8 +246,13 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             raise ValueError(
                 "invalid_action_penalty is required with invalid_action='penalize', and only then"
             )
-        if spec.decisions.interface not in INTERFACE_CLASSES:
-            raise NotInScopeError(f"interface {spec.decisions.interface!r} is implemented in M6")
+        interface = spec.decisions.interface
+        composed = interface.endswith("+next_node")
+        if not composed and interface not in INTERFACE_CLASSES:
+            raise NotInScopeError(
+                f"this composition of decisions ({interface}) is not implemented yet",
+                features=spec.reserved_features(),
+            )
         self.spec_ = spec
         self.render_mode = render_mode
         self.invalid_action: InvalidActionMode = invalid_action
@@ -257,22 +263,30 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         known_fleet = _known_fleet_size(spec, instance)
         if max_vehicles is not None:
             self.max_vehicles = max_vehicles
-        elif spec.decisions.interface == "assign" and known_fleet:
+        elif interface in ("assign", "assign+next_node") and known_fleet:
             self.max_vehicles = known_fleet
         else:
             self.max_vehicles = max(self.max_nodes, known_fleet)
-        if spec.dynamics is not None and spec.decisions.interface not in (
-            *INTERFACES_NEEDING_ROUTING,
-            "next_node",
-        ):
-            raise NotInScopeError(
-                f"dynamic requests are not supported with {spec.decisions.interface!r}"
+        if (
+            spec.dynamics is not None
+            and not composed
+            and interface
+            not in (
+                *INTERFACES_NEEDING_ROUTING,
+                "next_node",
             )
-        self.interface: ActionInterface = INTERFACE_CLASSES.get(spec.decisions.interface)(
-            self.max_nodes,
-            self.max_vehicles,
-            wait=spec.dynamics is not None and spec.decisions.interface == "next_node",
-        )
+        ):
+            raise NotInScopeError(f"dynamic requests are not supported with {interface!r}")
+        if composed:
+            self.interface: ActionInterface = RequestsAndNextNode(
+                interface.split("+")[0], self.max_nodes, self.max_vehicles
+            )
+        else:
+            self.interface = INTERFACE_CLASSES.get(interface)(
+                self.max_nodes,
+                self.max_vehicles,
+                wait=spec.dynamics is not None and interface == "next_node",
+            )
         self.observations: ObservationBuilder = make_observation(
             spec.decisions, self.max_nodes, self.max_vehicles, self.interface.n_actions
         )

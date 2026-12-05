@@ -72,7 +72,17 @@ from fleetgym.errors import ConfigError, FleetGymError, InfeasibleActionError, N
 from fleetgym.eventlog import EventLog
 from fleetgym.network.base import Network
 from fleetgym.sim.costs import make_cost_components
-from fleetgym.sim.decisions import Decision, Dispatch, EndRoute, RecourseChoice, Wait
+from fleetgym.sim.decisions import (
+    Accept,
+    Assign,
+    Decision,
+    Dispatch,
+    EndRoute,
+    OutsourceRequest,
+    RecourseChoice,
+    Reject,
+    Wait,
+)
 from fleetgym.sim.events import Event, EventKind
 from fleetgym.sim.info_state import DEPOT, InformationState, TimingRules
 from fleetgym.sim.recourse import RECOURSE_CLASSES, CapacityFailure, RecourseAction, RecourseRule
@@ -187,6 +197,16 @@ class Simulator:
                 source=spec.source,
                 key_path="objective",
             )
+        requests = spec.decisions.requests
+        #: The agent decides on requests and routes (ADR 0028, M18b).
+        self.agent_requests = (
+            requests is not None and requests.by == "agent" and spec.decisions.routing.by == "agent"
+        )
+        self.assign_mode = (
+            self.agent_requests and requests is not None and requests.decide == "assign"
+        )
+        if self.agent_requests:
+            self._check_agent_requests()
         self._check_scope()
         self.mode: Literal["sequential", "on_event"] = (
             "sequential" if spec.decisions.epochs == "sequential" else "on_event"
@@ -444,6 +464,7 @@ class Simulator:
             outsourced=np.zeros(n),
             revealed=revealed,
             known_values=known,
+            assigned_to=np.full(n, -1, dtype=np.int64),
         )
 
     def _make_info(self) -> InformationState:
@@ -513,9 +534,41 @@ class Simulator:
         self.state.remaining_demand[future] = self._truth["demand"][future]
         self._push_exogenous(now, strict=True)
 
+    def _check_agent_requests(self) -> None:
+        """Scope of agent request decisions with agent routing (M18b)."""
+        spec = self.problem.spec
+        requests = spec.decisions.requests
+        assert requests is not None
+        if spec.dynamics is None:
+            raise NotInScopeError("request decisions with agent routing need `dynamics`")
+        if requests.when != "on_release":
+            raise NotInScopeError(
+                "with agent routing, requests are decided on release only "
+                f"(`requests.when: {requests.when}` is not supported)"
+            )
+        if "outsourcing" in spec.constraints:
+            raise NotInScopeError("outsourcing requests with agent routing is not supported yet")
+        if self.assign_mode and spec.dynamics.initial_requests == "mandatory":
+            raise NotInScopeError(
+                "mandatory initial requests with `decide: assign` and agent routing"
+            )
+        if "rejected" not in spec.objective.components():
+            raise ConfigError(
+                "requests can be rejected; give the objective a `rejected` weight",
+                source=spec.source,
+                key_path="objective",
+            )
+
     def _release(self, node: int, time: float) -> None:
         self.state.request_status[node] = RequestStatus.PENDING
         self.log.append("request", time=time, node=node)
+        if self.agent_requests:
+            dyn = self.problem.spec.dynamics
+            mandatory = dyn is not None and dyn.initial_requests == "mandatory"
+            if mandatory and time <= self.shift_start + _TOL:
+                self.log.append("accept", time=time, node=node)  # must be served
+            else:
+                self.state.request_queue.append(node)
         if self.request_rule is not None and not self.request_rule.accept(self.info, node):
             self.state.request_status[node] = RequestStatus.REJECTED
             self.log.append("reject", time=time, node=node, component="rule")
@@ -611,6 +664,8 @@ class Simulator:
             mask[v.awaiting_recourse] = "outsource" in options
             return mask
         candidates = np.flatnonzero(self.state.pending_mask()).astype(np.int64)
+        if self.assign_mode:  # only the assigned vehicle may serve a request
+            candidates = candidates[self.state.assigned_to[candidates] == vehicle]
         if self.multi_trip and v.node != DEPOT and self.capacity_on and v.load >= v.capacity:
             candidates = candidates[:0]  # full: only the depot
         if candidates.size:
@@ -666,10 +721,13 @@ class Simulator:
         state = self.state
         if state.terminated:
             raise InfeasibleActionError("the episode has ended")
+        if isinstance(decision, (Accept, Assign, Reject, OutsourceRequest)):
+            return self._apply_request(decision)
         if not isinstance(decision, (Dispatch, EndRoute, RecourseChoice, Wait)):
+            raise InfeasibleActionError(f"{type(decision).__name__} is not a decision")
+        if state.request_queue:
             raise InfeasibleActionError(
-                f"{type(decision).__name__} decides on a request; it needs the accept_reject or "
-                "assign interface"
+                f"request {state.request_queue[0]} awaits a decision before any vehicle moves"
             )
         vehicle = decision.vehicle
         if vehicle != state.active_vehicle:
@@ -701,6 +759,45 @@ class Simulator:
             if decision.vehicle not in ready:
                 raise InfeasibleActionError(f"vehicle {decision.vehicle} has no decision now")
             self._execute(decision)
+        state.active_vehicle = None
+        return self._transition()
+
+    def _apply_request(self, decision: Accept | Assign | Reject | OutsourceRequest) -> Transition:
+        """Decide on the request at the head of the queue and run to the next epoch."""
+        state = self.state
+        if not self.agent_requests:
+            raise InfeasibleActionError(
+                f"{type(decision).__name__} decides on a request; this spec has no request "
+                "decisions by the agent"
+            )
+        if not state.request_queue or decision.node != state.request_queue[0]:
+            current = state.request_queue[0] if state.request_queue else None
+            raise InfeasibleActionError(
+                f"request {decision.node} has no pending decision (current: {current})"
+            )
+        node, now = decision.node, state.time
+        if isinstance(decision, OutsourceRequest):
+            raise InfeasibleActionError("outsourcing is not available with agent routing")
+        if isinstance(decision, Assign) != self.assign_mode:
+            kind = "assign" if self.assign_mode else "accept_reject"
+            if not isinstance(decision, Reject):
+                raise InfeasibleActionError(f"requests are decided with `{kind}` in this spec")
+        if isinstance(decision, Assign):
+            vehicle = decision.vehicle
+            if not 0 <= vehicle < len(state.vehicles):
+                raise InfeasibleActionError(f"vehicle {vehicle} does not exist")
+            if state.vehicles[vehicle].status == VehicleStatus.DONE:
+                raise InfeasibleActionError(f"vehicle {vehicle} has ended its day")
+        state.request_queue.pop(0)
+        if isinstance(decision, Reject):
+            state.request_status[node] = RequestStatus.REJECTED
+            self.log.append("reject", time=now, node=node, component="decision")
+            self._charge(now, "rejected", 1.0, node=node)
+        elif isinstance(decision, Assign):
+            state.assigned_to[node] = decision.vehicle
+            self.log.append("accept", time=now, node=node, vehicle=decision.vehicle)
+        else:
+            self.log.append("accept", time=now, node=node)
         state.active_vehicle = None
         return self._transition()
 
@@ -997,6 +1094,8 @@ class Simulator:
             if status in (RequestStatus.PENDING, RequestStatus.ASSIGNED) and not serving:
                 state.request_status[node] = RequestStatus.CANCELLED
                 self.log.append("cancel", time=event.time, node=node)
+                if node in state.request_queue:
+                    state.request_queue.remove(node)
         elif (
             kind == EventKind.VEHICLE_ARRIVAL
             and event.node != DEPOT
@@ -1231,6 +1330,8 @@ class Simulator:
             return None
 
     def _next_epoch(self) -> Epoch | None:
+        if self.state.request_queue:  # requests are decided before vehicles move (ADR 0028)
+            return Epoch(self.state.time, "request", None, self.state.request_queue[0])
         idle = sorted(
             (v for v in self.state.vehicles if v.status == VehicleStatus.IDLE and not v.waiting),
             key=lambda v: (v.time, v.index),
