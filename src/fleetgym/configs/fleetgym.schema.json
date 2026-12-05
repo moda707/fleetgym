@@ -1472,6 +1472,20 @@
         }
       ]
     },
+    "PlanGeneratorRef": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "The K cheapest feasible insertions of the request into the current plans",
+          "properties": {
+            "name": {
+              "const": "cheapest_insertions"
+            }
+          },
+          "type": "object"
+        }
+      ]
+    },
     "RateProfile": {
       "additionalProperties": false,
       "description": "Piecewise-constant rate: ``rates[i]`` applies on ``[breaks[i], breaks[i+1])``.",
@@ -1644,7 +1658,7 @@
     },
     "RoutingDecisions": {
       "additionalProperties": false,
-      "description": "How vehicles are routed (ADR 0028).\n\nAttributes\n----------\nby\n    ``agent``, or a registered routing rule ``{rule: cheapest_insertion, **params}``.\naction\n    With ``by: agent``: ``next_node`` (the vehicle's next node), ``plan_choice`` and\n    ``dispatch`` (reserved until M18d and M18e), ``ev_route`` (the EV module's next station and\n    target battery level). Absent with a rule.",
+      "description": "How vehicles are routed (ADR 0028).\n\nAttributes\n----------\nby\n    ``agent``, or a registered routing rule ``{rule: cheapest_insertion, **params}``.\naction\n    With ``by: agent``: ``next_node`` (the vehicle's next node), ``plan_choice`` (one of the\n    candidate plans a generator proposes, ADR 0029), ``dispatch`` (reserved until M18e),\n    ``ev_route`` (the EV module's next station and target battery level). Absent with a rule.\ncandidates\n    ``plan_choice`` only: K, the most candidate plans offered at a request epoch.\ngenerator\n    ``plan_choice`` only: the plan generator (default ``cheapest_insertions``).",
       "properties": {
         "by": {
           "anyOf": [
@@ -1676,6 +1690,30 @@
           ],
           "default": null,
           "title": "Action"
+        },
+        "candidates": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Candidates"
+        },
+        "generator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlanGeneratorRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "title": "RoutingDecisions",

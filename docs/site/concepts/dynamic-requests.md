@@ -55,6 +55,13 @@ vehicle`, where only the assigned vehicle may serve the request. A request epoch
 vehicle moves; accept (or assign) is always allowed, and an accepted request left unserved costs
 `unserved`.
 
+**Route-based decisions** (`routing: {by: agent, action: plan_choice, candidates: K}` with
+`requests: {decide: accept_reject, by: agent}`): at each request epoch a plan generator
+(`cheapest_insertions` by default, or your own with `fg.register_plan_generator`) proposes up to
+K fleet plans with the request; action 0 keeps the plans and rejects it, action `i` adopts
+candidate `i - 1`. The observation carries the candidates (`candidate_stops`, `candidate_costs`).
+OR planners can submit any plan with `env.step_plan(SetPlan(routes))` in planned routing.
+
 A request rule (`fg.register_request_rule`) sees what the decision maker knows; a rejected request
 costs one `rejected` and can no longer be served. Every observation carries `epoch_kind`, a one-hot
 of the current epoch's kind (routing, request, recourse).

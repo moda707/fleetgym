@@ -138,6 +138,8 @@ class SimState:
     assigned_to
         Per node, the vehicle a request is assigned to (``-1``: none); only that vehicle may
         serve it.
+    candidates
+        The candidate plans offered at the current request epoch (``plan_choice``, ADR 0029).
     total_costs
         Costs realized since the start of the episode, by component.
     remaining_demand
@@ -171,6 +173,7 @@ class SimState:
     cost_cursor: int = 0
     request_queue: list[int] = field(default_factory=list)
     assigned_to: NDArray[np.int64] = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
+    candidates: list[tuple[tuple[int, ...], ...]] = field(default_factory=list)
 
     def add_cost(self, component: str, amount: float, vehicle: int | None = None) -> None:
         """Record a realized cost (zero amounts are ignored), attributed to ``vehicle`` if given."""

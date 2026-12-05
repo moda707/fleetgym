@@ -42,10 +42,12 @@ from fleetgym.sim.decisions import Accept, Assign, Decision, OutsourceRequest, R
 from fleetgym.sim.engine import Epoch, Simulator, Transition
 from fleetgym.sim.events import Event, EventKind
 from fleetgym.sim.info_state import DEPOT
+from fleetgym.sim.plan_generators import PlanGenerator, make_plan_generator
 from fleetgym.sim.routing_rules import (
     Anchor,
     Insertion,
     RouteRules,
+    RoutingRule,
     make_routing_rule,
     plan_feasible,
 )
@@ -130,8 +132,19 @@ class PlannedRoutingSimulator(Simulator):
             shift_end=self.shift_end,
         )
         rule = spec.decisions.routing_rule
-        assert rule is not None  # the planned interfaces route by a rule
-        self.routing_rule = make_routing_rule(rule)
+        self.routing_rule: RoutingRule | None = (
+            make_routing_rule(rule) if rule is not None else None
+        )
+        routing = spec.decisions.routing
+        self.plan_generator: PlanGenerator | None = None
+        self.n_candidates = 0
+        if routing.action == "plan_choice":
+            assert routing.generator is not None
+            assert routing.candidates is not None
+            self.plan_generator = make_plan_generator(routing.generator)
+            self.n_candidates = routing.candidates
+            if spec.dynamics is not None and spec.dynamics.initial_requests == "mandatory":
+                raise NotInScopeError("mandatory initial requests with `plan_choice`")
         self.outsourcing = spec.constraints.items.get("outsourcing")
         self.state.request_status[np.isinf(self.release)] = RequestStatus.NOT_RELEASED
         late = (self.release > self.shift_start + _TOL) & np.isfinite(self.release)
@@ -267,15 +280,12 @@ class PlannedRoutingSimulator(Simulator):
         plans: list[list[int]] | None = None,
     ) -> Insertion | None:
         """The routing rule's insertion of ``node`` (into ``vehicle`` only, if given)."""
+        if self.routing_rule is None:
+            raise InfeasibleActionError("this spec routes by plan choice, not by a routing rule")
         anchors = [self._anchor(v) for v in self.state.vehicles]
         if plans is None:
             plans = [v.plan for v in self.state.vehicles]
-        active = [
-            v.index
-            for v in self.state.vehicles
-            if v.status != VehicleStatus.DONE
-            and not (v.status == VehicleStatus.TRAVELING and v.node == DEPOT)
-        ]
+        active = self._active_vehicles()
         vehicles = active if vehicle is None else [vehicle] if vehicle in active else []
         rules = rules or self.rules
         found = self.routing_rule.insert(self.info, rules, anchors, plans, node, vehicles)
@@ -289,6 +299,54 @@ class PlannedRoutingSimulator(Simulator):
                 f"{found} of node {node}"
             )
         return found
+
+    def _active_vehicles(self) -> list[int]:
+        """Vehicles that may take new stops (not done, not driving home)."""
+        return [
+            v.index
+            for v in self.state.vehicles
+            if v.status != VehicleStatus.DONE
+            and not (v.status == VehicleStatus.TRAVELING and v.node == DEPOT)
+        ]
+
+    def _propose(self, node: int) -> list[tuple[tuple[int, ...], ...]]:
+        """The generator's candidate plans for request ``node``, each checked like a plan."""
+        generator = self.plan_generator
+        assert generator is not None
+        state = self.state
+        anchors = [self._anchor(v) for v in state.vehicles]
+        plans = [list(v.plan) for v in state.vehicles]
+        rng = np.random.default_rng([state.epoch_count, node])  # the same in forks
+        proposed = generator.propose(
+            self.info,
+            self.rules,
+            anchors,
+            plans,
+            node,
+            self._active_vehicles(),
+            self.n_candidates,
+            rng,
+        )
+        if len(proposed) > self.n_candidates:
+            raise PluginError(
+                f"plan generator {generator.name!r} proposed {len(proposed)} plans; "
+                f"`candidates` is {self.n_candidates}"
+            )
+        out = []
+        for candidate in proposed:
+            routes = [[int(n) for n in route] for route in candidate]
+            if node not in {n for route in routes for n in route}:
+                raise PluginError(
+                    f"plan generator {generator.name!r} proposed a plan without request {node}"
+                )
+            try:
+                self._check_plan(routes, node)
+            except InfeasibleActionError as error:
+                raise PluginError(
+                    f"plan generator {generator.name!r} proposed an invalid plan: {error}"
+                ) from error
+            out.append(tuple(tuple(route) for route in routes))
+        return out
 
     def _first_unfit(self, nodes: list[int], rules: RouteRules) -> int | None:
         """Dry run: insert ``nodes`` in order into copies of the plans; the first that fails."""
@@ -399,6 +457,11 @@ class PlannedRoutingSimulator(Simulator):
         epoch = self._advance()
         costs, vehicle_costs = self.take_costs()
         return Transition(epoch=epoch, costs=costs, vehicle_costs=vehicle_costs)
+
+    def refresh_epoch(self) -> None:
+        """Propose the candidate plans again (``plan_choice``): a fork must not inherit them."""
+        if self.plan_generator is not None and self._decision_queue:
+            self.state.candidates = self._propose(self._decision_queue[0])
 
     def check_plan(self, plan: SetPlan) -> None:
         """Raise `InfeasibleActionError` if ``plan`` cannot be applied now (see `_check_plan`)."""
@@ -661,6 +724,8 @@ class PlannedRoutingSimulator(Simulator):
             if self._decision_queue:
                 node = self._decision_queue[0]
                 state.epoch_count += 1
+                if self.plan_generator is not None:
+                    state.candidates = self._propose(node)
                 return Epoch(state.time, "request", None, node)
             if self._move_idle_vehicles():
                 continue

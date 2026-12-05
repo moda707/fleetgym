@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Route-based decisions (M18d): `routing: {action: plan_choice, candidates: K, generator: ...}`;
+  plan generators (`fg.register_plan_generator`, built-in `cheapest_insertions`) propose up to K
+  plans with the request, action 0 keeps the plans and rejects it; the observation carries the
+  candidates. Forks propose candidates again from their redrawn future
+  (`Simulator.refresh_epoch`), and recompute their mask.
 - Plans as actions (ADR 0029, M18c): `env.step_plan(SetPlan(routes))` at request epochs of
   planned routing replaces every tentative plan and accepts the request if the plan has it;
   `InformationState.plan(v)` and `committed(v)`; policies may return a `SetPlan`

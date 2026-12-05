@@ -24,6 +24,7 @@ from fleetgym.eventlog import EventLog
 from fleetgym.interfaces.base import INTERFACE_CLASSES, ActionInterface
 from fleetgym.interfaces.composed import RequestsAndNextNode
 from fleetgym.interfaces.observations import ObservationBuilder, make_observation
+from fleetgym.interfaces.plan_choice import PlanChoice
 from fleetgym.interfaces.rewards import RewardModel
 from fleetgym.network.base import Network, build_network
 from fleetgym.sim.decisions import RecourseChoice, SetPlan, Wait
@@ -248,7 +249,8 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             )
         interface = spec.decisions.interface
         composed = interface.endswith("+next_node")
-        if not composed and interface not in INTERFACE_CLASSES:
+        choice = interface == "plan_choice"
+        if not composed and not choice and interface not in INTERFACE_CLASSES:
             raise NotInScopeError(
                 f"this composition of decisions ({interface}) is not implemented yet",
                 features=spec.reserved_features(),
@@ -263,13 +265,14 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         known_fleet = _known_fleet_size(spec, instance)
         if max_vehicles is not None:
             self.max_vehicles = max_vehicles
-        elif interface in ("assign", "assign+next_node") and known_fleet:
+        elif interface in ("assign", "assign+next_node", "plan_choice") and known_fleet:
             self.max_vehicles = known_fleet
         else:
             self.max_vehicles = max(self.max_nodes, known_fleet)
         if (
             spec.dynamics is not None
             and not composed
+            and not choice
             and interface
             not in (
                 *INTERFACES_NEEDING_ROUTING,
@@ -280,6 +283,11 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         if composed:
             self.interface: ActionInterface = RequestsAndNextNode(
                 interface.split("+")[0], self.max_nodes, self.max_vehicles
+            )
+        elif choice:
+            assert spec.decisions.routing.candidates is not None
+            self.interface = PlanChoice(
+                self.max_nodes, self.max_vehicles, spec.decisions.routing.candidates
             )
         else:
             self.interface = INTERFACE_CLASSES.get(interface)(
@@ -492,11 +500,12 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
                 return self._observation(), -penalty, False, False, info
             chosen = int(self.interface.repair(chosen, self._mask, sim, epoch))
         decision = self.interface.decode(chosen, sim, epoch)
-        target = (
-            {}
-            if isinstance(decision, (RecourseChoice, Wait))
-            else {"node": getattr(decision, "node", 0)}
-        )
+        if isinstance(decision, (RecourseChoice, Wait)):
+            target = {}
+        elif isinstance(decision, SetPlan):
+            target = {"node": epoch.node}
+        else:
+            target = {"node": getattr(decision, "node", 0)}
         sim.log.append(
             "decision", vehicle=epoch.vehicle, action=chosen, epoch=sim.state.epoch_count, **target
         )
@@ -762,7 +771,9 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         )
         twin.restore(snapshot)
         twin.reschedule_exogenous(now)
+        twin.refresh_epoch()  # what the epoch offers is recomputed from the redrawn future
         self._sim = twin
+        self._mask = self._current_mask()
 
     @property
     def scenario(self) -> Scenario | None:
@@ -772,7 +783,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
     # ------------------------------------------------------------------ helpers
 
     def _simulator_class(self) -> type[Simulator]:
-        if self.spec_.decisions.interface in INTERFACES_NEEDING_ROUTING:
+        if self.spec_.decisions.interface in (*INTERFACES_NEEDING_ROUTING, "plan_choice"):
             return PlannedRoutingSimulator
         return Simulator
 

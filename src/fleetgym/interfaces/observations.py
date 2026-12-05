@@ -23,6 +23,17 @@ Layout of `PaddedGraphObservation` (all ``float32`` except masks, which are ``in
 ``epoch_kind`` ``(3,)``
     One-hot kind of the current epoch: routing, request, recourse (all 0 at the end; ADR 0028).
 
+With ``routing.action: plan_choice`` (K candidates), three more keys describe the plans the
+actions stand for: slot 0 is the current plans (action 0), slot ``i`` candidate ``i - 1``:
+
+``candidate_stops`` ``(K + 1, max_vehicles, max_nodes)``
+    Each vehicle's planned stops in order after its committed stop, ``-1`` after the last.
+``candidate_costs`` ``(K + 1,)``
+    Planned distance: from each vehicle's current (or committed) node through its stops to the
+    depot, summed over vehicles.
+``candidate_valid`` ``(K + 1,)``
+    1 for slots that hold a plan.
+
 Values are raw (not normalized); wrappers normalize. Infinite capacities are reported as 0.
 
 Custom builders subclass `ObservationBuilder`, register with `register_observation` and are chosen
@@ -31,6 +42,7 @@ by ``decisions.observation.builder`` (ADR 0032). Builders read the information s
 
 from __future__ import annotations
 
+import itertools
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import Any, ClassVar
@@ -101,11 +113,14 @@ class ObservationBuilder(ABC):
         max_vehicles: int,
         n_actions: int,
         params: FrozenModel | None = None,
+        *,
+        candidates: int = 0,
     ) -> None:
         self.max_nodes = max_nodes
         self.max_vehicles = max_vehicles
         self.n_actions = n_actions
         self.params: Any = params if params is not None else NoParams()
+        self.candidates = candidates  # plan slots (K + 1) with `plan_choice`, else 0
 
     @property
     @abstractmethod
@@ -159,7 +174,11 @@ def make_observation(
 ) -> ObservationBuilder:
     """The builder chosen by ``decisions.observation``."""
     spec = decisions.observation
-    return OBSERVATION_CLASSES.get(spec.name)(max_nodes, max_vehicles, n_actions, spec.params)
+    routing = decisions.routing
+    slots = routing.candidates + 1 if routing.candidates is not None else 0
+    return OBSERVATION_CLASSES.get(spec.name)(
+        max_nodes, max_vehicles, n_actions, spec.params, candidates=slots
+    )
 
 
 @OBSERVATION_CLASSES.register("padded_graph")
@@ -181,8 +200,39 @@ class PaddedGraphObservation(ObservationBuilder):
                 "globals": _box((GLOBAL_FEATURES,)),
                 "action_mask": _flag((self.n_actions,)),
                 "epoch_kind": _flag((len(EPOCH_KINDS),)),
+                **self._candidate_space(),
             }
         )
+
+    def _candidate_space(self) -> dict[str, gym.spaces.Box]:
+        if not self.candidates:
+            return {}
+        k = self.candidates
+        return {
+            "candidate_stops": _box((k, self.max_vehicles, self.max_nodes)),
+            "candidate_costs": _box((k,)),
+            "candidate_valid": _flag((k,)),
+        }
+
+    def _candidates(self, info: InformationState) -> dict[str, NDArray[Any]]:
+        """Slot 0: the current plans; slot ``i``: candidate ``i - 1`` (``plan_choice``)."""
+        k = self.candidates
+        stops = np.full((k, self.max_vehicles, self.max_nodes), -1.0, dtype=np.float32)
+        costs = np.zeros(k, dtype=np.float32)
+        valid = np.zeros(k, dtype=np.int8)
+        n = info.n_vehicles
+        plans = [tuple(info.plan(v) for v in range(n)), *info.candidates()]
+        d = info.distances
+        for slot, routes in enumerate(plans[:k]):
+            valid[slot] = 1
+            for v, route in enumerate(routes[: self.max_vehicles]):
+                stops[slot, v, : len(route)] = route
+                if route:
+                    committed = info.committed(v)
+                    here = committed[-1] if committed else info.vehicle(v).node
+                    path = [here, *route, 0]
+                    costs[slot] += float(sum(d[a, b] for a, b in itertools.pairwise(path)))
+        return {"candidate_stops": stops, "candidate_costs": costs, "candidate_valid": valid}
 
     def build(
         self, info: InformationState, epoch: Epoch | None, action_mask: NDArray[np.bool_]
@@ -248,4 +298,5 @@ class PaddedGraphObservation(ObservationBuilder):
             "globals": globals_,
             "action_mask": action_mask.astype(np.int8),
             "epoch_kind": kind,
+            **(self._candidates(info) if self.candidates else {}),
         }

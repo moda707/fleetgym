@@ -32,6 +32,7 @@ from fleetgym.envs import (
 )
 from fleetgym.interfaces.observations import ObservationBuilder, register_observation
 from fleetgym.sim.costs import CostComponent, register_cost_component
+from fleetgym.sim.plan_generators import PlanGenerator, register_plan_generator
 from fleetgym.sim.recourse import RecourseRule, register_recourse
 from fleetgym.sim.request_rules import RequestRule, register_request_rule
 from fleetgym.sim.routing_rules import RoutingRule, register_routing_rule
@@ -52,6 +53,7 @@ __all__ = [
     "FleetGymEnv",
     "FleetGymParallelEnv",
     "ObservationBuilder",
+    "PlanGenerator",
     "Preset",
     "ProblemSpec",
     "RecourseRule",
@@ -73,6 +75,7 @@ __all__ = [
     "register_cost_component",
     "register_distribution",
     "register_observation",
+    "register_plan_generator",
     "register_recourse",
     "register_request_rule",
     "register_routing_rule",

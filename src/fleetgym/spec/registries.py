@@ -36,6 +36,7 @@ __all__ = [
     "INTERFACES",
     "NETWORKS",
     "OBSERVATIONS",
+    "PLAN_GENERATORS",
     "RECOURSE_RULES",
     "REQUEST_RULES",
     "ROUTING_RULES",
@@ -78,6 +79,7 @@ RECOURSE_RULES: Registry[PluginEntry] = Registry("recourse rule")
 INTERFACES: Registry[PluginEntry] = Registry("action interface")
 ROUTING_RULES: Registry[PluginEntry] = Registry("routing rule")
 REQUEST_RULES: Registry[PluginEntry] = Registry("request rule")
+PLAN_GENERATORS: Registry[PluginEntry] = Registry("plan generator")
 OBSERVATIONS: Registry[PluginEntry] = Registry("observation builder")
 
 #: Uncertainty source names (``uncertainty.<source>``). The params model is unused (empty).

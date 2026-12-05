@@ -144,6 +144,10 @@ class InformationState:
         moving = v.status in (VehicleStatus.TRAVELING, VehicleStatus.SERVING)
         return (v.node,) if moving and v.node != DEPOT else ()
 
+    def candidates(self) -> tuple[tuple[tuple[int, ...], ...], ...]:
+        """Candidate fleet plans offered at the current request epoch (``plan_choice``)."""
+        return tuple(self._state.candidates)
+
     def plan(self, index: int) -> tuple[int, ...]:
         """Tentative stops of vehicle ``index`` after its committed part (planned routing)."""
         return tuple(self._state.vehicles[index].plan)

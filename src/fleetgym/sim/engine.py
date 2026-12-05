@@ -920,6 +920,9 @@ class Simulator:
         self.constraint_states = constraint_states
         self._info = self._make_info()
 
+    def refresh_epoch(self) -> None:
+        """Recompute what the current epoch offers after a fork redrew the future (no-op here)."""
+
     def revealed_masks(self) -> dict[str, NDArray[np.bool_]]:
         """Per uncertain source, a copy of the mask of revealed nodes."""
         return {name: mask.copy() for name, mask in self.state.revealed.items()}

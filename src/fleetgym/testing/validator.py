@@ -232,7 +232,7 @@ def validate(
             fail("identity", "the log was produced for a different scenario")
         if scenario.spec_hash != spec.content_hash() or scenario.instance_hash != base_hash:
             fail("identity", "the scenario belongs to a different spec or instance")
-    planned = spec.decisions.interface in ("accept_reject", "assign")
+    planned = spec.decisions.interface in ("accept_reject", "assign", "plan_choice")
     # The agent decides on requests and routes (ADR 0028, M18b): served requests must be accepted,
     # and an assigned request is served by its vehicle only.
     agent_requests = spec.decisions.interface.endswith("+next_node")

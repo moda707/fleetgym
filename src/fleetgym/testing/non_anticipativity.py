@@ -87,6 +87,8 @@ def _insertion(env: FleetGymEnv) -> object:
     sim = env.simulator
     if not isinstance(sim, PlannedRoutingSimulator) or epoch is None or epoch.node is None:
         return None
+    if sim.routing_rule is None:  # plan choice: the candidates are in the observation
+        return None
     if epoch.kind != "request":
         return None
     return sim.insertion(epoch.node)

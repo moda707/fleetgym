@@ -64,7 +64,7 @@ def test_custom_rule_is_used():
 
 def test_leaking_rule_is_caught():
     check_non_anticipativity(fg.make(spec("tests.append_last")), seed=1, n_forks=2)
-    with pytest.raises(AnticipationError, match="routing rule"):
+    with pytest.raises(AnticipationError, match="depends on hidden data"):
         check_non_anticipativity(fg.make(spec("tests.leaking")), seed=1, n_forks=2)
 
 
