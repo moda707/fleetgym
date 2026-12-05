@@ -62,6 +62,12 @@ K fleet plans with the request; action 0 keeps the plans and rejects it, action 
 candidate `i - 1`. The observation carries the candidates (`candidate_stops`, `candidate_costs`).
 OR planners can submit any plan with `env.step_plan(SetPlan(routes))` in planned routing.
 
+**Dispatching** (`epochs: periodic`, `routing: {by: agent, action: dispatch}`, `commitment:
+route`, an unlimited fleet): at every period the agent marks which pending requests leave now
+(a 0/1 array); requests that could not be served by a direct trip after the next epoch must go.
+The routing rule `routing.builder` builds new routes from the depot for them, and each route is
+driven as built.
+
 A request rule (`fg.register_request_rule`) sees what the decision maker knows; a rejected request
 costs one `rejected` and can no longer be served. Every observation carries `epoch_kind`, a one-hot
 of the current epoch's kind (routing, request, recourse).

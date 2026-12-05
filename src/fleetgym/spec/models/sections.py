@@ -676,18 +676,23 @@ class RoutingDecisions(FrozenModel):
         ``agent``, or a registered routing rule ``{rule: cheapest_insertion, **params}``.
     action
         With ``by: agent``: ``next_node`` (the vehicle's next node), ``plan_choice`` (one of the
-        candidate plans a generator proposes, ADR 0029), ``dispatch`` (reserved until M18e),
-        ``ev_route`` (the EV module's next station and target battery level). Absent with a rule.
+        candidate plans a generator proposes, ADR 0029), ``dispatch`` (which pending requests
+        leave now, at periodic epochs; ``builder`` routes them), ``ev_route`` (the EV module's
+        next station and target battery level). Absent with a rule.
     candidates
         ``plan_choice`` only: K, the most candidate plans offered at a request epoch.
     generator
         ``plan_choice`` only: the plan generator (default ``cheapest_insertions``).
+    builder
+        ``dispatch`` only: the routing rule that builds routes from the dispatched requests
+        (default ``cheapest_insertion``).
     """
 
     by: Literal["agent"] | RoutingRuleRef = "agent"
     action: Literal["next_node", "plan_choice", "dispatch", "ev_route"] | None = None
     candidates: PositiveInt | None = None
     generator: PlanGeneratorRef | None = None
+    builder: RoutingRuleRef | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -699,6 +704,8 @@ class RoutingDecisions(FrozenModel):
             out["action"] = "next_node"
         if out.get("action") == "plan_choice" and out.get("generator") is None:
             out["generator"] = {"name": "cheapest_insertions"}
+        if out.get("action") == "dispatch" and out.get("builder") is None:
+            out["builder"] = {"rule": "cheapest_insertion"}
         return out
 
     @model_validator(mode="after")
@@ -712,6 +719,8 @@ class RoutingDecisions(FrozenModel):
             raise ValueError("`routing.action: plan_choice` needs `candidates` (K)")
         if not choice and (self.candidates is not None or self.generator is not None):
             raise ValueError("`candidates` and `generator` apply to `action: plan_choice` only")
+        if self.action != "dispatch" and self.builder is not None:
+            raise ValueError("`builder` applies to `action: dispatch` only")
         return self
 
     @property
@@ -721,7 +730,7 @@ class RoutingDecisions(FrozenModel):
 
 
 #: Reserved routing actions (implemented in later milestones).
-RESERVED_ROUTING_ACTIONS = frozenset({"dispatch"})
+RESERVED_ROUTING_ACTIONS: frozenset[str] = frozenset()
 
 
 def _expand_shorthand(data: Mapping[str, Any]) -> dict[str, Any]:
@@ -783,7 +792,8 @@ class DecisionsSpec(FrozenModel):
         What a decision fixes: ``next_stop`` (the next destination; planned routes may move
         requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted
         for: required by ``decide: assign`` with agent routing, optional with planned routing),
-        ``route`` (reserved until M18e); ``diversion`` (the EV module's en-route changes).
+        ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV
+        module's en-route changes).
     observation
         Observation builder (``padded_graph`` by default; custom builders: ADR 0032).
     """
@@ -830,6 +840,14 @@ class DecisionsSpec(FrozenModel):
                 "`routing.action: plan_choice` needs `requests: {decide: accept_reject, by: agent}`"
                 " (a candidate plan accepts the request; action 0 keeps the plans and rejects it)"
             )
+        if routing.action == "dispatch":
+            if self.epochs != "periodic" or requests is not None or self.commitment != "route":
+                raise ValueError(
+                    "`routing.action: dispatch` needs `epochs: periodic`, no `requests` (every "
+                    "request is served) and `commitment: route`"
+                )
+        elif self.commitment == "route":
+            raise ValueError("`commitment: route` applies to `routing.action: dispatch` only")
         if routing.action == "next_node" and requests is not None and requests.by == "agent":
             # Assigning commits the vehicle; accepting commits nothing beyond the next stop.
             want = "vehicle" if requests.decide == "assign" else "next_stop"
@@ -866,8 +884,8 @@ class DecisionsSpec(FrozenModel):
         requests, routing = self.requests, self.routing
         if routing.action == "ev_route":
             return "ev_route"
-        if routing.action == "plan_choice":
-            return "plan_choice"
+        if routing.action in ("plan_choice", "dispatch"):
+            return routing.action
         if routing.action == "next_node" and requests is not None and requests.by == "agent":
             return f"{requests.decide}+next_node"
         if routing.action == "next_node" and (

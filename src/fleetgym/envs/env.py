@@ -23,11 +23,13 @@ from fleetgym.errors import ConfigError, InfeasibleActionError, NotInScopeError
 from fleetgym.eventlog import EventLog
 from fleetgym.interfaces.base import INTERFACE_CLASSES, ActionInterface
 from fleetgym.interfaces.composed import RequestsAndNextNode
+from fleetgym.interfaces.dispatch import DispatchInterface
 from fleetgym.interfaces.observations import ObservationBuilder, make_observation
 from fleetgym.interfaces.plan_choice import PlanChoice
 from fleetgym.interfaces.rewards import RewardModel
 from fleetgym.network.base import Network, build_network
 from fleetgym.sim.decisions import RecourseChoice, SetPlan, Wait
+from fleetgym.sim.dispatch import DispatchSimulator
 from fleetgym.sim.engine import Epoch, Simulator, Transition
 from fleetgym.sim.invariants import InvariantMonitor
 from fleetgym.sim.planned import PlannedRoutingSimulator
@@ -250,7 +252,8 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         interface = spec.decisions.interface
         composed = interface.endswith("+next_node")
         choice = interface == "plan_choice"
-        if not composed and not choice and interface not in INTERFACE_CLASSES:
+        dispatch = interface == "dispatch"
+        if not composed and not choice and not dispatch and interface not in INTERFACE_CLASSES:
             raise NotInScopeError(
                 f"this composition of decisions ({interface}) is not implemented yet",
                 features=spec.reserved_features(),
@@ -273,6 +276,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             spec.dynamics is not None
             and not composed
             and not choice
+            and not dispatch
             and interface
             not in (
                 *INTERFACES_NEEDING_ROUTING,
@@ -284,6 +288,8 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             self.interface: ActionInterface = RequestsAndNextNode(
                 interface.split("+")[0], self.max_nodes, self.max_vehicles
             )
+        elif dispatch:
+            self.interface = DispatchInterface(self.max_nodes, self.max_vehicles)
         elif choice:
             assert spec.decisions.routing.candidates is not None
             self.interface = PlanChoice(
@@ -464,9 +470,11 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         return self._observation(), self._info({})
 
     def step(
-        self, action: np.int64 | int
+        self, action: np.int64 | int | NDArray[np.integer[Any]]
     ) -> tuple[dict[str, NDArray[Any]], SupportsFloat, bool, bool, dict[str, Any]]:
-        """Apply an action for the vehicle of the current epoch."""
+        """Apply an action for the current epoch (an index, or a 0/1 array with ``dispatch``)."""
+        if isinstance(self.interface, DispatchInterface):
+            return self._step_dispatch(action)
         sim = self.simulator
         epoch = self._epoch
         if epoch is None and self._final_step_pending:
@@ -480,24 +488,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             if self.invalid_action == "mask":
                 raise InfeasibleActionError(self._explain(chosen))
             if self.invalid_action == "penalize":
-                assert self.invalid_action_penalty is not None
-                penalty = float(self.invalid_action_penalty)
-                sim.log.append(
-                    "decision", vehicle=epoch.vehicle, action=chosen, epoch=sim.state.epoch_count
-                )
-                sim.log.append(
-                    "cost",
-                    time=epoch.time,
-                    vehicle=epoch.vehicle,
-                    component="invalid_action",
-                    amount=penalty,
-                )
-                sim.log.append(
-                    "epoch", epoch=sim.state.epoch_count, reward=-penalty, time=epoch.time
-                )
-                info = self._info({"invalid_action": penalty})
-                info["invalid_action"] = True
-                return self._observation(), -penalty, False, False, info
+                return self._penalize(epoch, chosen)
             chosen = int(self.interface.repair(chosen, self._mask, sim, epoch))
         decision = self.interface.decode(chosen, sim, epoch)
         if isinstance(decision, (RecourseChoice, Wait)):
@@ -511,6 +502,58 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         )
         transition = sim.apply(decision)
         return self._finish_step(transition, chosen != int(action), chosen)
+
+    def _penalize(
+        self, epoch: Epoch, action: int
+    ) -> tuple[dict[str, NDArray[Any]], SupportsFloat, bool, bool, dict[str, Any]]:
+        """An invalid action under ``invalid_action="penalize"``: charge, do not move."""
+        sim = self.simulator
+        assert self.invalid_action_penalty is not None
+        penalty = float(self.invalid_action_penalty)
+        sim.log.append(
+            "decision", vehicle=epoch.vehicle, action=action, epoch=sim.state.epoch_count
+        )
+        sim.log.append(
+            "cost",
+            time=epoch.time,
+            vehicle=epoch.vehicle,
+            component="invalid_action",
+            amount=penalty,
+        )
+        sim.log.append("epoch", epoch=sim.state.epoch_count, reward=-penalty, time=epoch.time)
+        info = self._info({"invalid_action": penalty})
+        info["invalid_action"] = True
+        return self._observation(), -penalty, False, False, info
+
+    def _step_dispatch(
+        self, action: Any
+    ) -> tuple[dict[str, NDArray[Any]], SupportsFloat, bool, bool, dict[str, Any]]:
+        """`step` with a multi-binary dispatch action (ADR 0028, M18e)."""
+        interface = self.interface
+        assert isinstance(interface, DispatchInterface)
+        sim = self.simulator
+        epoch = self._epoch
+        choice = np.asarray(action).reshape(-1)
+        if epoch is None and self._final_step_pending:
+            return self._final_step(int(choice.any()))
+        if epoch is None:
+            raise ResetNeeded("the episode has ended; call reset()")
+        if choice.shape != (interface.max_nodes,) or not np.isin(choice, (0, 1)).all():
+            raise InfeasibleActionError(
+                f"a dispatch action is {interface.max_nodes} zeros and ones, got {action!r}"
+            )
+        choice = choice.astype(np.int8)
+        repaired = False
+        if not interface.valid(choice, self._mask):
+            if self.invalid_action == "mask":
+                raise InfeasibleActionError(interface.explain(choice, self._mask, sim, epoch))
+            if self.invalid_action == "penalize":
+                return self._penalize(epoch, -1)
+            choice = interface.repair(choice, self._mask, sim, epoch)
+            repaired = True
+        sim.log.append("decision", action=int(choice.sum()), epoch=sim.state.epoch_count)
+        transition = sim.apply(interface.decode(choice, sim, epoch))
+        return self._finish_step(transition, repaired, None)
 
     def step_plan(
         self, plan: SetPlan
@@ -530,10 +573,15 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         if epoch is None:
             raise ResetNeeded("the episode has ended; call reset()")
         sim = self.simulator
-        if not isinstance(sim, PlannedRoutingSimulator) or epoch.kind != "request":
+        dispatch = isinstance(sim, DispatchSimulator) and epoch.kind == "routing"
+        if not dispatch and (
+            not isinstance(sim, PlannedRoutingSimulator) or epoch.kind != "request"
+        ):
             raise InfeasibleActionError(
-                "plans are submitted at request epochs of planned routing (accept_reject, assign)"
+                "plans are submitted at request epochs of planned routing (accept_reject, assign, "
+                "plan_choice) or at dispatch epochs"
             )
+        assert isinstance(sim, PlannedRoutingSimulator)
         sim.check_plan(plan)  # before logging: an invalid plan leaves no trace
         sim.log.append("decision", action=-1, epoch=sim.state.epoch_count, node=epoch.node)
         return self._finish_step(sim.apply(plan), False, None)
@@ -783,6 +831,8 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
     # ------------------------------------------------------------------ helpers
 
     def _simulator_class(self) -> type[Simulator]:
+        if self.spec_.decisions.interface == "dispatch":
+            return DispatchSimulator
         if self.spec_.decisions.interface in (*INTERFACES_NEEDING_ROUTING, "plan_choice"):
             return PlannedRoutingSimulator
         return Simulator

@@ -173,10 +173,8 @@ class ProblemSpec(FrozenModel):
             "assign",
             "plan_choice",
         )
-        if (
-            decisions.commitment == "route"
-            or (decisions.commitment == "vehicle" and not vehicle_ok)
-            or (decisions.commitment == "diversion" and not self.is_ev_shortest_path)
+        if (decisions.commitment == "vehicle" and not vehicle_ok) or (
+            decisions.commitment == "diversion" and not self.is_ev_shortest_path
         ):
             found.append("decisions.commitment")
         found += [

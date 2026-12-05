@@ -373,7 +373,6 @@ def test_decisions_rules():
 @pytest.mark.parametrize(
     ("decisions", "feature"),
     [
-        ({"routing": {"by": "agent", "action": "dispatch"}}, "decisions.routing.action"),
         ({"commitment": "vehicle"}, "decisions.commitment"),
         ({"epochs": "hybrid"}, "decisions.epochs"),
         ({"commitment": "diversion"}, "decisions.commitment"),

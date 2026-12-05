@@ -22,7 +22,7 @@ from fleetgym.envs.factory import make_any as make
 from fleetgym.envs.gym_registration import NAMESPACE
 from fleetgym.errors import ValidationFailure
 from fleetgym.spec import ProblemSpec, load_spec
-from fleetgym.testing.strategies import random_masked_rollout
+from fleetgym.testing.strategies import random_masked_rollout, random_valid_action
 from fleetgym.testing.validator import validate
 
 __all__ = ["check_env"]
@@ -75,14 +75,12 @@ def check_env(env: str | Path | ProblemSpec, *, n_rollouts: int = 20, seed: int 
     original = make(spec)
     original.reset(seed=seed)
     rng = np.random.default_rng(seed)
-    original.step(int(rng.choice(np.flatnonzero(original.action_masks()))))
+    original.step(random_valid_action(original, rng))
     clone = original.clone()
     for env_ in (original, clone):
         local = np.random.default_rng(seed + 1)
         terminated = False
         while not terminated:
-            _, _, terminated, _, _ = env_.step(
-                int(local.choice(np.flatnonzero(env_.action_masks())))
-            )
+            _, _, terminated, _, _ = env_.step(random_valid_action(env_, local))
     if original.event_log.digest() != clone.event_log.digest():
         raise ValidationFailure("a clone diverged from the original")

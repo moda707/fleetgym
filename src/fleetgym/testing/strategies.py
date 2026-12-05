@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import gymnasium as gym
 import numpy as np
 
 from fleetgym.data.instance import Instance
@@ -282,6 +283,18 @@ def dynamic_problems(draw: st.DrawFn) -> tuple[ProblemSpec, Instance]:
     return load_spec(spec), instance
 
 
+def random_valid_action(env: FleetGymEnv | EVShortestPathEnv, rng: np.random.Generator) -> Any:
+    """A uniformly random valid action: an index, or a 0/1 array for multi-binary dispatch.
+
+    For discrete actions it draws exactly as ``int(rng.choice(np.flatnonzero(mask)))``.
+    """
+    mask = env.action_masks()
+    if isinstance(env.action_space, gym.spaces.MultiBinary):
+        pairs = mask.reshape(-1, 2)
+        return np.array([rng.choice(np.flatnonzero(p)) for p in pairs], dtype=np.int8)
+    return int(rng.choice(np.flatnonzero(mask)))
+
+
 def random_masked_rollout(
     env: FleetGymEnv | EVShortestPathEnv,
     rng: np.random.Generator,
@@ -302,8 +315,7 @@ def random_masked_rollout(
     env.reset(seed=seed)
     total = 0.0
     for _ in range(max_steps):
-        valid = np.flatnonzero(env.action_masks())
-        _, reward, terminated, truncated, _ = env.step(int(rng.choice(valid)))
+        _, reward, terminated, truncated, _ = env.step(random_valid_action(env, rng))
         total += float(reward)
         if terminated or truncated:
             return total

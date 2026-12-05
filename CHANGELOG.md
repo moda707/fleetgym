@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Periodic dispatch (M18e): `routing: {action: dispatch, builder: {rule: ...}}` with
+  `epochs: periodic` and `commitment: route`; a `MultiBinary` action with paired masks (must-go
+  requests forced), new committed routes per dispatch, route commitment checked by the
+  validator, `step_plan` for dispatch epochs. `fleetgym.testing.strategies.random_valid_action`
+  samples either kind of action.
 - Route-based decisions (M18d): `routing: {action: plan_choice, candidates: K, generator: ...}`;
   plan generators (`fg.register_plan_generator`, built-in `cheapest_insertions`) propose up to K
   plans with the request, action 0 keeps the plans and rejects it; the observation carries the

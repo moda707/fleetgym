@@ -20,6 +20,7 @@ from fleetgym.baselines.protocol import Policy, step_action
 from fleetgym.envs.env import FleetGymEnv
 from fleetgym.errors import FleetGymError
 from fleetgym.sim.planned import PlannedRoutingSimulator
+from fleetgym.testing.strategies import random_valid_action
 
 __all__ = ["AnticipationError", "check_non_anticipativity", "check_policy_non_anticipative"]
 
@@ -74,7 +75,7 @@ def check_non_anticipativity(
                 raise AnticipationError(
                     f"the request rule's decisions at epoch {step} depend on hidden data"
                 )
-        action = int(rng.choice(np.flatnonzero(env.action_masks())))
+        action = random_valid_action(env, rng)
         obs, _, terminated, truncated, info = env.step(action)
         if terminated or truncated:
             return step + 1

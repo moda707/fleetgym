@@ -15,6 +15,7 @@ __all__ = [
     "Assign",
     "Decision",
     "Dispatch",
+    "DispatchRequests",
     "EndRoute",
     "OutsourceRequest",
     "RecourseChoice",
@@ -88,6 +89,13 @@ class Wait:
 
 
 @dataclass(frozen=True)
+class DispatchRequests:
+    """Dispatch ``nodes`` now; the builder routes them on new vehicles (``dispatch``)."""
+
+    nodes: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class SetPlan:
     """Replace every vehicle's tentative plan (ADR 0029).
 
@@ -108,4 +116,5 @@ Decision = (
     | Reject
     | OutsourceRequest
     | SetPlan
+    | DispatchRequests
 )

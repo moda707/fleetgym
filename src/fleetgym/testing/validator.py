@@ -232,7 +232,9 @@ def validate(
             fail("identity", "the log was produced for a different scenario")
         if scenario.spec_hash != spec.content_hash() or scenario.instance_hash != base_hash:
             fail("identity", "the scenario belongs to a different spec or instance")
-    planned = spec.decisions.interface in ("accept_reject", "assign", "plan_choice")
+    planned = spec.decisions.interface in ("accept_reject", "assign", "plan_choice", "dispatch")
+    route_bound = spec.decisions.commitment == "route"  # dispatched routes are driven as planned
+    route_plan: dict[int, list[int]] = {}
     # The agent decides on requests and routes (ADR 0028, M18b): served requests must be accepted,
     # and an assigned request is served by its vehicle only.
     agent_requests = spec.decisions.interface.endswith("+next_node")
@@ -415,7 +417,11 @@ def validate(
                     f"vehicle {index} has capacity {row.get('value')}, expected {capacity}",
                     row,
                 )
-            if row.get("node") != DEPOT or not _close(row["time"], shift_start, tol):
+            # Dispatched vehicles start when their route is dispatched (ADR 0028, M18e).
+            late_start = route_bound and row["time"] >= shift_start - tol
+            if row.get("node") != DEPOT or not (
+                _close(row["time"], shift_start, tol) or late_start
+            ):
                 fail(
                     "start",
                     f"vehicle {index} must start at the depot at {shift_start}",
@@ -499,6 +505,17 @@ def validate(
                     vehicle=index,
                 )
             v.expected_target = None
+            if route_bound:
+                planned_stops = route_plan.get(index, [])
+                expected = planned_stops[0] if planned_stops else DEPOT
+                if target != expected:
+                    fail(
+                        "commitment",
+                        f"vehicle {index} leaves for {target}, planned {expected}",
+                        row,
+                    )
+                elif planned_stops:
+                    planned_stops.pop(0)
             if dynamic and not planned and target != DEPOT and target not in released:
                 fail("request", f"vehicle {index} drives to {target} before it is released", row)
             if (
@@ -773,7 +790,9 @@ def validate(
             # A submitted plan (ADR 0029): each request now belongs to the vehicle that plans it.
             node, index = row.get("node"), row.get("vehicle", -1)
             if node is None:
+                route_plan[index] = []
                 continue
+            route_plan.setdefault(index, []).append(node)
             if node not in accepted or node in cancelled:
                 fail("plan", f"vehicle {index} plans {node}, which is not an accepted request", row)
             elif vehicle_bound and accepted[node] != index:
@@ -811,6 +830,9 @@ def validate(
             if node in started or node in completed:
                 fail("cancel", f"{node} cancelled after its service started", row)
             cancelled.add(node)
+            for stops in route_plan.values():  # a cancelled request leaves its committed route
+                if node in stops:
+                    stops.remove(node)
         elif kind == "outsource":
             v = vehicle_of(row)
             if v is None:
@@ -941,6 +963,8 @@ def validate(
     if decides:
         customers = released - cancelled - (released - accepted.keys())
         undecided = released - decided - cancelled
+        if route_bound:
+            undecided = set()  # never-dispatched requests end unserved (no request decisions)
         if undecided and any(r["kind"] == "episode_end" for r in log.rows):
             found.append(Violation("request", f"requests {sorted(undecided)} were never decided"))
     if dynamic:
