@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 
-from fleetgym.baselines.protocol import PolicyBase
+from fleetgym.baselines.protocol import PolicyBase, step_action
 from fleetgym.envs.env import FleetGymEnv
 from fleetgym.errors import InfeasibleActionError
 
@@ -67,7 +67,7 @@ class AprioriRoute(PolicyBase):
         self.reset(env)
         total = 0.0
         while True:
-            obs, reward, terminated, truncated, info = env.step(self.act(obs, info))
+            obs, reward, terminated, truncated, info = step_action(env, self.act(obs, info))
             total -= float(reward)
             if terminated or truncated:
                 return total

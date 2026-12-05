@@ -19,6 +19,7 @@ __all__ = [
     "OutsourceRequest",
     "RecourseChoice",
     "Reject",
+    "SetPlan",
     "Wait",
 ]
 
@@ -86,4 +87,25 @@ class Wait:
     vehicle: int
 
 
-Decision = Dispatch | EndRoute | RecourseChoice | Wait | Accept | Assign | Reject | OutsourceRequest
+@dataclass(frozen=True)
+class SetPlan:
+    """Replace every vehicle's tentative plan (ADR 0029).
+
+    ``routes[v]`` is vehicle ``v``'s stops after its committed part, in order. At a request epoch
+    the request under decision is accepted if it appears in ``routes`` and rejected otherwise.
+    """
+
+    routes: tuple[tuple[int, ...], ...]
+
+
+Decision = (
+    Dispatch
+    | EndRoute
+    | RecourseChoice
+    | Wait
+    | Accept
+    | Assign
+    | Reject
+    | OutsourceRequest
+    | SetPlan
+)

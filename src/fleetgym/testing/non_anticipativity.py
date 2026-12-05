@@ -16,7 +16,7 @@ from typing import Any
 
 import numpy as np
 
-from fleetgym.baselines.protocol import Policy
+from fleetgym.baselines.protocol import Policy, step_action
 from fleetgym.envs.env import FleetGymEnv
 from fleetgym.errors import FleetGymError
 from fleetgym.sim.planned import PlannedRoutingSimulator
@@ -142,7 +142,7 @@ def check_policy_non_anticipative(
                     f"{policy.name} chose {action} but {fork_action} on a fork at epoch {step}"
                 )
         policy.reset(env)
-        obs, _, terminated, truncated, info = env.step(action)
+        obs, _, terminated, truncated, info = step_action(env, action)
         if terminated or truncated:
             return step + 1
     raise RuntimeError(f"episode did not end within {max_steps} steps")

@@ -237,6 +237,7 @@ def validate(
     # and an assigned request is served by its vehicle only.
     agent_requests = spec.decisions.interface.endswith("+next_node")
     decides = planned or agent_requests
+    vehicle_bound = spec.decisions.commitment == "vehicle"
     dynamic = spec.dynamics is not None
     mandatory = (
         decides and spec.dynamics is not None and spec.dynamics.initial_requests == "mandatory"
@@ -768,6 +769,22 @@ def validate(
             accepted[node] = index
             if overtime_day and float(release_times[node]) > shift_start + tol:
                 fail("request", f"request {node} accepted on an initial_overtime day", row)
+        elif kind == "plan":
+            # A submitted plan (ADR 0029): each request now belongs to the vehicle that plans it.
+            node, index = row.get("node"), row.get("vehicle", -1)
+            if node is None:
+                continue
+            if node not in accepted or node in cancelled:
+                fail("plan", f"vehicle {index} plans {node}, which is not an accepted request", row)
+            elif vehicle_bound and accepted[node] != index:
+                fail(
+                    "commitment",
+                    f"request {node} moves from vehicle {accepted[node]} to {index} "
+                    "under `commitment: vehicle`",
+                    row,
+                )
+            else:
+                accepted[node] = index
         elif kind == "reject":
             if row.get("component") == "overflow":
                 if overflow_seen >= len(overflow_times) or not _close(

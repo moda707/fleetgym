@@ -42,8 +42,12 @@ Event kinds and the columns they use
 ``accept``
     ``node``, ``vehicle``, ``time``, ``value`` (insertion cost), ``action`` (plan position).
 ``reject``
-    ``node`` (absent for an overflow request), ``time``, ``component`` (``decision`` or
-    ``overflow``).
+    ``node`` (absent for an overflow request), ``time``, ``component`` (``decision``, ``rule``
+    or ``overflow``).
+``plan``
+    ``vehicle``, ``time``, and ``node`` with ``action`` (its position): a submitted plan
+    (`SetPlan`) replaces ``vehicle``'s tentative plan; a row without ``node`` starts the vehicle's
+    new plan, the rows with ``node`` follow in order (ADR 0029).
 ``cancel``
     ``node``, ``time``: the customer cancels its request.
 ``conflict``
@@ -104,6 +108,7 @@ EVENT_KINDS = (
     "request",
     "accept",
     "reject",
+    "plan",
     "cancel",
     "conflict",
     "cost",

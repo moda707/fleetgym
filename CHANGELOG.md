@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Plans as actions (ADR 0029, M18c): `env.step_plan(SetPlan(routes))` at request epochs of
+  planned routing replaces every tentative plan and accepts the request if the plan has it;
+  `InformationState.plan(v)` and `committed(v)`; policies may return a `SetPlan`
+  (`baselines.protocol.step_action`); `commitment: vehicle` for planned routing; `plan` rows in the
+  event log, replayed by the validator.
 - The agent decides on requests and routes (M18b): `requests: {decide: accept_reject | assign}`
   with `routing: {by: agent, action: next_node}` (Bent and Van Hentenryck's flexible and
   commitment settings). Request epochs come before any vehicle moves; with `assign`
@@ -50,6 +55,9 @@ All notable changes to this project are documented here. The format follows
 - The `sb3` extra adds `tqdm` and `rich`, for SB3's progress bar (`learn(..., progress_bar=True)`).
 
 ### Fixed
+- Planned routing counted a customer's demand twice in a serving vehicle's load once its service
+  had started, so accept masks and insertions were too conservative during service. Event logs
+  of `accept_reject` settings change (digests refreshed); the Ulmer et al. myopic numbers do not.
 - `invalid_action="repair"` with dynamic `next_node`: an invalid action no longer looks up the
   distance to the wait action as if it were a node (`IndexError`).
 - The error for a masked depot action at the depot now gives the actual rule (end of day only when

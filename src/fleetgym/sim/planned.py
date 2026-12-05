@@ -38,7 +38,7 @@ from fleetgym.errors import ConfigError, InfeasibleActionError, InstanceError, N
 from fleetgym.eventlog import EventLog
 from fleetgym.network.base import Network
 from fleetgym.plugins import PluginError
-from fleetgym.sim.decisions import Accept, Assign, Decision, OutsourceRequest, Reject
+from fleetgym.sim.decisions import Accept, Assign, Decision, OutsourceRequest, Reject, SetPlan
 from fleetgym.sim.engine import Epoch, Simulator, Transition
 from fleetgym.sim.events import Event, EventKind
 from fleetgym.sim.info_state import DEPOT
@@ -326,6 +326,8 @@ class PlannedRoutingSimulator(Simulator):
         state = self.state
         if state.terminated:
             raise InfeasibleActionError("the episode has ended")
+        if isinstance(decision, SetPlan):
+            return self._apply_plan(decision)
         if not isinstance(decision, (Accept, Assign, Reject, OutsourceRequest)):
             raise InfeasibleActionError(
                 f"{type(decision).__name__} is a vehicle decision; this simulator decides on "
@@ -366,6 +368,82 @@ class PlannedRoutingSimulator(Simulator):
         epoch = self._advance()
         costs, vehicle_costs = self.take_costs()
         return Transition(epoch=epoch, costs=costs, vehicle_costs=vehicle_costs)
+
+    def _apply_plan(self, decision: SetPlan) -> Transition:
+        """Replace every tentative plan; accept the current request if the plan has it."""
+        state = self.state
+        if not self._decision_queue:
+            raise InfeasibleActionError("a plan is submitted at a request epoch")
+        node = self._decision_queue[0]
+        routes = [[int(n) for n in route] for route in decision.routes]
+        self._check_plan(routes, node)
+        self._decision_queue.pop(0)
+        now = state.time
+        owner = {n: v for v, route in enumerate(routes) for n in route}
+        if node in owner:
+            v = owner[node]
+            state.request_status[node] = RequestStatus.ASSIGNED
+            self.log.append(
+                "accept", time=now, node=node, vehicle=v, value=0.0, action=routes[v].index(node)
+            )
+        else:
+            self._reject(node, now, "decision")
+        for v, route in zip(state.vehicles, routes, strict=True):
+            if v.plan == route:
+                continue
+            v.plan = route
+            self.log.append("plan", time=now, vehicle=v.index)
+            for position, n in enumerate(route):
+                self.log.append("plan", time=now, vehicle=v.index, node=n, action=position)
+        state.active_vehicle = None
+        epoch = self._advance()
+        costs, vehicle_costs = self.take_costs()
+        return Transition(epoch=epoch, costs=costs, vehicle_costs=vehicle_costs)
+
+    def check_plan(self, plan: SetPlan) -> None:
+        """Raise `InfeasibleActionError` if ``plan`` cannot be applied now (see `_check_plan`)."""
+        if not self._decision_queue:
+            raise InfeasibleActionError("a plan is submitted at a request epoch")
+        routes = [[int(n) for n in route] for route in plan.routes]
+        self._check_plan(routes, self._decision_queue[0])
+
+    def _check_plan(self, routes: list[list[int]], node: int) -> None:
+        """Raise `InfeasibleActionError` naming the first condition a submitted plan breaks."""
+        state = self.state
+        if len(routes) != len(state.vehicles):
+            raise InfeasibleActionError(
+                f"the plan has {len(routes)} routes for {len(state.vehicles)} vehicles"
+            )
+        flat = [n for route in routes for n in route]
+        if len(set(flat)) != len(flat):
+            raise InfeasibleActionError("the plan visits a request twice")
+        before = {n: v.index for v in state.vehicles for n in v.plan}
+        missing = sorted(set(before) - set(flat))
+        if missing:
+            raise InfeasibleActionError(f"the plan drops accepted requests {missing}")
+        extra = sorted(set(flat) - set(before) - {node})
+        if extra:
+            raise InfeasibleActionError(
+                f"the plan has stops {extra} that are not accepted requests"
+            )
+        if node in flat and self.initial_overtime:
+            raise InfeasibleActionError("no request can be accepted today (initial overtime)")
+        vehicle_bound = self.problem.spec.decisions.commitment == "vehicle"
+        rules = self._relaxed_rules() if self.initial_overtime else self.rules
+        for v, route in zip(state.vehicles, routes, strict=True):
+            if not route:
+                continue
+            if v.status == VehicleStatus.DONE or (
+                v.status == VehicleStatus.TRAVELING and v.node == DEPOT
+            ):
+                raise InfeasibleActionError(f"vehicle {v.index} has ended its day")
+            moved = [n for n in route if before.get(n, v.index) != v.index]
+            if vehicle_bound and moved:
+                raise InfeasibleActionError(
+                    f"requests {moved} are committed to other vehicles (`commitment: vehicle`)"
+                )
+            if not plan_feasible(rules, self._anchor(v), route):
+                raise InfeasibleActionError(f"vehicle {v.index}'s route {route} is infeasible")
 
     # ------------------------------------------------------------------ internals
 
@@ -408,8 +486,9 @@ class PlannedRoutingSimulator(Simulator):
             node = v.node
             arrival = v.time  # arrival time (traveling) or arrival at the node (serving)
             load = v.load
-            served = self.state.request_status[node] == RequestStatus.SERVED
-            if v.status == VehicleStatus.TRAVELING or not served:
+            # The load includes the node's demand from the start of its service on.
+            started = not np.isnan(self.state.service_start[node])
+            if v.status == VehicleStatus.TRAVELING or not started:
                 cancelled = self.state.request_status[node] == RequestStatus.CANCELLED
                 if node != DEPOT and not cancelled:
                     load += float(self._truth["demand"][node])

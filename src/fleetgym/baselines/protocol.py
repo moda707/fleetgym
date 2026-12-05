@@ -10,15 +10,16 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol, SupportsFloat, runtime_checkable
 
 import numpy as np
 from numpy.typing import NDArray
 
 from fleetgym.envs.env import FleetGymEnv
 from fleetgym.envs.ev_env import EVShortestPathEnv
+from fleetgym.sim.decisions import SetPlan
 
-__all__ = ["Episode", "Policy", "PolicyBase", "run_episode", "valid_actions"]
+__all__ = ["Episode", "Policy", "PolicyBase", "run_episode", "step_action", "valid_actions"]
 
 
 @runtime_checkable
@@ -35,8 +36,8 @@ class Policy(Protocol):
         `fleetgym.baselines.ev`.
         """
 
-    def act(self, obs: dict[str, NDArray[Any]], info: dict[str, Any]) -> int:
-        """The action for the current epoch."""
+    def act(self, obs: dict[str, NDArray[Any]], info: dict[str, Any]) -> int | SetPlan:
+        """The action for the current epoch, or a whole plan (`SetPlan`, planned routing)."""
         ...
 
 
@@ -89,6 +90,17 @@ class Episode:
     decision_seconds: list[float] = field(default_factory=list)
 
 
+def step_action(
+    env: FleetGymEnv | EVShortestPathEnv, action: int | SetPlan
+) -> tuple[dict[str, NDArray[Any]], SupportsFloat, bool, bool, dict[str, Any]]:
+    """`env.step(action)`, or `env.step_plan(action)` for a whole plan."""
+    if isinstance(action, SetPlan):
+        if not isinstance(env, FleetGymEnv):
+            raise TypeError("plans are submitted to routing environments")
+        return env.step_plan(action)
+    return env.step(action)
+
+
 def run_episode(
     env: FleetGymEnv | EVShortestPathEnv,
     policy: Policy,
@@ -112,7 +124,7 @@ def run_episode(
         start = time.perf_counter()
         action = policy.act(obs, info)
         times.append(time.perf_counter() - start)
-        obs, reward, terminated, truncated, info = env.step(action)
+        obs, reward, terminated, truncated, info = step_action(env, action)
         total += float(reward)
         if terminated or truncated:
             return Episode(

@@ -26,7 +26,7 @@ from fleetgym.interfaces.composed import RequestsAndNextNode
 from fleetgym.interfaces.observations import ObservationBuilder, make_observation
 from fleetgym.interfaces.rewards import RewardModel
 from fleetgym.network.base import Network, build_network
-from fleetgym.sim.decisions import RecourseChoice, Wait
+from fleetgym.sim.decisions import RecourseChoice, SetPlan, Wait
 from fleetgym.sim.engine import Epoch, Simulator, Transition
 from fleetgym.sim.invariants import InvariantMonitor
 from fleetgym.sim.planned import PlannedRoutingSimulator
@@ -502,6 +502,32 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         )
         transition = sim.apply(decision)
         return self._finish_step(transition, chosen != int(action), chosen)
+
+    def step_plan(
+        self, plan: SetPlan
+    ) -> tuple[dict[str, NDArray[Any]], SupportsFloat, bool, bool, dict[str, Any]]:
+        """Submit a whole plan at a request epoch of planned routing (ADR 0029).
+
+        The request under decision is accepted if ``plan`` has it and rejected otherwise; every
+        vehicle's tentative plan becomes its route in ``plan``. Returns what `step` returns.
+
+        Raises
+        ------
+        InfeasibleActionError
+            If this is not a request epoch of planned routing, or the plan breaks a rule (drops
+            an accepted request, is infeasible, or moves a request under ``commitment: vehicle``).
+        """
+        epoch = self._epoch
+        if epoch is None:
+            raise ResetNeeded("the episode has ended; call reset()")
+        sim = self.simulator
+        if not isinstance(sim, PlannedRoutingSimulator) or epoch.kind != "request":
+            raise InfeasibleActionError(
+                "plans are submitted at request epochs of planned routing (accept_reject, assign)"
+            )
+        sim.check_plan(plan)  # before logging: an invalid plan leaves no trace
+        sim.log.append("decision", action=-1, epoch=sim.state.epoch_count, node=epoch.node)
+        return self._finish_step(sim.apply(plan), False, None)
 
     def step_joint(
         self, actions: Mapping[int, int]

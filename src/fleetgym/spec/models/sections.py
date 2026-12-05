@@ -748,9 +748,10 @@ class DecisionsSpec(FrozenModel):
     routing
         Who routes the vehicles, and the agent's routing action.
     commitment
-        What a decision fixes: ``next_stop`` (the next destination), ``vehicle`` (a request's
-        vehicle: required by ``decide: assign`` with agent routing), ``route`` (reserved until
-        M18c); ``diversion`` (the EV module's en-route changes).
+        What a decision fixes: ``next_stop`` (the next destination; planned routes may move
+        requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted
+        for: required by ``decide: assign`` with agent routing, optional with planned routing),
+        ``route`` (reserved until M18e); ``diversion`` (the EV module's en-route changes).
     observation
         Observation builder (``padded_graph`` by default; custom builders: ADR 0032).
     """

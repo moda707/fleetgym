@@ -16,7 +16,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from fleetgym.network.base import Network
-from fleetgym.sim.state import RequestStatus, SimState, VehicleState
+from fleetgym.sim.state import RequestStatus, SimState, VehicleState, VehicleStatus
 from fleetgym.spec.binding import BoundProblem
 
 __all__ = ["DEPOT", "InformationState", "TimingRules"]
@@ -133,6 +133,20 @@ class InformationState:
     def vehicle(self, index: int) -> VehicleState:
         """State of vehicle ``index`` (read only)."""
         return self._state.vehicles[index]
+
+    def committed(self, index: int) -> tuple[int, ...]:
+        """Stops of vehicle ``index`` that can no longer change.
+
+        Its current destination while it drives or serves there (``commitment: next_stop``),
+        else none.
+        """
+        v = self._state.vehicles[index]
+        moving = v.status in (VehicleStatus.TRAVELING, VehicleStatus.SERVING)
+        return (v.node,) if moving and v.node != DEPOT else ()
+
+    def plan(self, index: int) -> tuple[int, ...]:
+        """Tentative stops of vehicle ``index`` after its committed part (planned routing)."""
+        return tuple(self._state.vehicles[index].plan)
 
     @property
     def n_vehicles(self) -> int:

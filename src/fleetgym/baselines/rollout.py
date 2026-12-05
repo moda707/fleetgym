@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from fleetgym.baselines.protocol import Policy, PolicyBase, valid_actions
+from fleetgym.baselines.protocol import Policy, PolicyBase, step_action, valid_actions
 from fleetgym.envs.env import FleetGymEnv
 
 __all__ = ["Rollout", "cost_to_go"]
@@ -29,7 +29,7 @@ def cost_to_go(env: FleetGymEnv, first: int, base: Policy, *, max_steps: int = 1
     for _ in range(max_steps):
         if terminated or truncated:
             return cost
-        obs, reward, terminated, truncated, info = env.step(base.act(obs, info))
+        obs, reward, terminated, truncated, info = step_action(env, base.act(obs, info))
         cost -= float(reward)
     raise RuntimeError("the base policy did not finish the episode")
 
