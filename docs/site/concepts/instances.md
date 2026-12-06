@@ -67,6 +67,10 @@ One JSON document per instance (`fleetgym.data.write_instance`, `read_instance`)
   optionally `demand`, `service_time`, `tw_open` and `tw_close` (else the site's own values):
   `"requests": {"release": [12, 40, 40], "site": [3, 7, 7], "demand": [2, 1, 4]}`. Two rows at
   one site are two requests.
+- For customers who call with their own probabilities, `distributions.arrivals` is a table with one
+  entry per possible call in each column: `"arrivals": {"process": "per_customer", "node": [1, 1],
+  "start": [0, 60], "end": [0, 120], "probability": [0.5, 0.3]}`. The call comes uniformly between
+  `start` and `end`; equal times mean a call at that moment.
 - `meta` holds provenance (free-form, not hashed).
 - CVRPLIB and Solomon files are read directly and convert to the format with the same content hash.
 

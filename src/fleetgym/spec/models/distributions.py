@@ -425,9 +425,11 @@ class DiscreteTriangularParams(FrozenModel):
 class AffineContextParams(FrozenModel):
     """``base + coef . context + noise``, clipped below at ``lower`` (ADR 0031).
 
-    The value at each node is the node's ``base`` plus the dot product of ``coef`` with the
-    realized global source ``context`` (a vector of ``size`` values), plus a draw of ``noise``.
-    Demand, service time and travel time need ``lower`` (their values cannot be negative).
+    The value at each node (or arc, for travel times) is its ``base`` plus the dot product of
+    ``coef`` with the ``terms`` of the realized global source ``context`` (a vector of ``size``
+    values), plus a draw of ``noise``. With ``relative: true`` the effects and the noise are
+    shares of the base: ``base * (1 + coef . terms + noise)``. Demand, service time and travel
+    time need ``lower`` (their values cannot be negative).
 
     Attributes
     ----------
@@ -436,17 +438,25 @@ class AffineContextParams(FrozenModel):
     base
         The value without context: a number, or a node field of the instance (`from_instance`).
     coef
-        The effect of each context value: a number (``size: 1``), one number per context value,
-        or a node field of the instance (one coefficient per node, ``size: 1``).
+        The effect of each term: a number (one term), one number per term, a node field of the
+        instance (one term, one coefficient per node), or a table with one row of coefficients
+        per node (per arc, row by row, for travel times), usually given by the instance
+        (``distributions.<source>``).
+    terms
+        ``linear``: the context values. ``products``: the products of every two of them, squares
+        included, in the order ``w1 w1, w1 w2, ..., w2 w2, ...`` (``k (k + 1) / 2`` terms).
     noise
         A scalar distribution added to each value (none: no noise).
+    relative
+        Whether ``coef`` and ``noise`` are shares of ``base``.
     lower
         Values below it are set to it (none: no bound).
     """
 
     context: str = Field(min_length=1)
     base: float | InstanceRef
-    coef: float | tuple[float, ...] | InstanceRef
+    coef: float | tuple[float, ...] | tuple[tuple[float, ...], ...] | InstanceRef
+    terms: Literal["linear", "products"] = "linear"
     # The schema of a nested distribution would recurse into every distribution: an object here.
     noise: Annotated[
         DistSpec | None,
@@ -454,7 +464,17 @@ class AffineContextParams(FrozenModel):
             {"type": ["object", "null"], "description": "A scalar distribution {dist: <name>, ...}"}
         ),
     ] = None
+    relative: bool = False
     lower: float | None = None
+
+    @property
+    def rows(self) -> bool:
+        """True if ``coef`` is a table (one row per node or arc)."""
+        return isinstance(self.coef, tuple) and any(isinstance(c, tuple) for c in self.coef)
+
+    def n_terms(self, size: int) -> int:
+        """The number of terms of a context of ``size`` values."""
+        return size * (size + 1) // 2 if self.terms == "products" else size
 
 
 class GammaPerDistanceParams(FrozenModel):

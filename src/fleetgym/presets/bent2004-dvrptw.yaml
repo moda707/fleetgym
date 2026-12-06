@@ -1,0 +1,33 @@
+# Bent and Van Hentenryck, the partially dynamic VRP with time windows. Solomon's RC customers are
+# regions that call with known probabilities, some before the day and some during it. Each call is
+# accepted or rejected at once; accepted customers must be served; maximize the customers served.
+# Vehicles wait before they leave, not at the customer. Instances: the example 20_dvrptw_bent makes
+# them from Solomon's RC101, RC102 and RC104 (each carries the call probabilities of its regions).
+preset: bent2004-dvrptw
+name: Partially dynamic VRPTW with stochastic customers
+reference:
+  key: bent2004scenario
+  title: Scenario-Based Planning for Partially Dynamic Vehicle Routing with Stochastic Customers
+  authors: Russell W. Bent and Pascal Van Hentenryck
+  venue: Operations Research 52(6), 977-987 (2004)
+  sections: ["2", "3", "6.1"]
+spec:
+  extends: DVRP-v1  # Solomon's windows and capacity; accept or reject on release; insertion
+  network: {type: euclidean, rounding: none}
+  # every customer calls, if at all, before the day (time 0) or during it
+  dynamics: {initial_requests: none, max_requests: 300}
+  decisions:
+    routing: {departure: wait_first}
+  objective: {distance: null, rejected: 1.0}  # the customers not served
+grid:
+  problem: [RC101, RC102, RC104]
+  calls: [class1, class2, class3, class4]
+default: {problem: RC104, calls: class4}
+instances: {folder: "{problem}-{calls}"}
+notes:
+  - "Checked against Tables 1 to 4 (scripts/replicate_bent2004.py, 24 days per setting): greedy leaves 8.7, 9.7, 9.7 and 14.9 customers unserved in classes 1 to 4, against 8.5, 9.3, 9.2 and 15.7 in the paper. This needs the paper's first plan (local search on the requests known before the day) and its fleets."
+  - "First plan: the built-in insertion rule plans the requests known before the day one by one, which leaves more customers unserved (8 to 31 per setting with the fleets used here). Submit a better first plan with `env.step_plan`, as the script does."
+  - "Fleet: the paper gives each instance the vehicles of its own offline solution plus two. Here a setting has the paper's average, rounded, plus two."
+  - "Labels: the paper labels regions by time window and distance without giving the rule. Here the label is the third of the day in which the window closes, minus one. This gives the paper's counts: 45 regions with label 1 and 45 with label 2 in RC102, 83 with label 2 in RC104."
+  - "Class 3: each region follows class 1 or class 2 with probability 1/2. Here this is drawn once per region when an instance is made, so the probabilities are known to the planner, as the paper says."
+  - "Plans change at requests only. The paper's multiple plan and multiple scenario approaches also work between requests."

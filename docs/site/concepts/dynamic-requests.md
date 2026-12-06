@@ -36,7 +36,8 @@ that day (Ulmer, Mattfeld and Köster 2017). Unreleased requests are invisible t
 - a sampler you register with `fg.register_request_sampler`.
 
 `arrivals: {process: batch}` releases `per_period` requests every `period`; `arrivals: {process:
-replay}` replays the instance's `distributions.requests` table exactly. A request at an instance
+per_customer}` lets each customer call with its own probability in its own part of the day;
+`arrivals: {process: replay}` replays the instance's `distributions.requests` table exactly. A request at an instance
 node keeps the node as its **site**: travel uses the site (so matrix networks work), the instance's
 node fields apply, and two requests at one site stay two requests (two slots).
 

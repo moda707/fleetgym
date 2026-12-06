@@ -114,6 +114,8 @@ def _information(spec: ProblemSpec) -> list[str]:
                 "  The requests are the instance's table (`distributions.requests`), replayed "
                 "exactly."
             )
+        elif dyn.arrivals is not None and dyn.arrivals.name == "per_customer":
+            lines.append("  A new request: the calling customer's own record.")
         elif rc.name == "attributes":
             a = rc.attribute
             lines.append(

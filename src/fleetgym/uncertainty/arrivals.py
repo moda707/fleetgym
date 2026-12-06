@@ -6,6 +6,7 @@
   thinning (Lewis and Shedler): candidates from a homogeneous process at the maximum rate, each kept
   with probability ``rate(t) / max_rate``.
 * ``batch``: ``per_period`` requests at each ``offset + k * period`` (ADR 0030).
+* ``per_customer``: each customer calls with its own probability in its own period (ADR 0041).
 * ``replay``: the instance's request table, reproduced exactly (`fleetgym.uncertainty.requests`).
 
 Arrivals are generated on ``[start, end)``; the cutoff truncates the window (plan Q25: requests
@@ -33,6 +34,7 @@ __all__ = [
     "ArrivalProcess",
     "BatchArrivals",
     "NHPPArrivals",
+    "PerCustomerArrivals",
     "PoissonArrivals",
     "ReplayArrivals",
     "expected_count",
@@ -209,3 +211,18 @@ class ReplayArrivals(ArrivalProcess):
     def sample(self, rng: np.random.Generator, start: float, end: float) -> NDArray[np.float64]:
         """Not used: a replayed day is read from the instance, not sampled."""
         raise TypeError("`replay` arrivals are read from the instance's `distributions.requests`")
+
+
+@ARRIVAL_CLASSES.register("per_customer")
+class PerCustomerArrivals(ArrivalProcess):
+    """Each customer's own calls (`fleetgym.uncertainty.requests.customer_calls`)."""
+
+    name = "per_customer"
+
+    def sample(self, rng: np.random.Generator, start: float, end: float) -> NDArray[np.float64]:
+        """Not used: the calls carry their customers, so times are not drawn on their own."""
+        raise TypeError("`per_customer` arrivals are drawn with their customers")
+
+    def end(self) -> float:
+        """The latest possible call."""
+        return float(max(self.params.end))

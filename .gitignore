@@ -33,3 +33,6 @@ examples/**/instances/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Papers read for the presets (copyrighted: never committed)
+/papers/

@@ -6,6 +6,7 @@ Sections: ``meta``, ``instance_source``, ``network``, ``fleet``, ``constraints``
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Callable, Mapping
 from typing import Annotated, Any, ClassVar, Literal
@@ -581,6 +582,54 @@ class BatchArrivalParams(FrozenModel):
     offset: float = 0.0
 
 
+class PerCustomerArrivalParams(FrozenModel):
+    """Each customer calls with its own probability, in its own part of the day (ADR 0041).
+
+    A table with one entry per possible call in each column: customer ``node`` calls with
+    ``probability``, at a time uniform on ``[start, end]``, independently of the other entries. A
+    customer may have several entries (for example one per period of the day), so it may call
+    never, once or several times. ``start`` equal to ``end`` is a call at that time; at the start
+    of the day it is known from the beginning. The request copies the customer's record: node,
+    demand, service time and time window. Usually given by the instance
+    (``distributions.arrivals``).
+
+    Attributes
+    ----------
+    node
+        The customer of each possible call (an instance node).
+    start
+        Earliest time of the call.
+    end
+        Latest time of the call, at least ``start``. Entries of one customer may not overlap.
+    probability
+        Probability that the call is made, in [0, 1].
+    """
+
+    node: tuple[PositiveInt, ...] = Field(min_length=1)
+    start: tuple[float, ...]
+    end: tuple[float, ...]
+    probability: tuple[Annotated[float, Field(ge=0, le=1)], ...]
+
+    @model_validator(mode="after")
+    def _table(self) -> PerCustomerArrivalParams:
+        if not len(self.node) == len(self.start) == len(self.end) == len(self.probability):
+            raise ValueError("`node`, `start`, `end` and `probability` need equal lengths")
+        calls = sorted(zip(self.node, self.start, self.end, strict=True))
+        if any(a > b for _, a, b in calls):
+            raise ValueError("`start` must not be after `end`")
+        for (n, a, b), (m, c, d) in itertools.pairwise(calls):
+            if n == m and (c < b or (a, b) == (c, d)):
+                raise ValueError(f"the calls of customer {n} overlap: [{a}, {b}] and [{c}, {d}]")
+        return self
+
+
+ARRIVAL_PROCESSES.register(
+    "per_customer",
+    PluginEntry(
+        PerCustomerArrivalParams,
+        description="Each customer calls with its own probability in its own period",
+    ),
+)
 ARRIVAL_PROCESSES.register(
     "batch",
     PluginEntry(BatchArrivalParams, description="A fixed number of requests every `period`"),
@@ -924,6 +973,11 @@ class RoutingDecisions(FrozenModel):
     builder
         ``dispatch`` only: the routing rule that builds routes from the dispatched requests
         (default ``cheapest_insertion``).
+    departure
+        Planned routes (``insertion``, ``plan_choice``) only: when a vehicle leaves for the next
+        stop of its plan. ``drive_first`` (the default): at once, waiting there for the window to
+        open. ``wait_first``: it waits where it is and leaves just in time for the start of
+        service, so the rest of its plan stays open to change for longer.
     """
 
     decide: Literal["next_node", "plan_choice", "dispatch", "ev_route", "insertion"] = "next_node"
@@ -933,6 +987,7 @@ class RoutingDecisions(FrozenModel):
     candidates: PositiveInt | None = None
     generator: PlanGeneratorRef | None = None
     builder: RoutingRuleRef | None = None
+    departure: Literal["drive_first", "wait_first"] | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -949,6 +1004,8 @@ class RoutingDecisions(FrozenModel):
             out["when"] = ROUTING_DECIDE[decide]
         if decide == "plan_choice" and out.get("generator") is None:
             out["generator"] = {"name": "cheapest_insertions"}
+        if decide in ("insertion", "plan_choice") and out.get("departure") is None:
+            out["departure"] = "drive_first"
         if decide == "dispatch" and out.get("builder") is None:
             out["builder"] = {"rule": "cheapest_insertion"}
         return out
@@ -992,6 +1049,8 @@ class RoutingDecisions(FrozenModel):
             raise ValueError("`routing.decide: plan_choice` needs `candidates` (K)")
         if not choice and (self.candidates is not None or self.generator is not None):
             raise ValueError("`candidates` and `generator` apply to `decide: plan_choice` only")
+        if decide not in ("insertion", "plan_choice") and self.departure is not None:
+            raise ValueError("`departure` applies to `decide: insertion | plan_choice` only")
         if decide != "dispatch" and self.builder is not None:
             raise ValueError("`builder` applies to `decide: dispatch` only")
         return self

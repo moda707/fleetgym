@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Partially dynamic VRPTW of Bent and Van Hentenryck (M23): preset `bent2004-dvrptw` and example 20;
+  `scripts/replicate_bent2004.py` compares its greedy algorithm with the paper's tables.
+- VRP with weather-dependent demands and travel costs of Iklassov et al. (M23): preset
+  `iklassov2023-svrp` and example 21.
+- `affine_context` takes `terms: products` (products of the context values), `relative: true`
+  (effects and noise as shares of the base) and one row of coefficients per node or arc.
+- `arrivals: {process: per_customer}` (ADR 0041): each customer calls with its own probability in
+  its own part of the day; forks condition on the customers who have been silent so far.
+- `decisions.routing.departure: wait_first` (ADR 0041): planned vehicles leave just in time for
+  their next service instead of at once.
 - The EURO Meets NeurIPS 2022 dynamic VRPTW (M23): preset `kool2023-euro-dvrptw`, example 19 and
   the collection `euro-neurips/2022` (250 instances, downloaded). Recorded runs of the official
   environment replay exactly (must-go orders and costs).
@@ -128,6 +138,9 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - `read_instance` reads VRPLIB files named `.txt` (the EURO-NeurIPS 2022 instances).
 - A batch of requests at the cutoff arrives (it was lost).
+- Forks kept the true cancellation time of requests released exactly at the start of the day.
+- The instance's initial plans could reach requests of the day released at the start; plans with
+  `initial_requests: none` are now an error.
 - Instances with a global list field (`service_breaks`) could not be used with requests of the
   day: the field was taken for a node field.
 - The guide *Write the YAML for your problem* has worked examples for every step (47; 15 for

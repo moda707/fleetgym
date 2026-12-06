@@ -110,6 +110,51 @@
         },
         {
           "additionalProperties": false,
+          "description": "Each customer calls with its own probability in its own period",
+          "properties": {
+            "process": {
+              "const": "per_customer"
+            },
+            "node": {
+              "items": {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              "minItems": 1,
+              "title": "Node",
+              "type": "array"
+            },
+            "start": {
+              "items": {
+                "type": "number"
+              },
+              "title": "Start",
+              "type": "array"
+            },
+            "end": {
+              "items": {
+                "type": "number"
+              },
+              "title": "End",
+              "type": "array"
+            },
+            "probability": {
+              "items": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "title": "Probability",
+              "type": "array"
+            }
+          },
+          "required": [
+            "process"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Homogeneous Poisson process",
           "properties": {
             "process": {
@@ -395,10 +440,28 @@
                   "type": "array"
                 },
                 {
+                  "items": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                {
                   "$ref": "#/$defs/InstanceRef"
                 }
               ],
               "title": "Coef"
+            },
+            "terms": {
+              "default": "linear",
+              "enum": [
+                "linear",
+                "products"
+              ],
+              "title": "Terms",
+              "type": "string"
             },
             "noise": {
               "default": null,
@@ -407,6 +470,11 @@
                 "object",
                 "null"
               ]
+            },
+            "relative": {
+              "default": false,
+              "title": "Relative",
+              "type": "boolean"
             },
             "lower": {
               "anyOf": [
@@ -1819,7 +1887,7 @@
     },
     "RoutingDecisions": {
       "additionalProperties": false,
-      "description": "How vehicles are routed (ADR 0028, 0036).\n\nAttributes\n----------\ndecide\n    What is decided. With ``by: agent``: ``next_node`` (the next node of a vehicle),\n    ``plan_choice`` (one of the candidate plans a generator proposes for a new request, ADR\n    0029), ``dispatch`` (which pending requests leave now; ``builder`` routes them) or\n    ``ev_route`` (the EV module's next station and target battery level). With a rule:\n    ``insertion`` (the rule inserts each accepted request into a vehicle's planned route).\n    Default: ``next_node`` with the agent, ``insertion`` with a rule.\nby\n    Who decides: ``agent``, or a registered routing rule ``{rule: cheapest_insertion,\n    **params}``.\nwhen\n    When the agent decides: ``vehicle_free`` (each time a vehicle is free to move; vehicles\n    move at the same time; the default for ``next_node``), ``sequential`` (one vehicle builds\n    its whole route, then the next starts; static problems, ``next_node``) or ``periodic``\n    (every ``period``; ``dispatch``). Not given with a rule (it acts whenever needed) nor with\n    ``plan_choice`` (the plan is chosen with the request decision, at ``requests.when``).\nperiod\n    Time between decisions; with ``when: periodic`` only.\ncandidates\n    ``plan_choice`` only: K, the most candidate plans offered for a request.\ngenerator\n    ``plan_choice`` only: the plan generator (default ``cheapest_insertions``).\nbuilder\n    ``dispatch`` only: the routing rule that builds routes from the dispatched requests\n    (default ``cheapest_insertion``).",
+      "description": "How vehicles are routed (ADR 0028, 0036).\n\nAttributes\n----------\ndecide\n    What is decided. With ``by: agent``: ``next_node`` (the next node of a vehicle),\n    ``plan_choice`` (one of the candidate plans a generator proposes for a new request, ADR\n    0029), ``dispatch`` (which pending requests leave now; ``builder`` routes them) or\n    ``ev_route`` (the EV module's next station and target battery level). With a rule:\n    ``insertion`` (the rule inserts each accepted request into a vehicle's planned route).\n    Default: ``next_node`` with the agent, ``insertion`` with a rule.\nby\n    Who decides: ``agent``, or a registered routing rule ``{rule: cheapest_insertion,\n    **params}``.\nwhen\n    When the agent decides: ``vehicle_free`` (each time a vehicle is free to move; vehicles\n    move at the same time; the default for ``next_node``), ``sequential`` (one vehicle builds\n    its whole route, then the next starts; static problems, ``next_node``) or ``periodic``\n    (every ``period``; ``dispatch``). Not given with a rule (it acts whenever needed) nor with\n    ``plan_choice`` (the plan is chosen with the request decision, at ``requests.when``).\nperiod\n    Time between decisions; with ``when: periodic`` only.\ncandidates\n    ``plan_choice`` only: K, the most candidate plans offered for a request.\ngenerator\n    ``plan_choice`` only: the plan generator (default ``cheapest_insertions``).\nbuilder\n    ``dispatch`` only: the routing rule that builds routes from the dispatched requests\n    (default ``cheapest_insertion``).\ndeparture\n    Planned routes (``insertion``, ``plan_choice``) only: when a vehicle leaves for the next\n    stop of its plan. ``drive_first`` (the default): at once, waiting there for the window to\n    open. ``wait_first``: it waits where it is and leaves just in time for the start of\n    service, so the rest of its plan stays open to change for longer.",
       "properties": {
         "decide": {
           "default": "next_node",
@@ -1910,6 +1978,22 @@
             }
           ],
           "default": null
+        },
+        "departure": {
+          "anyOf": [
+            {
+              "enum": [
+                "drive_first",
+                "wait_first"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Departure"
         }
       },
       "title": "RoutingDecisions",
@@ -1982,10 +2066,28 @@
                   "type": "array"
                 },
                 {
+                  "items": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                {
                   "$ref": "#/$defs/InstanceRef"
                 }
               ],
               "title": "Coef"
+            },
+            "terms": {
+              "default": "linear",
+              "enum": [
+                "linear",
+                "products"
+              ],
+              "title": "Terms",
+              "type": "string"
             },
             "noise": {
               "default": null,
@@ -1994,6 +2096,11 @@
                 "object",
                 "null"
               ]
+            },
+            "relative": {
+              "default": false,
+              "title": "Relative",
+              "type": "boolean"
             },
             "lower": {
               "anyOf": [

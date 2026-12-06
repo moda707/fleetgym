@@ -361,9 +361,33 @@ uncertainty:
     revealed: on_arrival
 ```
 
+**Several weather variables and their products** (here temperature and humidity: `terms: products`
+gives the three products `t t`, `t h`, `h h`, with one coefficient each; `relative: true` makes the
+effects and the noise shares of the customer's own demand):
+
+```yaml
+# base: SVRP-v1
+uncertainty:
+  weather: {dist: uniform, low: -1, high: 1, size: 2, scope: global, revealed: a_priori}
+  demand:
+    dist: affine_context
+    context: weather
+    base: from_instance
+    terms: products
+    coef: [0.3, 0.1, -0.2]
+    relative: true
+    noise: {dist: normal, mean: 0, std: 0.1}
+    lower: 0
+    revealed: on_arrival
+```
+
+When every customer (or every arc, for `travel_time`) has its own coefficients, the instance gives
+the distribution, with one row of coefficients per node (per arc, row by row), and the YAML keeps
+only `demand: {revealed: on_arrival}`. Example `21_svrp_weather` writes such instances.
+
 A source with a name of your own (`weather`) is a **context**: `scope: global`, drawn once per
 episode (`size` values), revealed at the start. Other sources use it through `affine_context`
-(`base + coef . context + noise`, clipped at `lower`) or through any parameter written
+(`base + coef . terms + noise`, clipped at `lower`) or through any parameter written
 `{source: <name>}`:
 
 ```yaml
@@ -374,9 +398,9 @@ uncertainty:
 ```
 
 ```{note}
-Random service or travel times cannot yet be combined with a depot that closes, a hard route
-duration or a shift: what happens when a route runs late needs time-window recourse, which is not
-built (`NotInScopeError`). Hence `depot: ignore` and `route_duration: null` above.
+With random service or travel times a route can run late. With hard windows, a closing depot, a
+hard route duration or a shift, say what happens then: step 6, *Missed time windows and late
+returns*.
 ```
 
 ## 5. Do requests arrive during the day?
@@ -399,8 +423,9 @@ arrival process and the request attributes can be given here or in each instance
 | Each field of a request comes from a different customer | `request_class: {sample: rows, fields: independent}` |
 | A request no vehicle could serve is drawn again / never arrives | `infeasible: redraw` / `infeasible: drop` (with `sample: rows`) |
 | N requests every P time units | `arrivals: {process: batch, per_period: N, period: P}` |
+| Each customer calls with its own probability, in its own part of the day | `arrivals: {process: per_customer, ...}`, usually in the instance |
 | The requests of a recorded day (historical data, a test day) | `arrivals: {process: replay}` and the table in the instance |
-| Distances given as a matrix | requests at instance nodes: `nodes`, `rows` or `replay` |
+| Distances given as a matrix | requests at instance nodes: `nodes`, `rows`, `per_customer` or `replay` |
 | A window of 60 to 120 after the call | `request_class: {time_window_width: {dist: uniform, low: 60, high: 120}}` |
 | Some requests cancel | `cancellations: {dist: bernoulli, p: 0.1}` |
 | The customers known at the start must be served | `initial_requests: mandatory` |
@@ -486,6 +511,32 @@ time and (with `time_window: from_row`) its own time window. `time_window: {widt
 the window at release instead. A request is dropped and drawn again when no vehicle could serve it
 leaving the depot at release.
 
+**Known customers who may or may not call** (stochastic customers; here customer 1 calls before the
+day with probability 0.5 and again between 60 and 120 with probability 0.3, and customer 2 calls
+between 0 and 60 with probability 0.8):
+
+```yaml
+# base: DVRP-v1
+dynamics:
+  arrivals:
+    process: per_customer
+    node: [1, 1, 2]
+    start: [0, 60, 0]
+    end: [0, 120, 60]
+    probability: [0.5, 0.3, 0.8]
+  max_requests: 3
+  initial_requests: none
+```
+
+Column by column, each entry is one possible call: who, the earliest and latest time (uniform in
+between), and the probability. Entries are independent, so a customer may call never, once or
+several times. A request copies the customer's record (node, demand, service time, time window),
+so `request_class` stays empty. `max_requests` must be at least the number of entries. With many
+customers, put the table in the instance (`distributions.arrivals`) and leave `arrivals` out of
+the YAML ({doc}`../concepts/instances`; example `20_dvrptw_bent` writes such instances). A planner
+that samples futures (`env.fork`) gets only calls that can still come, with the probabilities
+updated for the customers who have been silent so far.
+
 **A recorded day, replayed exactly** (historical requests, or a benchmark's test days):
 
 ```yaml
@@ -513,8 +564,8 @@ dynamics:
     location: {dist: nodes}
 ```
 
-On a matrix network every request must be at an instance node (`nodes`, `rows` or `replay`): a
-point distribution such as `kde` has no row in the matrix. Node fields of the instance (for example
+On a matrix network every request must be at an instance node (`nodes`, `rows`, `per_customer` or
+`replay`): a point distribution such as `kde` has no row in the matrix. Node fields of the instance (for example
 `outsourcing_costs`) apply to each request at that node.
 
 **Requests whose demand is known only when the vehicle arrives** (the request's drawn demand is
@@ -785,6 +836,17 @@ decisions:
   requests: {decide: accept_reject, by: agent, when: on_release}
   routing: {decide: insertion, by: {rule: cheapest_insertion}}
 objective: {distance: 1.0, rejected: 50.0}
+```
+
+By default a vehicle drives to its next stop at once and waits there for the window to open. With
+`departure: wait_first` it waits where it is and leaves just in time, so the rest of its plan stays
+open to new requests for longer (also with `assign` and `plan_choice`):
+
+```yaml
+# base: DVRP-v1
+decisions:
+  requests: {decide: accept_reject, by: agent, when: on_release}
+  routing: {decide: insertion, by: {rule: cheapest_insertion}, departure: wait_first}
 ```
 
 #### 7f. Accept, reject or outsource

@@ -445,20 +445,43 @@ class AffineContext(Distribution):
     """``base + coef . context + noise``, clipped below at ``lower`` (`AffineContextParams`).
 
     ``context`` is the realized vector of the context source (resolved before sampling), ``coef``
-    a number, one number per context value, or one coefficient per element (``size: 1``), and
-    ``noise`` a built distribution or None.
+    a number, one number per term, one coefficient per element (one term) or one row per element,
+    and ``noise`` a built distribution or None.
     """
 
     name = "affine_context"
 
-    def _signal(self, size: int) -> FloatArray:
+    def _terms(self) -> FloatArray:
         context = np.atleast_1d(np.asarray(self.params["context"], dtype=float))
+        if self.params.get("terms", "linear") == "linear":
+            return context
+        first, second = np.triu_indices(context.size)
+        return context[first] * context[second]
+
+    def _values(self, size: int, noise: FloatArray | float) -> FloatArray:
+        """The value of each element for its ``noise``, clipped."""
+        terms = self._terms()
         coef = np.asarray(self.params["coef"], dtype=float)
-        if coef.ndim == 1 and coef.size == context.size and context.size > 1:
-            effect = np.full(size, float(coef @ context))
+        if coef.ndim == 2:
+            if coef.shape != (size, terms.size):
+                raise ValueError(
+                    f"`coef` has shape {coef.shape}; expected one row of {terms.size} "
+                    f"coefficients for each of the {size} elements"
+                )
+            effect = coef @ terms
+        elif coef.ndim == 1 and coef.size == terms.size and terms.size > 1:
+            effect = np.full(size, float(coef @ terms))
+        elif terms.size == 1:
+            effect = _param(coef, size, "coef") * float(terms[0])
         else:
-            effect = _param(coef, size, "coef") * float(context[0])
-        return _param(self.params["base"], size, "base") + effect
+            raise ValueError(f"`coef` needs one coefficient for each of the {terms.size} terms")
+        base = _param(self.params["base"], size, "base")
+        if self.params.get("relative", False):
+            values = base * (1.0 + effect + noise)
+        else:
+            values = base + effect + noise
+        lower = self.params.get("lower")
+        return values if lower is None else np.maximum(values, float(lower))
 
     def _noise(self) -> Distribution | None:
         noise = self.params.get("noise")
@@ -469,17 +492,10 @@ class AffineContext(Distribution):
         spec = dict(noise)
         return build_distribution(spec.pop("dist"), spec)
 
-    def _clip(self, values: FloatArray) -> FloatArray:
-        lower = self.params.get("lower")
-        return values if lower is None else np.maximum(values, float(lower))
-
     def sample(self, rng: np.random.Generator, size: int) -> FloatArray:
         """The signal plus one noise draw per element, clipped."""
         noise = self._noise()
-        values = self._signal(size)
-        if noise is not None:
-            values = values + noise.sample(rng, size)
-        return self._clip(values)
+        return self._values(size, 0.0 if noise is None else noise.sample(rng, size))
 
     def mean(self, size: int) -> FloatArray:
         """The signal plus the noise's mean, clipped at ``lower``.
@@ -488,17 +504,11 @@ class AffineContext(Distribution):
         clipped value's mean, exact when ``lower`` is rarely reached); forecasts use it.
         """
         noise = self._noise()
-        values = self._signal(size)
-        if noise is not None:
-            values = values + noise.mean(size)
-        return self._clip(values)
+        return self._values(size, 0.0 if noise is None else noise.mean(size))
 
     def _quantile(self, q: float, size: int) -> FloatArray:
         noise = self._noise()
-        values = self._signal(size)
-        if noise is not None:
-            values = values + noise.quantile(q, size)
-        return self._clip(values)
+        return self._values(size, 0.0 if noise is None else noise.quantile(q, size))
 
 
 @DISTRIBUTION_CLASSES.register("nodes")

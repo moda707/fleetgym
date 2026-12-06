@@ -8,11 +8,14 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | Static, deterministic problem | no `uncertainty`, no `dynamics` |
 | Stochastic demands (VRPSD) | `uncertainty: {demand: {revealed: on_arrival}}` and a `recourse` rule |
 | Correlated demands, shared factors, weather, observed covariates | a context source (`scope: global`) used by `affine_context` or a `{source: <name>}` parameter |
+| Interaction or quadratic effects of covariates | `affine_context` with `terms: products` |
 | Stochastic service or travel times | `uncertainty.service_time`, `uncertainty.travel_time` |
 | Revealed / observed / learned on arrival | `revealed: on_arrival` (also `a_priori`, `on_request`, `on_departure`, `on_completion`) |
 | Dynamic requests, online customers, stochastic requests | `dynamics` (arrival process, request attributes, `cutoff`) |
 | Customers sampled from a known set, requests at known locations | `request_class: {location: {dist: nodes}}` or `{sample: rows}` |
 | Requests every hour, batch arrivals, waves of orders | `arrivals: {process: batch, per_period: N, period: P}` |
+| Stochastic customers, customers present with a probability, customer regions with request probabilities | `arrivals: {process: per_customer}` with the instance's table of possible calls |
+| Wait-first / drive-first, waiting strategy | `decisions.routing: {departure: wait_first}` (planned routes) |
 | Historical days, test days, replaying data | `arrivals: {process: replay}` with the instance's `distributions.requests` table |
 | Infeasible requests are filtered out, resampled | `request_class: {sample: rows, infeasible: drop}`, `infeasible: redraw` |
 | Early requests / late requests | customers known at the start (`dynamics.initial_requests`) / requests released during the day |

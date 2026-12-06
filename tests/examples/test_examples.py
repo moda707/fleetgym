@@ -40,6 +40,7 @@ NETWORK = {
     "16_vrptw_tas",
     "17_vrptw_errico",
     "19_dvrptw_euro",
+    "20_dvrptw_bent",
 }  # download benchmark files
 SCRIPTS = [
     pytest.param(

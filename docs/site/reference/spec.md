@@ -170,7 +170,7 @@ A decision epoch is any moment a decision of the agent falls due; its kind (``re
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
 | `requests` | mapping with `decide`, `by`, `when`, `period` (optional) | none | Decisions on released requests; absent: every released request is accepted (the routing decides whether it is served). |
-| `routing` | mapping with `decide`, `by`, `when`, `period`, `candidates`, `generator`, `builder` | `{decide: next_node, by: agent, when: vehicle_free}` | Who routes the vehicles, what the agent decides and when (default: the agent picks the next node of each vehicle when it is free). |
+| `routing` | mapping with `decide`, `by`, `when`, `period`, `candidates`, `generator`, `builder`, `departure` | `{decide: next_node, by: agent, when: vehicle_free}` | Who routes the vehicles, what the agent decides and when (default: the agent picks the next node of each vehicle when it is free). |
 | `commitment` | `next_stop` \| `vehicle` \| `route` \| `diversion` | `next_stop` | What a decision fixes: ``next_stop`` (the next destination; planned routes may move requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted for: required by ``decide: assign`` with agent routing, optional with planned routing), ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV module's en-route changes). |
 | `observation` | `{builder: <name>, ...}`, see [observation builder](#catalogue-observation-builders) | `{builder: padded_graph}` | Observation builder (``padded_graph`` by default; custom builders: ADR 0032). |
 
@@ -200,6 +200,7 @@ How vehicles are routed (ADR 0028, 0036).
 | `candidates` | integer > 0 (optional) | none | ``plan_choice`` only: K, the most candidate plans offered for a request. |
 | `generator` | `{name: <name>, ...}`, see [plan generator](#catalogue-plan-generators) (optional) | none | ``plan_choice`` only: the plan generator (default ``cheapest_insertions``). |
 | `builder` | `{rule: <name>, ...}`, see [routing rule](#catalogue-routing-rules) (optional) | none | ``dispatch`` only: the routing rule that builds routes from the dispatched requests (default ``cheapest_insertion``). |
+| `departure` | `drive_first` \| `wait_first` (optional) | none | Planned routes (``insertion``, ``plan_choice``) only: when a vehicle leaves for the next stop of its plan. ``drive_first`` (the default): at once, waiting there for the window to open. ``wait_first``: it waits where it is and leaves just in time for the start of service, so the rest of its plan stays open to change for longer. |
 
 (keyed-recourse)=
 ## recourse
@@ -288,8 +289,10 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 - **`affine_context`**: base + coef . context + noise (a context source)
   - `context`: text; default required. The name of a global uncertainty source (``scope: global``).
   - `base`: number or `from_instance` or `{from_instance: <field>}`; default required. The value without context: a number, or a node field of the instance (`from_instance`).
-  - `coef`: number or list of number or `from_instance` or `{from_instance: <field>}`; default required. The effect of each context value: a number (``size: 1``), one number per context value, or a node field of the instance (one coefficient per node, ``size: 1``).
+  - `coef`: number or list of number or list of list of number or `from_instance` or `{from_instance: <field>}`; default required. The effect of each term: a number (one term), one number per term, a node field of the instance (one term, one coefficient per node), or a table with one row of coefficients per node (per arc, row by row, for travel times), usually given by the instance (``distributions.<source>``).
+  - `terms`: `linear` \| `products`; default `linear`. ``linear``: the context values. ``products``: the products of every two of them, squares included, in the order ``w1 w1, w1 w2, ..., w2 w2, ...`` (``k (k + 1) / 2`` terms).
   - `noise`: `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional); default none. A scalar distribution added to each value (none: no noise).
+  - `relative`: true/false; default `False`. Whether ``coef`` and ``noise`` are shares of ``base``.
   - `lower`: number (optional); default none. Values below it are set to it (none: no bound).
 - **`bernoulli`**: 1 with probability p, else 0
   - `p`: number >= 0.0 <= 1.0; default required. Probability of 1, in [0, 1].
@@ -360,6 +363,11 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
   - `offset`: number; default `0.0`. Time of the first batch on the grid (default 0).
 - **`nhpp`**: Nonhomogeneous Poisson process
   - `profile`: mapping with `breaks`, `rates`; default required. Piecewise-constant rate: `breaks` (strictly increasing times, one more than `rates`) and `rates` (requests per time unit on `[breaks[i], breaks[i+1])`, non-negative). No request arrives outside the profile.
+- **`per_customer`**: Each customer calls with its own probability in its own period
+  - `node`: list of integer > 0; default required. The customer of each possible call (an instance node).
+  - `start`: list of number; default required. Earliest time of the call.
+  - `end`: list of number; default required. Latest time of the call, at least ``start``. Entries of one customer may not overlap.
+  - `probability`: list of number >= 0 <= 1; default required. Probability that the call is made, in [0, 1].
 - **`poisson`**: Homogeneous Poisson process
   - `rate`: number > 0.0; default required. Expected requests per time unit, positive.
 - **`replay`**: The instance's table of requests (`distributions.requests`), replayed exactly: release times, sites and attributes; no randomness

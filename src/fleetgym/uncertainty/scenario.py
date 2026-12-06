@@ -247,7 +247,8 @@ def episode_instance(base: Instance, scenario: Scenario) -> Instance:
             "`sample: rows` or `replay`)"
         )
     fields: dict[str, Any] = {}
-    static_slots = int(np.sum(release <= release[0]))
+    # Requests of the day may also be released at the start; they come after the customers.
+    static_slots = min(int(np.sum(release <= release[0])), base.n_nodes)
     for key, empty in plan_fields.items():
         if key in base.extra:
             value = np.full(release.size, empty)

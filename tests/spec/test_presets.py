@@ -11,10 +11,12 @@ from fleetgym.errors import ConfigError
 from fleetgym.testing.validator import validate
 
 GRID_SIZES = {
+    "bent2004-dvrptw": 12,
     "dastpak2022-goodson": 27,
     "dastpak2022-vcsd": 15,
     "dastpak2023-evsppoi": 486,
     "florio2023-vrpsd": 4,
+    "iklassov2023-svrp": 192,
     "kool2019-cvrp": 3,
     "errico2018-vrptwst": 340,
     "kool2023-euro-dvrptw": 1,

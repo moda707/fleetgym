@@ -30,6 +30,8 @@ mapping the paper's definitions to the model and the instances).
 | `16_vrptw_tas/` | preset `tas2012-vrpsttw`: stochastic travel times with soft windows, earliness, delay and overtime costs (Taş et al. 2012) | download |
 | `17_vrptw_errico/` | preset `errico2018-vrptwst`: hard windows with stochastic service times; success rates of a priori plans (Errico et al. 2018) | download |
 | `19_dvrptw_euro/` | preset `kool2023-euro-dvrptw`: hourly dispatch waves of the EURO Meets NeurIPS 2022 competition (Kool et al. 2023), checked against the official environment | download |
+| `20_dvrptw_bent/` | preset `bent2004-dvrptw`: customers who call with known probabilities, accept or reject, vehicles wait before they leave (Bent and Van Hentenryck 2004), 12 settings | download |
+| `21_svrp_weather/` | preset `iklassov2023-svrp`: demands and travel costs that follow observed weather variables (Iklassov et al. 2023), 192 settings | |
 | `18_evspp_dastpak/` | preset `dastpak2023-evsppoi`: an EV's shortest path over charging stations with queues and occupancy indicators (Dastpak et al. 2023) | |
 
 Run a script with `python examples/01_first_environment/first_environment.py`, or open

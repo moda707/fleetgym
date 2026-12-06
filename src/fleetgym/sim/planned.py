@@ -726,6 +726,10 @@ class PlannedRoutingSimulator(Simulator):
             if v.status != VehicleStatus.IDLE:
                 continue
             if v.plan:
+                leave = self._departure(v)
+                if state.time < leave - _TOL:  # wait first: the plan stays open until then
+                    self._wake(v, leave)
+                    continue
                 target = v.plan.pop(0)
                 v.time = max(v.time, state.time)
                 if v.route_start is None:
@@ -752,10 +756,25 @@ class PlannedRoutingSimulator(Simulator):
                     v.time = max(v.time, state.time)
                     self._travel(v, DEPOT)
                     moved = True
-                elif np.isfinite(latest) and self._timers.get(v.index) != latest:
-                    state.queue.push(latest, EventKind.TIMER, v.index, v.node)
-                    self._timers[v.index] = latest
+                elif np.isfinite(latest):
+                    self._wake(v, latest)
         return moved
+
+    def _wake(self, v: VehicleState, time: float) -> None:
+        """Look at the idle vehicle ``v`` again at ``time``."""
+        if self._timers.get(v.index) != time:
+            self.state.queue.push(time, EventKind.TIMER, v.index, v.node)
+            self._timers[v.index] = time
+
+    def _departure(self, v: VehicleState) -> float:
+        """When ``v`` leaves for its next stop: now, or just in time for service (wait first)."""
+        now = self.state.time
+        if self.problem.spec.decisions.routing.departure != "wait_first":
+            return now
+        travel = float(self._info.travel_times[v.node, v.plan[0]])
+        arrival = np.array([now + travel])
+        start = self._info.service_start(np.array([v.plan[0]], dtype=np.int64), arrival)
+        return float(start[0]) - travel
 
     def _advance(self) -> Epoch | None:
         state = self.state

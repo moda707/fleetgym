@@ -26,6 +26,7 @@ Request attributes
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -46,6 +47,7 @@ __all__ = [
     "RequestOverflowError",
     "arrival_process",
     "arrival_window",
+    "customer_calls",
     "needs_travel_times",
     "replay_table",
     "request_sampler",
@@ -114,15 +116,106 @@ def request_sampler(problem: BoundProblem) -> RequestSampler:
 
 def needs_travel_times(problem: BoundProblem) -> bool:
     """True if sampling the requests needs the base instance's travel times."""
-    if problem.dynamics is None or _replay(problem):
+    if problem.dynamics is None or _arrivals(problem) in SITED_ARRIVALS:
         return False
     return request_sampler(problem).needs_travel_times
 
 
-def _replay(problem: BoundProblem) -> bool:
+#: Processes whose requests come with their customers: no request class is sampled.
+SITED_ARRIVALS = ("replay", "per_customer")
+
+
+def _arrivals(problem: BoundProblem) -> str:
     assert problem.dynamics is not None
-    arrivals = problem.dynamics.arrivals
-    return arrivals is not None and arrivals.name == "replay"
+    assert problem.dynamics.arrivals is not None  # binding resolves it (spec or instance)
+    return problem.dynamics.arrivals.name
+
+
+def _no_request_class(problem: BoundProblem, where: str) -> None:
+    assert problem.spec.dynamics is not None
+    rc = problem.spec.dynamics.request_class
+    if rc.name != "attributes" or any(v is not None for v in rc.params.model_dump().values()):
+        raise _error(
+            problem.spec,
+            "dynamics.request_class",
+            f"`{_arrivals(problem)}` takes the request attributes from the {where}",
+        )
+
+
+def _records(problem: BoundProblem, nodes: NDArray[np.int64]) -> dict[str, NDArray[np.float64]]:
+    """The request attributes of the customers ``nodes`` (a window of 0 without windows)."""
+    instance = problem.instance
+    zeros = np.zeros((instance.n_nodes, 2))
+    coords = instance.coords if instance.coords is not None else zeros
+    windows = instance.time_windows if instance.time_windows is not None else zeros
+    service = instance.service_times if instance.service_times is not None else zeros[:, 0]
+    return {
+        "site": nodes.astype(float),
+        "x": coords[nodes, 0].astype(float),
+        "y": coords[nodes, 1].astype(float),
+        "demand": instance.demands[nodes].astype(float),
+        "service_time": service[nodes].astype(float),
+        "tw_open": windows[nodes, 0].astype(float),
+        "tw_close": windows[nodes, 1].astype(float),
+    }
+
+
+def customer_calls(
+    problem: BoundProblem,
+    rng: np.random.Generator,
+    *,
+    now: float = -np.inf,
+    called: tuple[NDArray[np.float64], NDArray[np.int64]] | None = None,
+) -> tuple[NDArray[np.float64], dict[str, NDArray[np.float64]]]:
+    """The calls of ``per_customer`` arrivals after ``now``: times and customer records.
+
+    ``called`` gives the times and customers of the calls made by ``now``. An entry that has not
+    called on ``[start, now]`` still does with its conditional probability: with ``F`` the share of
+    its period that has passed, ``p (1 - F) / (1 - p F)``, uniform on the rest of the period.
+
+    Raises
+    ------
+    ConfigError
+        If the table names a node that is not a customer, a call can fall outside the arrival
+        window, ``max_requests`` is smaller than the table, or the spec gives request attributes.
+    """
+    _no_request_class(problem, "customers")
+    assert problem.dynamics is not None
+    assert problem.dynamics.arrivals is not None
+    path = "dynamics.arrivals"
+    table: Any = problem.dynamics.arrivals.params
+    node = np.array(table.node, dtype=np.int64)
+    first, last, p = (np.array(c, dtype=float) for c in (table.start, table.end, table.probability))
+    instance = problem.instance
+    if np.any((node < instance.n_depots) | (node >= instance.n_nodes)):
+        raise _error(problem.spec, path, "`per_customer` nodes must be customers of the instance")
+    opens, closes = arrival_window(problem)
+    if np.any((first < opens) | (last > closes)):
+        raise _error(
+            problem.spec, path, f"`per_customer` calls must fall in the window [{opens}, {closes}]"
+        )
+    if problem.dynamics.max_requests < node.size:
+        raise _error(
+            problem.spec,
+            "dynamics.max_requests",
+            f"the instance's table allows {node.size} calls a day; `max_requests` is "
+            f"{problem.dynamics.max_requests}",
+        )
+    span = last - first
+    passed = np.where(now >= last, 1.0, 0.0)
+    running = (now > first) & (now < last)
+    passed[running] = (now - first[running]) / span[running]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        later = np.where(passed >= 1.0, 0.0, p * (1.0 - passed) / (1.0 - p * passed))
+    if called is not None:
+        for time, customer in zip(*called, strict=True):
+            entries = np.flatnonzero((node == customer) & (first <= time) & (time <= last))
+            later[entries[np.argmin(last[entries])]] = 0.0  # a call at a shared bound: the earlier
+    makes, when = rng.random(node.size) < later, rng.random(node.size)
+    lowest = np.maximum(first, now)
+    times = (lowest + (last - lowest) * when)[makes]
+    order = np.argsort(times, kind="stable")
+    return times[order], _records(problem, node[makes][order])
 
 
 #: Columns of a replay table (``distributions.requests``); the rest default to the site's values.
@@ -140,12 +233,7 @@ def replay_table(problem: BoundProblem) -> dict[str, NDArray[np.float64]]:
     """
     spec, instance = problem.spec, problem.instance
     path = "dynamics.arrivals"
-    assert spec.dynamics is not None
-    rc = spec.dynamics.request_class
-    if rc.name != "attributes" or any(v is not None for v in rc.params.model_dump().values()):
-        raise _error(
-            spec, "dynamics.request_class", "`replay` takes the request attributes from the table"
-        )
+    _no_request_class(problem, "table")
     raw = instance.distributions.get("requests")
     if not isinstance(raw, Mapping) or "release" not in raw or "site" not in raw:
         raise _error(
@@ -167,33 +255,9 @@ def replay_table(problem: BoundProblem) -> dict[str, NDArray[np.float64]]:
     if np.any((nodes < instance.n_depots) | (nodes >= instance.n_nodes)):
         raise _error(spec, path, "replay sites must be customer nodes of the instance")
     order = np.argsort(release, kind="stable")
-    coords = instance.coords
-    defaults: dict[str, NDArray[np.float64]] = {
-        "demand": instance.demands[nodes].astype(float),
-        "service_time": (
-            instance.service_times[nodes].astype(float)
-            if instance.service_times is not None
-            else np.zeros(nodes.size)
-        ),
-        "tw_open": (
-            instance.time_windows[nodes, 0].astype(float)
-            if instance.time_windows is not None
-            else np.zeros(nodes.size)
-        ),
-        "tw_close": (
-            instance.time_windows[nodes, 1].astype(float)
-            if instance.time_windows is not None
-            else np.zeros(nodes.size)
-        ),
-    }
-    out = {
-        "release": release,
-        "site": nodes.astype(float),
-        "x": coords[nodes, 0].astype(float) if coords is not None else np.zeros(nodes.size),
-        "y": coords[nodes, 1].astype(float) if coords is not None else np.zeros(nodes.size),
-    }
-    for name, default in defaults.items():
-        column = np.asarray(raw.get(name, default), dtype=float)
+    out = {"release": release, **_records(problem, nodes)}
+    for name in REPLAY_COLUMNS[2:]:
+        column = np.asarray(raw.get(name, out[name]), dtype=float)
         if column.shape != release.shape or np.any(~np.isfinite(column) | (column < 0)):
             raise _error(
                 spec, path, f"replay `{name}` needs one finite, non-negative value per row"
@@ -210,9 +274,16 @@ def _draw(
     travel_times: NDArray[np.float64] | None,
     *,
     after: bool = False,
+    called: tuple[NDArray[np.float64], NDArray[np.int64]] | None = None,
 ) -> tuple[NDArray[np.float64], dict[str, NDArray[np.float64]]]:
-    """Release times on ``[start, end)`` (``(start, end)`` with ``after``) and their attributes."""
-    if _replay(problem):
+    """Release times on ``[start, end)`` (``(start, end)`` with ``after``) and their attributes.
+
+    ``called`` gives the requests so far (times and sites), which `customer_calls` conditions on.
+    """
+    if _arrivals(problem) == "per_customer":
+        rng = streams.generator("dynamics.arrivals")
+        return customer_calls(problem, rng, now=start if after else -np.inf, called=called)
+    if _arrivals(problem) == "replay":
         table = replay_table(problem)
         keep = table["release"] > start if after else table["release"] >= start
         times = table.pop("release")[keep]
@@ -400,7 +471,12 @@ def resample_future_requests(
     future_slots = np.flatnonzero(~known)
     _, end = arrival_window(problem)
     streams = StreamFactory(int(seed))
-    times, attrs = _draw(problem, streams, now, end, travel_times, after=True)
+    static = release.size - dyn.max_requests  # depots and the customers known in advance
+    requests = np.flatnonzero(known)
+    requests = requests[requests >= static]
+    sites = out.get("request.site", np.full(release.size, -1.0)).astype(np.int64)
+    called = release[requests].copy(), sites[requests]
+    times, attrs = _draw(problem, streams, now, end, travel_times, after=True, called=called)
     keep = min(times.size, future_slots.size)
     overflow = times[keep:]
     times = times[:keep]
@@ -447,7 +523,7 @@ def resample_future_requests(
         static_end = np.isfinite(release) & known & ~cancelled
         for node in np.flatnonzero(static_end):
             r, d = float(release[node]), float(deadline[node])
-            if node < problem.instance.n_depots or r <= float(release[0]) + 1e-12 or d <= now:
+            if node < static or d <= now or d <= r:  # known in advance, or past its deadline
                 continue
             span = d - r
             gone = p * (now - r) / span

@@ -11,7 +11,7 @@ from pydantic import Field, PrivateAttr, field_validator, model_validator
 
 from fleetgym._hashing import content_hash, short_hash
 from fleetgym.spec.models.base import FrozenJSON, FrozenMap, FrozenModel, SourceRef
-from fleetgym.spec.models.distributions import Revelation, UncertainSpec
+from fleetgym.spec.models.distributions import AffineContextParams, Revelation, UncertainSpec
 from fleetgym.spec.models.sections import (
     RESERVED_ROUTING_ACTIONS,
     AgentsSpec,
@@ -104,18 +104,24 @@ def check_source_references(sources: Mapping[str, UncertainSpec]) -> None:
                 )
             if kind == "context":
                 assert dist is not None
-                coef = dist.params.coef  # pyright: ignore[reportAttributeAccessIssue]
-                if isinstance(coef, tuple) and len(coef) != size:
+                params = dist.params
+                assert isinstance(params, AffineContextParams)
+                coef, n_terms = params.coef, params.n_terms(size)
+                what = "values" if params.terms == "linear" else "products"
+                if isinstance(coef, tuple):
+                    rows: tuple[Any, ...] = coef if params.rows else (coef,)
+                    wrong = [len(row) for row in rows if len(row) != n_terms]
+                    if wrong:
+                        raise ValueError(
+                            f"uncertainty.{name}.coef: {wrong[0]} coefficients for {n_terms} "
+                            f"{what} of {target!r}"
+                        )
+                elif n_terms != 1:
                     raise ValueError(
-                        f"uncertainty.{name}.coef: {len(coef)} coefficients for {size} values of "
-                        f"{target!r}"
+                        f"uncertainty.{name}.coef: {target!r} has {n_terms} {what}; give one "
+                        f"coefficient per {what[:-1]}"
                     )
-                if not isinstance(coef, tuple) and size != 1:
-                    raise ValueError(
-                        f"uncertainty.{name}.coef: {target!r} has {size} values; give one "
-                        "coefficient per value"
-                    )
-                lower = dist.params.lower  # pyright: ignore[reportAttributeAccessIssue]
+                lower = params.lower
                 if name in NATURAL_SCOPES and lower is None:
                     raise ValueError(
                         f"uncertainty.{name}.lower: {name} cannot be negative; give `lower` "

@@ -429,6 +429,14 @@ def _check_compatibility(
                 raise fail(f"fleet.types.{i}.capacity", "the capacity constraint needs a capacity")
     if "time_windows" in spec.constraints and instance.time_windows is None:
         raise fail("constraints.time_windows", "the instance has no time windows")
+    if (
+        spec.dynamics is not None
+        and spec.dynamics.initial_requests == "none"
+        and np.any(np.asarray(instance.extra.get("plan_vehicle", -1)) >= 0)
+    ):
+        raise fail(
+            "dynamics.initial_requests", "the instance plans customers that `none` leaves out"
+        )
     if instance.n_depots != 1:
         raise fail("fleet", f"{instance.n_depots} depots; this version supports one depot")
 

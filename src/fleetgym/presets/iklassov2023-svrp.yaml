@@ -1,0 +1,39 @@
+# Iklassov et al., the VRP with stochastic demands and travel costs that depend on the weather. The
+# agent sees three weather variables; products of them move every customer's demand and every arc's
+# travel cost, each with its own coefficients, plus noise. Demands are learned at the customer and
+# costs by driving. A vehicle that runs out delivers what it has, refills and comes back. Instances:
+# the example 21_svrp_weather makes them (customers in the unit square, depot in the center).
+preset: iklassov2023-svrp
+name: VRP with weather-dependent demands and travel costs
+reference:
+  key: iklassov2023reinforcement
+  title: Reinforcement Learning for Solving Stochastic Vehicle Routing Problem
+  authors: Zangir Iklassov, Ikboljon Sobirov, Ruben Solozabal and Martin Takac
+  arxiv: "2311.07708"
+  sections: ["4", "6"]
+  code: https://github.com/Zangir/SVRP
+spec:
+  extends: SVRP-v1  # demands on arrival; serve what fits, refill at the depot and come back
+  network: {type: euclidean, rounding: none}
+  fleet: {sizing: fixed, multi_trip: true}
+  uncertainty:
+    weather: {dist: uniform, low: -1, high: 1, size: 3, scope: global, revealed: a_priori}
+    travel_time: {revealed: on_arrival}  # the instance gives the effects of the weather
+  decisions:
+    routing: {decide: next_node, by: agent, when: vehicle_free}
+  objective: {distance: null, time: 1.0, unserved: 1000.0}
+grid:
+  customers: [10, 20, 50, 100]
+  signal: [0.8-0.0-0.2, 0.8-0.2-0.0, 0.6-0.2-0.2, 0.4-0.3-0.3]
+  fill: [0.1, 0.5, 0.9]
+  vehicles: [1, 2, 3, 5]
+default: {customers: 20, signal: 0.6-0.2-0.2, fill: 0.5, vehicles: 1}
+instances: {folder: "n{customers}-s{signal}-f{fill}-k{vehicles}"}
+notes:
+  - "Do not compare costs with the paper's tables. They do not fit the setting it describes: without any randomness, 100 customers cost 26.93 in Table 5, while PyVRP needs about 8.2 (uniform customers in the unit square, capacity half the total demand; 10 instances). This preset follows the text of Sections 4 and 6."
+  - "The paper gives neither the constant part of the demands nor the distribution of the weather coefficients. Here every demand has the constant part 10 (the authors' code; only its ratio to the capacity matters) and the coefficients are normal, scaled to the signal ratio."
+  - "The coefficients are fixed per instance, as the paper says: the agent can learn them. In the authors' public code (commit 1384719) they are drawn anew for every scenario."
+  - "The paper's noise is multivariate normal with a covariance it does not give; here it is independent. Demands and costs have the lower bounds of the authors' code."
+  - "Agent knowledge: observations show the expected demand and travel cost given the weather, the limit of the paper's k-NN estimates with ever more data."
+  - "The agent sees each demand before it decides on the next customer: the paper's reoptimization setting. For the a priori setting, fix the sequence at the start and follow it."
+  - "A vehicle may end its day at the depot and leave customers unserved, at a cost of 1000 each; in the paper the episode goes on until all are served."

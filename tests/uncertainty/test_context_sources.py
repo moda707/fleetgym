@@ -1,5 +1,7 @@
 """Context sources and correlated uncertainty (M20a, ADR 0031)."""
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -15,10 +17,11 @@ from fleetgym.uncertainty.sampling import sample_scenario
 from tests.families import instance_source
 
 COEF, NOISE = 3.0, 2.0
+GLOBAL = {"scope": "global", "revealed": "a_priori"}
 WEATHER = {"dist": "normal", "mean": 0.0, "std": 1.0, "scope": "global", "revealed": "a_priori"}
 
 
-def demand(coef: float | list[float] = COEF, noise: float = NOISE, **extra):
+def demand(coef: float | list[float] | list[list[float]] = COEF, noise: float = NOISE, **extra):
     return {
         "dist": "affine_context",
         "context": "weather",
@@ -159,3 +162,69 @@ def test_exact_expectation_does_not_enumerate_context():
     spec = load_spec(spec_data())
     with pytest.raises(NotInScopeError, match="context"):
         next(enumerate_scenarios(spec, instance_from_source(spec, np.random.default_rng(0))))
+
+
+def test_products_of_the_context_with_a_row_per_node_relative_to_the_base():
+    """Demand i = base_i (1 + sum of a_i,mn w_m w_n over m <= n), without noise."""
+    weather = {"dist": "uniform", "low": -1, "high": 1, "size": 3, **GLOBAL}
+    base = instance_from_source(load_spec(spec_data()), np.random.default_rng(0))
+    table = np.random.default_rng(1).normal(0, 0.1, size=(base.n_nodes, 6))
+    dist = {
+        "dist": "affine_context",
+        "context": "weather",
+        "base": "demand",
+        "coef": table.tolist(),
+        "terms": "products",
+        "relative": True,
+        "lower": 0.0,
+    }
+    inst = replace(base, distributions={**base.distributions, "demand": dist})
+    data = spec_data(weather, {"revealed": "on_arrival"})
+    scenario = sample_scenario(bind(load_spec(data), inst), 3)
+    w = scenario["context.weather"]
+    terms = [w[0] * w[0], w[0] * w[1], w[0] * w[2], w[1] * w[1], w[1] * w[2], w[2] * w[2]]
+    expected = np.maximum(base.demands * (1 + table @ np.array(terms)), 0)
+    np.testing.assert_allclose(scenario["demand"][1:], expected[1:])
+
+
+def test_arc_effects_relative_to_the_travel_times():
+    """Travel time of an arc = base (1 + a w + noise): the noise is scaled by the arc's base."""
+    base = instance_from_source(load_spec(spec_data()), np.random.default_rng(0))
+    assert base.coords is not None
+    times = np.hypot(*(base.coords[:, None] - base.coords[None]).transpose(2, 0, 1))
+    rows = np.full((times.size, 1), 0.3).tolist()
+    dist = {
+        "dist": "affine_context",
+        "context": "weather",
+        "base": "travel_time",
+        "coef": rows,
+        "noise": {"dist": "uniform", "low": -0.1, "high": 0.1},
+        "relative": True,
+        "lower": 0.0,
+    }
+    inst = replace(
+        base,
+        extra={**base.extra, "travel_time": times},
+        distributions={**base.distributions, "travel_time": dist},
+    )
+    data = spec_data({"dist": "uniform", "low": -1, "high": 1, **GLOBAL})
+    data["uncertainty"]["travel_time"] = {"revealed": "on_arrival"}
+    scenario = sample_scenario(bind(load_spec(data), inst), 0)
+    off = ~np.eye(base.n_nodes, dtype=bool)
+    share = scenario["travel_time"].reshape(times.shape)[off] / times[off] - 1
+    noise = share - 0.3 * scenario["context.weather"][0]
+    assert np.all(np.abs(noise) <= 0.1 + 1e-9)
+    assert noise.std() == pytest.approx(0.2 / np.sqrt(12), rel=0.1)
+
+
+@pytest.mark.parametrize("coef", [[1.0, 2.0], 1.0, [[1.0, 2.0]]])
+def test_products_need_one_coefficient_per_product(coef):
+    weather = {"dist": "uniform", "low": -1, "high": 1, "size": 2, **GLOBAL}
+    with pytest.raises(ConfigError, match="3 products"):
+        load_spec(spec_data(weather, demand(coef, terms="products")))
+
+
+def test_a_table_needs_one_row_per_node():
+    data = spec_data(demand_spec=demand([[1.0], [2.0]]))
+    with pytest.raises(ConfigError, match="has 2 rows; expected one for each of the"):
+        sample_scenario(problem_of(data), 0)

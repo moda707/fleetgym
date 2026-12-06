@@ -85,6 +85,17 @@ def distribution_at(
                 key_path=f"{path}.context",
             )
         params["context"] = np.asarray(values[name], dtype=float)
+        table, n = params["coef"], problem.instance.n_nodes
+        if isinstance(table, tuple) and table and isinstance(table[0], tuple):
+            rows = n * n if path.endswith(".travel_time") else n
+            if len(table) != rows:
+                raise ConfigError(
+                    f"`coef` has {len(table)} rows; expected one for each of the {rows} "
+                    f"{'arcs' if rows != n else 'nodes'} (a table does not combine with requests "
+                    "of the day)",
+                    source=problem.spec.source,
+                    key_path=f"{path}.coef",
+                )
     params = {k: (np.asarray(v, dtype=float) if _numeric(v) else v) for k, v in params.items()}
     return build_distribution(dist.name, params)
 
