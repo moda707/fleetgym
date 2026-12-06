@@ -32,11 +32,19 @@ from fleetgym.envs import (
 )
 from fleetgym.interfaces.observations import ObservationBuilder, register_observation
 from fleetgym.sim.costs import CostComponent, register_cost_component
+from fleetgym.sim.decisions import OutsourceRequest, Reject
+from fleetgym.sim.layers import (
+    DecisionLayer,
+    LayerRule,
+    register_decision_layer,
+    register_layer_rule,
+)
 from fleetgym.sim.plan_generators import PlanGenerator, register_plan_generator
 from fleetgym.sim.recourse import RecourseRule, register_recourse
 from fleetgym.sim.request_rules import RequestRule, register_request_rule
 from fleetgym.sim.routing_rules import RoutingRule, register_routing_rule
 from fleetgym.spec import REGISTRY, ProblemSpec, load_spec
+from fleetgym.spec.models import LayerParams
 from fleetgym.spec.presets import Preset, load_preset, preset_names
 from fleetgym.uncertainty.arrivals import ArrivalProcess, register_arrival_process
 from fleetgym.uncertainty.distributions import Distribution, register_distribution
@@ -48,16 +56,21 @@ __all__ = [
     "ArrivalProcess",
     "Constraint",
     "CostComponent",
+    "DecisionLayer",
     "Distribution",
     "EVShortestPathEnv",
     "FleetGymAECEnv",
     "FleetGymEnv",
     "FleetGymParallelEnv",
+    "LayerParams",
+    "LayerRule",
     "ObservationBuilder",
+    "OutsourceRequest",
     "PlanGenerator",
     "Preset",
     "ProblemSpec",
     "RecourseRule",
+    "Reject",
     "RequestRule",
     "RequestSampler",
     "RoutingRule",
@@ -75,7 +88,9 @@ __all__ = [
     "register_arrival_process",
     "register_constraint",
     "register_cost_component",
+    "register_decision_layer",
     "register_distribution",
+    "register_layer_rule",
     "register_observation",
     "register_plan_generator",
     "register_recourse",

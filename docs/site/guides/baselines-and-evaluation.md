@@ -14,6 +14,11 @@ Baselines and trained agents implement one protocol: `reset(env)`, then `act(obs
 | `PyVRPReoptimization` | re-solve the known problem with PyVRP at every epoch (`fleetgym[solvers]`) |
 | `PerfectInformation` | knows the scenario: an exact lower bound on tiny instances, otherwise a labeled heuristic |
 
+`NearestNeighbor`, `CheapestInsertion` and `PyVRPReoptimization` also decide requests. When a rule
+routes, they accept what can be inserted; when the agent routes, they accept every request, or assign it
+to the vehicle with the fewest open ones. They do not decide your own layers: use a rule for the layer,
+or write a policy ({doc}`../reference/state` has an example).
+
 ## Evaluation protocol
 
 Policies are compared on fixed test scenarios (`scenario_seeds(env_id, "test", n)`), every episode is

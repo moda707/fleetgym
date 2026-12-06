@@ -57,13 +57,34 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
     """Run in a scratch directory and remove the custom variant's global plugins afterwards."""
     monkeypatch.chdir(tmp_path)  # outputs land in a temporary runs/
     monkeypatch.setattr(sys, "path", list(sys.path))
+    _remove_plugins()
     yield
+    _remove_plugins()
+
+
+def _remove_plugins() -> None:
     from fleetgym.constraints.base import CONSTRAINT_CLASSES
+    from fleetgym.sim.layers import DECISION_LAYER_CLASSES, LAYER_RULE_CLASSES
     from fleetgym.sim.recourse import RECOURSE_CLASSES
-    from fleetgym.spec.registries import CONSTRAINTS, DISTRIBUTIONS, RECOURSE_RULES
+    from fleetgym.spec.registries import (
+        CONSTRAINTS,
+        DECISION_LAYERS,
+        DISTRIBUTIONS,
+        LAYER_RULES,
+        RECOURSE_RULES,
+    )
     from fleetgym.uncertainty.distributions import DISTRIBUTION_CLASSES
 
     for registry, name in [
+        *(
+            (r, n)
+            for r in (DECISION_LAYERS, DECISION_LAYER_CLASSES)
+            for n in ("loading", "outsource")
+        ),
+        (LAYER_RULES, "earliest_deadline"),
+        (LAYER_RULE_CLASSES, "earliest_deadline"),
+        (CONSTRAINTS, "max_waits"),
+        (CONSTRAINT_CLASSES, "max_waits"),
         (DISTRIBUTIONS, "triangular_demand"),
         (DISTRIBUTION_CLASSES, "triangular_demand"),
         (CONSTRAINTS, "max_stops"),
@@ -104,18 +125,12 @@ def test_notebook_runs(script: Path, tmp_path: Path):
             exec(code, namespace)
 
 
-def _cells(notebook: dict) -> list[tuple[str, str, str]]:
-    """What must match the script: cell types, ids and sources (not outputs of a local run)."""
-    return [(c["cell_type"], c.get("id", ""), "".join(c["source"])) for c in notebook["cells"]]
-
-
 @pytest.mark.parametrize("script", SCRIPTS)
 def test_notebook_matches_script(script: Path):
     notebook = script.with_suffix(".ipynb")
     assert notebook.is_file(), f"run: python scripts/build_example_notebooks.py ({notebook.name})"
-    saved = json.loads(notebook.read_text(encoding="utf-8"))
-    expected = json.loads(BUILDER.render(script))
-    assert _cells(saved) == _cells(expected), (
+    saved = notebook.read_text(encoding="utf-8")
+    assert BUILDER.cells(saved) == BUILDER.cells(BUILDER.render(script)), (
         f"{notebook.name} is out of date: run python scripts/build_example_notebooks.py"
     )
 

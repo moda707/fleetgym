@@ -17,8 +17,9 @@ independent validator. An example starts with the family it extends (`# base: CV
 
 ```{tip}
 Start from the family closest to your problem and change only what differs (`extends`). A child
-config deep-merges into its parent; `null` deletes an inherited key (`distance: null` removes an
-inherited objective weight, `route_duration: null` an inherited constraint). In YAML flow maps
+config deep-merges into its parent; `null` deletes an inherited key (`route_duration: null` removes an
+inherited constraint). One section is different: `objective` **replaces** the parent's, so write every
+weight you want. In YAML flow maps
 (`{...}`) a comma ends the value: quote text that contains commas,
 `meta: {name: "Dynamic VRP, accept or reject"}`.
 ```
@@ -90,6 +91,7 @@ network: {type: matrix}
 | Exactly K vehicles, all available | `fleet: {sizing: fixed}` and a `count` |
 | At most K vehicles | `fleet: {sizing: limited}` and a `count` |
 | A vehicle may go back to the depot, reload and leave again | `fleet: {multi_trip: true}` (optionally `reload_time`) |
+| One trip per vehicle | `fleet: {multi_trip: false}`. Write it when requests arrive during the day and the agent routes: there, vehicles reload by default |
 | One vehicle that reloads and continues (single-vehicle VRPSD) | `fleet: {sizing: fixed, multi_trip: true}` with `count: 1` |
 | A vehicle ends its day only when no customer is reachable | `fleet: {end_route: when_nothing_reachable}` |
 | A working day from 0 to 480 | `fleet: {shift: [0, 480]}` |
@@ -158,7 +160,7 @@ environment raises `NotInScopeError`. Use the `vehicles` objective weight instea
 | Lateness is allowed but penalized | `time_windows: {mode: soft}` and `lateness` in the objective |
 | A vehicle may not wait for a window to open | `time_windows: {waiting: forbidden}` |
 | Early service allowed but penalized (no waiting) | `time_windows: {mode: soft, early: serve}` and `earliness` in the objective |
-| The depot has no closing time | `time_windows: {depot: ignore}` |
+| The depot has no closing time | `time_windows: {depot: ignore}`. With requests of the day, give the depot a closing time late enough never to matter instead |
 | No service starts during a lunch hour (or other breaks) | `time_windows: {breaks: from_instance}` and the instance's `service_breaks` |
 | A route may last at most T | `route_duration: {max: T}` (or `max: depot_due_time`) |
 | Overtime allowed but penalized | `route_duration: {mode: soft}` and `overtime` in the objective |
@@ -424,6 +426,7 @@ arrival process and the request attributes can be given here or in each instance
 | A request no vehicle could serve is drawn again / never arrives | `infeasible: redraw` / `infeasible: drop` (with `sample: rows`) |
 | N requests every P time units | `arrivals: {process: batch, per_period: N, period: P}` |
 | Each customer calls with its own probability, in its own part of the day | `arrivals: {process: per_customer, ...}`, usually in the instance |
+| The ordered goods are at the depot and must be loaded after the order (same-day delivery) | a decision layer (7p); with dispatch waves (7m) it holds by itself |
 | The requests of a recorded day (historical data, a test day) | `arrivals: {process: replay}` and the table in the instance |
 | Distances given as a matrix | requests at instance nodes: `nodes`, `rows`, `per_customer` or `replay` |
 | A window of 60 to 120 after the call | `request_class: {time_window_width: {dist: uniform, low: 60, high: 120}}` |
@@ -711,7 +714,7 @@ lists the decisions of the problem. Every decision is written the same way, with
 | `by` | **who** decides | `agent`, or a rule: `{rule: <name>}` |
 | `when` | **when** the agent decides | depends on the decision (below) |
 
-There are two decisions, and a third one under `recourse`:
+There are two decisions, a third one under `recourse`, and any of your own under `layers` (7p):
 
 | Decision | `decide` | `when` |
 | --- | --- | --- |
@@ -720,7 +723,7 @@ There are two decisions, and a third one under `recourse`:
 | `recourse` (step 6): what happens when a vehicle cannot serve as planned | `remainder` | at the failure; the agent decides with `remainder: ask` |
 
 A **decision epoch** is any moment the agent must decide. Its **kind** is the decision it is for:
-`requests`, `routing` or `recourse`. The observation says which kind the current epoch is
+`requests`, `routing` or `recourse` (or the name of your layer). The observation says which kind the current epoch is
 (`obs["epoch_kind"]`, one-hot in that order, and `info["epoch_kind"]`), and the action mask allows
 only that kind's actions. A last key, `commitment`, says what a decision fixes: `next_stop` (the
 default), `vehicle` (a request stays with the vehicle it was assigned to) or `route` (a dispatched
@@ -752,6 +755,7 @@ Find the row that describes your policy, then its example below:
 | Which pending requests leave now, every P time units (dispatch waves) | 7m |
 | A whole plan computed by your own solver | 7n |
 | Your own heuristic for the decisions the agent does not take | 7o |
+| Something else before the routing: which parcels to load, whom to outsource | 7p |
 
 The {doc}`../concepts/simulation` page lists the action space of each setting.
 
@@ -898,7 +902,20 @@ objective: {distance: 1.0, rejected: 50.0}
 ### Dynamic problems: the agent routes
 
 The agent drives the vehicles node by node (`routing` epochs); with dynamic requests it may also
-wait for the next event (the last action).
+**wait** (the last action). `wait` says what that means:
+
+| `routing.wait` | The vehicle decides again |
+| --- | --- |
+| `next_event` (the default) | when something happens: a request arrives or cancels, another vehicle arrives or finishes a service |
+| a number, `wait: 10` | exactly 10 time units later, whatever happens meanwhile. To wait longer, it waits again |
+| `from_instance` | after the instance's `wait` |
+
+A wait can run past the window of a customer, so choose a length your deadlines allow. Waiting is masked
+when the vehicle could not be back in time, and once no more requests can arrive. A limit such as "at
+most three waits in a row" is a small constraint of your own ({doc}`build-your-own-variant`, step 4).
+
+A vehicle on the road may serve requests released after it left the depot. If the goods must be loaded
+first, see 7p.
 
 #### 7i. Every request is accepted; the agent routes
 
@@ -911,6 +928,16 @@ and the agent decides which to serve and when. Requests left at the end of the d
 decisions:
   requests: null
   routing: {decide: next_node, by: agent, when: vehicle_free}
+objective: {distance: 1.0, unserved: 100.0}
+```
+
+**The vehicle may also wait ten minutes at a time:**
+
+```yaml
+# base: DVRP-v1
+decisions:
+  requests: null
+  routing: {decide: next_node, by: agent, when: vehicle_free, wait: 10}
 objective: {distance: 1.0, unserved: 100.0}
 ```
 
@@ -1014,6 +1041,22 @@ decisions:
   routing: {decide: next_node, by: agent, when: vehicle_free}
 ```
 
+#### 7p. Add a decision layer
+
+A decision that is not about routing but limits it: which parcels a van loads before a trip, which
+customers are outsourced before the day starts. You write it as a class (`fg.DecisionLayer`) and list it
+under `layers`, with `by` and `when` like every other decision. {doc}`decision-layers` explains it with
+both examples.
+
+```yaml
+# needs plugin: loading (examples/23_decision_layers/plugins.py)
+decisions:
+  requests: null
+  layers: {loading: {by: agent, when: vehicle_free}}
+  routing: {decide: next_node, by: agent, when: vehicle_free, wait: 5}
+objective: {served_demand: -1.0}
+```
+
 ## 8. What do you minimize?
 
 A weighted sum of cost components, or a lexicographic order:
@@ -1029,8 +1072,8 @@ A weighted sum of cost components, or a lexicographic order:
 
 Rules of thumb: a fleet that can leave customers unserved needs `unserved`; requests that can be
 rejected need `rejected` (a weight of 0 is allowed); soft windows need `lateness` (and `earliness`
-with `early: serve`). Writing `objective` in a child spec adds to or overrides the parent's
-weights; `null` deletes one.
+with `early: serve`). Writing `objective` in a child spec replaces the parent's: write every weight
+again, also those you keep.
 
 **Fewest vehicles first, then distance** (Solomon's objective; what `VRPTW-v1` sets):
 

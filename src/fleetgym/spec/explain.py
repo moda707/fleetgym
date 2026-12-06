@@ -59,9 +59,7 @@ def _problem(spec: ProblemSpec) -> list[str]:
     )
     extras = [
         f"shift {fleet.shift}" if fleet.shift is not None else "no shift limit",
-        "multi-trip routes (a depot visit reloads)"
-        if fleet.multi_trip
-        else "one route per vehicle",
+        "multi-trip routes (a depot visit reloads)" if _reloads(spec) else "one route per vehicle",
     ]
     if fleet.end_route == "when_nothing_reachable":
         extras.append("a vehicle ends its day only when no customer is reachable")
@@ -160,6 +158,14 @@ def _decisions(spec: ProblemSpec) -> list[str]:
             "periodic": f"every {d.requests.period} time units",
         }[d.requests.when]
         lines.append(f"    requests: {when}.")
+    for name, layer in d.layers.items.items():
+        moment = {
+            "vehicle_free": "before each routing decision of a vehicle",
+            "start_of_day": "once, before any vehicle moves",
+        }[getattr(layer, "when")]  # noqa: B009 - a plugin's parameter model
+        by = getattr(layer, "by")  # noqa: B009
+        who = "" if by == "agent" else f", decided by the rule {by.name}"
+        lines.append(f"    {name} (custom layer): {moment}{who}.")
     if d.routing.by == "agent" and d.routing.when is not None:
         when = {
             "vehicle_free": "whenever a vehicle is free (vehicles move at the same time)",
@@ -171,7 +177,7 @@ def _decisions(spec: ProblemSpec) -> list[str]:
         lines.append("    recourse: at each capacity failure.")
     depot = (
         "the depot reloads and the route goes on, or ends the route at the depot"
-        if spec.fleet.multi_trip
+        if _reloads(spec)
         else "the depot ends the route"
     )
     outsource = (
@@ -179,7 +185,7 @@ def _decisions(spec: ProblemSpec) -> list[str]:
     )
     actions = {
         "next_node": f"routing epoch: the agent picks the vehicle's next node ({depot}"
-        + (", or waits for the next event" if spec.dynamics else "")
+        + (f", or waits {_wait(d)}" if spec.dynamics else "")
         + ").",
         "accept_reject": f"requests epoch: the agent rejects (0) or accepts (1){outsource} "
         f"the released request; the rule {_rule(d)} inserts accepted ones and drives the "
@@ -216,6 +222,18 @@ def _decisions(spec: ProblemSpec) -> list[str]:
     if spec.agents.mode == "multi":
         lines.append(f"  One agent per vehicle (PettingZoo {spec.agents.api}).")
     return lines
+
+
+def _reloads(spec: ProblemSpec) -> bool:
+    """Whether a visit to the depot reloads (`fleet.multi_trip` and its default)."""
+    if spec.fleet.multi_trip is not None:
+        return spec.fleet.multi_trip
+    return spec.dynamics is not None and spec.decisions.routing.decide == "next_node"
+
+
+def _wait(d: Any) -> str:
+    wait = d.routing.wait
+    return "for the next event" if wait in (None, "next_event") else f"exactly {_value(wait)}"
 
 
 def _rule(d: Any) -> str:

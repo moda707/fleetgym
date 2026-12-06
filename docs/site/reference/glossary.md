@@ -39,6 +39,9 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | Outsourcing, third-party delivery | `remainder: outsource` (recourse) or the `outsourcing` constraint (requests) |
 | Preventive restocking | a custom recourse rule with `after_service` ({doc}`../guides/build-your-own-variant`) |
 | Multi-trip, reloading | `fleet: {multi_trip: true, reload_time: ...}` |
+| Same-day delivery, order release dates, loading at the depot | a decision layer ({doc}`../guides/decision-layers`); holds by itself with `dispatch` |
+| Selecting customers to outsource before the routes | a decision layer with `when: start_of_day` |
+| Waiting a fixed time, time slots, waiting strategy | `decisions.routing.wait: 10`; the strategy is your policy |
 | Heterogeneous fleet | several entries in `fleet.types` |
 | Fleet size fixed / limited / unlimited | `fleet.sizing` |
 | Working day, shift | `fleet.shift` |
@@ -56,5 +59,6 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | Common random numbers | fixed scenarios per seed: every policy sees the same realizations |
 
 Not in this version: pickup and delivery (dial-a-ride, meal delivery; designed, planned for later),
-time-dependent travel times, electric vehicle routing with several customers, and VRP-SDO
-(selection plus routing). Using them raises `NotInScopeError` naming the feature.
+time-dependent travel times and electric vehicle routing with several customers; using them raises
+`NotInScopeError` naming the feature. Relocation (repositioning) is not available either: a vehicle can
+only drive to a released request or to the depot, not to a place where requests are likely.

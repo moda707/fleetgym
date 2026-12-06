@@ -10,6 +10,7 @@ test instances, plays an episode with random valid actions and passes the valida
 whose second line is ``# not run: <reason>`` is only loaded.
 """
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -80,3 +81,60 @@ def test_guide_example_runs(block: str):
     random_masked_rollout(env, np.random.default_rng(0), seed=0)
     report = validate(env.event_log, env.problem_spec, env.base_instance, scenario=env.scenario)
     assert report.ok, report
+
+
+def _python_blocks(page: str, containing: str) -> str:
+    text = (DOCS / page).read_text(encoding="utf-8")
+    blocks = re.findall(r"```python\n(.*?)```", text, flags=re.DOTALL)
+    return "\n".join(b for b in blocks if containing in b)
+
+
+def test_the_policy_and_the_request_sampler_of_the_docs_run():
+    """`reference/state` (a policy) and `guides/build-your-own-variant` (a request sampler)."""
+    from fleetgym.data import Instance
+    from fleetgym.spec.registries import REQUEST_SAMPLERS
+    from fleetgym.uncertainty.request_samplers import REQUEST_SAMPLER_CLASSES
+
+    rng = np.random.default_rng(0)
+    instance = Instance(
+        name="docs",
+        source="test",
+        demands=np.r_[0.0, np.ones(6)],
+        coords=rng.uniform(0, 20, (7, 2)),
+        time_windows=np.tile([0.0, 480.0], (7, 1)),
+        vehicle_types=({"capacity": 10.0, "count": 2},),
+    )
+    scope: dict = {"fg": fg, "np": np}
+    exec(_python_blocks("guides/build-your-own-variant.md", "my.next_hour"), scope)
+    try:
+        env = fg.make(
+            {
+                "extends": "DVRP-v1",
+                "fleet": {"sizing": "fixed"},
+                "constraints": {"time_windows": {"mode": "hard"}},
+                "dynamics": {
+                    "arrivals": {"process": "poisson", "rate": 0.05},
+                    "cutoff": 300.0,
+                    "initial_requests": "none",
+                    "max_requests": 60,
+                    "request_class": {"sample": "my.next_hour", "width": 30},
+                },
+                "decisions": {"requests": None, "routing": {"decide": "next_node", "wait": 10}},
+                "objective": {"distance": 1.0, "unserved": 100.0},
+            },
+            instance=instance,
+        )
+        exec(_python_blocks("reference/state.md", "class MostUrgent"), scope | {"env": env})
+        released = [r["node"] for r in env.event_log.of_kind("request")]
+        assert len(released) > 5
+        windows = env.simulator.info.time_windows
+        assert windows is not None
+        assert (windows[released, 0] % 60 == 0).all()
+        assert (windows[released, 1] - windows[released, 0] == 30).all()
+        assert env.event_log.of_kind("service_start")
+        assert validate(
+            env.event_log, env.problem_spec, env.base_instance, scenario=env.scenario
+        ).ok
+    finally:
+        REQUEST_SAMPLERS.unregister("my.next_hour")
+        REQUEST_SAMPLER_CLASSES.unregister("my.next_hour")

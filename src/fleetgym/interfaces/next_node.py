@@ -11,8 +11,9 @@ At a recourse epoch (``agent_decides``), the vehicle is at the failing customer 
 ``outsource`` the rest. The mask allows only the rule's options.
 
 With dynamic requests (ADR 0015) there is one more action, ``max_nodes``: **wait** until the next
-event. Choosing the depot from a customer returns there to reload (the route goes on); choosing the
-depot at the depot ends the vehicle's route.
+event, or for the fixed time ``routing.wait``. Choosing the depot from a customer returns there to
+reload (the route goes on, unless ``fleet.multi_trip: false``); choosing the depot at the depot ends
+the vehicle's route.
 """
 
 from __future__ import annotations
@@ -109,7 +110,7 @@ class NextNode(ActionInterface):
         node = int(action)
         n = sim.problem.instance.n_nodes
         if self.wait and node == self.max_nodes:
-            return "this vehicle cannot wait now (past its wake-up time)"
+            return sim.why_cannot_wait(_vehicle(epoch))
         if node >= n:
             return f"action {node} is a padding slot (the instance has {n} nodes)"
         if epoch.kind == "recourse":

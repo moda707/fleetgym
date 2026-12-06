@@ -24,11 +24,12 @@ from fleetgym.eventlog import EventLog
 from fleetgym.interfaces.base import INTERFACE_CLASSES, ActionInterface
 from fleetgym.interfaces.composed import RequestsAndNextNode
 from fleetgym.interfaces.dispatch import DispatchInterface
+from fleetgym.interfaces.layers import LayeredInterface
 from fleetgym.interfaces.observations import ObservationBuilder, context_size, make_observation
 from fleetgym.interfaces.plan_choice import PlanChoice
 from fleetgym.interfaces.rewards import RewardModel
 from fleetgym.network.base import Network, build_network
-from fleetgym.sim.decisions import RecourseChoice, SetPlan, Wait
+from fleetgym.sim.decisions import LayerChoice, RecourseChoice, SetPlan, Wait
 from fleetgym.sim.dispatch import DispatchSimulator
 from fleetgym.sim.engine import Epoch, Simulator, Transition
 from fleetgym.sim.invariants import InvariantMonitor
@@ -305,6 +306,8 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
                 self.max_vehicles,
                 wait=spec.dynamics is not None and interface == "next_node",
             )
+        if spec.decisions.layers.items:
+            self.interface = LayeredInterface(self.interface, spec.decisions.layers.names())
         self.observations: ObservationBuilder = make_observation(
             spec.decisions,
             self.max_nodes,
@@ -509,6 +512,8 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         decision = self.interface.decode(chosen, sim, epoch)
         if isinstance(decision, (RecourseChoice, Wait)):
             target = {}
+        elif isinstance(decision, LayerChoice):
+            target = {"component": decision.layer}
         elif isinstance(decision, SetPlan):
             target = {"node": epoch.node}
         else:
@@ -813,6 +818,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
                 distances=sim.network.distance_matrix(),
             )
             twin.simulator.replace_scenario(fresh)
+            twin._mask = twin._current_mask()  # pyright: ignore[reportPrivateUsage]
         return twin
 
     def _replace_future(self, seed: int) -> None:

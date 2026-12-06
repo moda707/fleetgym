@@ -21,7 +21,10 @@ Layout of `PaddedGraphObservation` (all ``float32`` except masks, which are ``in
 ``action_mask`` ``(n_actions,)``
     1 for valid actions.
 ``epoch_kind`` ``(3,)``
-    One-hot kind of the current epoch: routing, request, recourse (all 0 at the end; ADR 0028).
+    One-hot kind of the current epoch: routing, request, recourse (all 0 at the end; ADR 0028),
+    then one entry per decision layer.
+``layers`` ``(max_nodes, n_layers)``
+    With decision layers only: what each layer shows about each node (`DecisionLayer.observe`).
 
 With ``routing.decide: plan_choice`` (K candidates), three more keys describe the plans the
 actions stand for: slot 0 is the current plans (action 0), slot ``i`` candidate ``i - 1``:
@@ -116,8 +119,11 @@ class ObservationBuilder(ABC):
         *,
         candidates: int = 0,
         context: int = 0,
+        layers: tuple[str, ...] = (),
     ) -> None:
         self.context = context
+        self.epoch_kinds = (*EPOCH_KINDS, *layers)
+        self.layers = layers
         self.max_nodes = max_nodes
         self.max_vehicles = max_vehicles
         self.n_actions = n_actions
@@ -186,8 +192,10 @@ def make_observation(
     spec = decisions.observation
     routing = decisions.routing
     slots = routing.candidates + 1 if routing.candidates is not None else 0
+    names = decisions.layers.names()
+    extra: dict[str, Any] = {"layers": names} if names else {}
     return OBSERVATION_CLASSES.get(spec.name)(
-        max_nodes, max_vehicles, n_actions, spec.params, candidates=slots, context=context
+        max_nodes, max_vehicles, n_actions, spec.params, candidates=slots, context=context, **extra
     )
 
 
@@ -214,7 +222,8 @@ class PaddedGraphObservation(ObservationBuilder):
                 "vehicle_valid": _flag((self.max_vehicles,)),
                 "globals": _box((GLOBAL_FEATURES,)),
                 "action_mask": _flag((self.n_actions,)),
-                "epoch_kind": _flag((len(EPOCH_KINDS),)),
+                "epoch_kind": _flag((len(self.epoch_kinds),)),
+                **({"layers": _box((self.max_nodes, len(self.layers)))} if self.layers else {}),
                 **self._candidate_space(),
                 **({"context": _box((self.context,))} if self.context else {}),
             }
@@ -229,6 +238,15 @@ class PaddedGraphObservation(ObservationBuilder):
             "candidate_costs": _box((k,)),
             "candidate_valid": _flag((k,)),
         }
+
+    def _layer_features(
+        self, info: InformationState, epoch: Epoch | None
+    ) -> dict[str, NDArray[Any]]:
+        out = np.zeros((self.max_nodes, len(self.layers)), dtype=np.float32)
+        features = info.layer_features(epoch.vehicle if epoch is not None else None)
+        out[: features.shape[0]] = features
+        out[np.flatnonzero(info.request_status() == RequestStatus.NOT_RELEASED)] = 0.0
+        return {"layers": out}
 
     def _candidates(self, info: InformationState) -> dict[str, NDArray[Any]]:
         """Slot 0: the current plans; slot ``i``: candidate ``i - 1`` (``plan_choice``)."""
@@ -254,9 +272,9 @@ class PaddedGraphObservation(ObservationBuilder):
         self, info: InformationState, epoch: Epoch | None, action_mask: NDArray[np.bool_]
     ) -> dict[str, NDArray[Any]]:
         """Observation at ``epoch`` (``None`` at the end of the episode)."""
-        kind = np.zeros(len(EPOCH_KINDS), dtype=np.int8)
+        kind = np.zeros(len(self.epoch_kinds), dtype=np.int8)
         if epoch is not None:
-            kind[EPOCH_KINDS.index(epoch.kind)] = 1
+            kind[self.epoch_kinds.index(epoch.kind)] = 1
         status = info.request_status()
         fleet = [info.vehicle(i) for i in range(info.n_vehicles)]
         instance = info.problem.instance
@@ -314,6 +332,7 @@ class PaddedGraphObservation(ObservationBuilder):
             "globals": globals_,
             "action_mask": action_mask.astype(np.int8),
             "epoch_kind": kind,
+            **(self._layer_features(info, epoch) if self.layers else {}),
             **(self._candidates(info) if self.candidates else {}),
             **({"context": info.context_vector().astype(np.float32)} if self.context else {}),
         }

@@ -24,7 +24,8 @@ it question by question, the {doc}`reference/spec` lists every key and every all
   (CVRPLIB X, Solomon) replay exactly; expected costs match independent dynamic programs; every
   random value is pre-sampled into a scenario that can be replayed.
 - **Easy to extend**: new distributions, constraints, recourse rules, encoders and decoders plug in
-  by name. See {doc}`guides/build-your-own-variant`.
+  by name ({doc}`guides/build-your-own-variant`), and so do decisions of your own that go with the
+  routing ({doc}`guides/decision-layers`).
 - **Batteries included**: OR baselines (nearest neighbor, insertion, rollout, PyVRP re-optimization,
   a perfect-information benchmark), an evaluation harness with confidence intervals and paired
   tests, SB3 training with graph policies, and figures of every episode.
@@ -61,6 +62,7 @@ guides/write-your-yaml
 guides/generate-instances
 guides/papers
 guides/build-your-own-variant
+guides/decision-layers
 guides/stochastic-and-dynamic
 guides/baselines-and-evaluation
 guides/training
@@ -73,6 +75,7 @@ guides/visualization
 
 reference/spec
 reference/support-matrix
+reference/state
 reference/glossary
 reference/api
 reference/cli

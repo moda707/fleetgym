@@ -15,6 +15,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from fleetgym.baselines.protocol import PolicyBase, valid_actions
+from fleetgym.errors import InfeasibleActionError
 from fleetgym.sim.info_state import DEPOT
 from fleetgym.sim.planned import PlannedRoutingSimulator
 
@@ -22,12 +23,23 @@ __all__ = ["NearestNeighbor", "request_decision"]
 
 
 def request_decision(policy: PolicyBase, info: dict[str, Any]) -> int:
-    """Greedy request decision: accept or the cheapest vehicle if feasible, else reject."""
+    """Greedy request decision: accept or the cheapest vehicle if feasible, else reject.
+
+    When the agent also routes, there is no plan to test an insertion against: every request is
+    accepted, or assigned to the vehicle with the fewest open requests.
+    """
     env = policy.env
     mask = info["action_mask"]
-    if env.problem_spec.decisions.interface == "accept_reject":
+    interface = env.problem_spec.decisions.interface
+    if interface in ("accept_reject", "accept_reject+next_node"):
         return 1 if mask[1] else 0
     sim = env.simulator
+    if interface == "assign+next_node":
+        open_requests = sim.state.assigned_to[sim.state.pending_mask()]
+        vehicles = [v.index for v in sim.state.vehicles if mask[v.index]]
+        if not vehicles:
+            return env.interface.max_vehicles  # reject
+        return min(vehicles, key=lambda v: (int(np.sum(open_requests == v)), v))
     assert isinstance(sim, PlannedRoutingSimulator)
     epoch = env.epoch
     assert epoch is not None
@@ -57,6 +69,11 @@ class NearestNeighbor(PolicyBase):
             return request_decision(self, info)
         if epoch.kind == "recourse":
             return DEPOT if mask[DEPOT] else int(valid_actions(info)[0])
+        if epoch.kind != "routing":
+            raise InfeasibleActionError(
+                f"{self.name} does not decide the {epoch.kind} layer: decide it in your own "
+                f"policy, or with a rule (`decisions.layers.{epoch.kind}.by: {{rule: ...}}`)"
+            )
         sim = env.simulator
         assert epoch.vehicle is not None
         here = sim.state.vehicles[epoch.vehicle].node

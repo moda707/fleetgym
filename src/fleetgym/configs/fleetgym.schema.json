@@ -369,7 +369,7 @@
     },
     "DecisionsSpec": {
       "additionalProperties": false,
-      "description": "Who decides what, and when (ADR 0028, 0036).\n\nEach decision says what is decided (``decide``), who decides (``by``: ``agent`` or a rule)\nand when (``when``)::\n\n    decisions:\n      requests: {decide: accept_reject, by: agent, when: on_release}\n      routing: {decide: insertion, by: {rule: cheapest_insertion}}\n\nA decision epoch is any moment a decision of the agent falls due; its kind (``requests``,\n``routing`` or ``recourse``, for ``recourse: {remainder: ask}``) is in the observation.\n\nAttributes\n----------\nrequests\n    Decisions on released requests; absent: every released request is accepted (the routing\n    decides whether it is served).\nrouting\n    Who routes the vehicles, what the agent decides and when (default: the agent picks the\n    next node of each vehicle when it is free).\ncommitment\n    What a decision fixes: ``next_stop`` (the next destination; planned routes may move\n    requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted\n    for: required by ``decide: assign`` with agent routing, optional with planned routing),\n    ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV\n    module's en-route changes).\nobservation\n    Observation builder (``padded_graph`` by default; custom builders: ADR 0032).",
+      "description": "Who decides what, and when (ADR 0028, 0036).\n\nEach decision says what is decided (``decide``), who decides (``by``: ``agent`` or a rule)\nand when (``when``)::\n\n    decisions:\n      requests: {decide: accept_reject, by: agent, when: on_release}\n      routing: {decide: insertion, by: {rule: cheapest_insertion}}\n\nA decision epoch is any moment a decision of the agent falls due; its kind (``requests``,\n``routing`` or ``recourse``, for ``recourse: {remainder: ask}``) is in the observation.\n\nAttributes\n----------\nrequests\n    Decisions on released requests; absent: every released request is accepted (the routing\n    decides whether it is served).\nrouting\n    Who routes the vehicles, what the agent decides and when (default: the agent picks the\n    next node of each vehicle when it is free).\nlayers\n    Your own decisions of another kind, combined with the routing (``next_node``): which\n    parcels a vehicle loads, which customers are outsourced. Each is a registered\n    `fleetgym.DecisionLayer`, with who decides (``by``) and when (``when``).\ncommitment\n    What a decision fixes: ``next_stop`` (the next destination; planned routes may move\n    requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted\n    for: required by ``decide: assign`` with agent routing, optional with planned routing),\n    ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV\n    module's en-route changes).\nobservation\n    Observation builder (``padded_graph`` by default; custom builders: ADR 0032).",
       "properties": {
         "requests": {
           "anyOf": [
@@ -384,6 +384,9 @@
         },
         "routing": {
           "$ref": "#/$defs/RoutingDecisions"
+        },
+        "layers": {
+          "$ref": "#/$defs/LayersSpec"
         },
         "commitment": {
           "default": "next_stop",
@@ -1288,7 +1291,7 @@
     },
     "FleetSpec": {
       "additionalProperties": false,
-      "description": "The fleet: vehicle types, sizing mode and shift.\n\nAttributes\n----------\nsizing\n    ``fixed``: exactly ``count`` vehicles per type are available. ``limited``: at most\n    ``count`` may be used. ``unlimited``: as many as needed.\ntypes\n    ``from_instance`` (the default): the instance's ``vehicle_types`` (capacity, count, fixed\n    cost). Or explicit types, for quick experiments.\nshift\n    Start and end of the working day: two numbers, ``from_instance`` (the instance's\n    ``shift_start``, 0 if absent, and ``shift_end``), or ``None`` for no shift limits.\nmulti_trip\n    A vehicle that returns to the depot during the day reloads and its route goes on (it may\n    leave again); a full vehicle may only go to the depot. Without it, returning to the depot\n    ends the route (recourse trips excepted).\nreload_time\n    Time a reload at the depot takes: a number, or ``from_instance`` (the instance's global\n    ``reload_time``). ``None``: reloading is instantaneous.\nend_route\n    ``anytime``: a vehicle at the depot may end its day whenever it wants.\n    ``when_nothing_reachable``: only when no customer is feasible for it.",
+      "description": "The fleet: vehicle types, sizing mode and shift.\n\nAttributes\n----------\nsizing\n    ``fixed``: exactly ``count`` vehicles per type are available. ``limited``: at most\n    ``count`` may be used. ``unlimited``: as many as needed.\ntypes\n    ``from_instance`` (the default): the instance's ``vehicle_types`` (capacity, count, fixed\n    cost). Or explicit types, for quick experiments.\nshift\n    Start and end of the working day: two numbers, ``from_instance`` (the instance's\n    ``shift_start``, 0 if absent, and ``shift_end``), or ``None`` for no shift limits.\nmulti_trip\n    A vehicle that returns to the depot during the day reloads and its route goes on (it may\n    leave again); a full vehicle may only go to the depot. ``false``: returning to the depot\n    ends the route (recourse trips excepted). Not given: ``false``, except that vehicles the\n    agent routes reload when requests arrive during the day (ADR 0015).\nreload_time\n    Time a reload at the depot takes: a number, or ``from_instance`` (the instance's global\n    ``reload_time``). ``None``: reloading is instantaneous.\nend_route\n    ``anytime``: a vehicle at the depot may end its day whenever it wants.\n    ``when_nothing_reachable``: only when no customer is feasible for it.",
       "properties": {
         "sizing": {
           "default": "unlimited",
@@ -1343,9 +1346,16 @@
           "title": "Shift"
         },
         "multi_trip": {
-          "default": false,
-          "title": "Multi Trip",
-          "type": "boolean"
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Multi Trip"
         },
         "reload_time": {
           "anyOf": [
@@ -1393,6 +1403,23 @@
         }
       ],
       "description": "Value read from the instance file."
+    },
+    "LayersSpec": {
+      "additionalProperties": {
+        "properties": {
+          "when": {
+            "default": "vehicle_free",
+            "enum": [
+              "vehicle_free",
+              "start_of_day"
+            ]
+          },
+          "by": {}
+        },
+        "type": "object"
+      },
+      "description": "Your own decision layers, by the name they are registered under",
+      "type": "object"
     },
     "Meta": {
       "additionalProperties": false,
@@ -1887,7 +1914,7 @@
     },
     "RoutingDecisions": {
       "additionalProperties": false,
-      "description": "How vehicles are routed (ADR 0028, 0036).\n\nAttributes\n----------\ndecide\n    What is decided. With ``by: agent``: ``next_node`` (the next node of a vehicle),\n    ``plan_choice`` (one of the candidate plans a generator proposes for a new request, ADR\n    0029), ``dispatch`` (which pending requests leave now; ``builder`` routes them) or\n    ``ev_route`` (the EV module's next station and target battery level). With a rule:\n    ``insertion`` (the rule inserts each accepted request into a vehicle's planned route).\n    Default: ``next_node`` with the agent, ``insertion`` with a rule.\nby\n    Who decides: ``agent``, or a registered routing rule ``{rule: cheapest_insertion,\n    **params}``.\nwhen\n    When the agent decides: ``vehicle_free`` (each time a vehicle is free to move; vehicles\n    move at the same time; the default for ``next_node``), ``sequential`` (one vehicle builds\n    its whole route, then the next starts; static problems, ``next_node``) or ``periodic``\n    (every ``period``; ``dispatch``). Not given with a rule (it acts whenever needed) nor with\n    ``plan_choice`` (the plan is chosen with the request decision, at ``requests.when``).\nperiod\n    Time between decisions; with ``when: periodic`` only.\ncandidates\n    ``plan_choice`` only: K, the most candidate plans offered for a request.\ngenerator\n    ``plan_choice`` only: the plan generator (default ``cheapest_insertions``).\nbuilder\n    ``dispatch`` only: the routing rule that builds routes from the dispatched requests\n    (default ``cheapest_insertion``).\ndeparture\n    Planned routes (``insertion``, ``plan_choice``) only: when a vehicle leaves for the next\n    stop of its plan. ``drive_first`` (the default): at once, waiting there for the window to\n    open. ``wait_first``: it waits where it is and leaves just in time for the start of\n    service, so the rest of its plan stays open to change for longer.",
+      "description": "How vehicles are routed (ADR 0028, 0036).\n\nAttributes\n----------\ndecide\n    What is decided. With ``by: agent``: ``next_node`` (the next node of a vehicle),\n    ``plan_choice`` (one of the candidate plans a generator proposes for a new request, ADR\n    0029), ``dispatch`` (which pending requests leave now; ``builder`` routes them) or\n    ``ev_route`` (the EV module's next station and target battery level). With a rule:\n    ``insertion`` (the rule inserts each accepted request into a vehicle's planned route).\n    Default: ``next_node`` with the agent, ``insertion`` with a rule.\nby\n    Who decides: ``agent``, or a registered routing rule ``{rule: cheapest_insertion,\n    **params}``.\nwhen\n    When the agent decides: ``vehicle_free`` (each time a vehicle is free to move; vehicles\n    move at the same time; the default for ``next_node``), ``sequential`` (one vehicle builds\n    its whole route, then the next starts; static problems, ``next_node``) or ``periodic``\n    (every ``period``; ``dispatch``). Not given with a rule (it acts whenever needed) nor with\n    ``plan_choice`` (the plan is chosen with the request decision, at ``requests.when``).\nperiod\n    Time between decisions; with ``when: periodic`` only.\ncandidates\n    ``plan_choice`` only: K, the most candidate plans offered for a request.\ngenerator\n    ``plan_choice`` only: the plan generator (default ``cheapest_insertions``).\nbuilder\n    ``dispatch`` only: the routing rule that builds routes from the dispatched requests\n    (default ``cheapest_insertion``).\ndeparture\n    Planned routes (``insertion``, ``plan_choice``) only: when a vehicle leaves for the next\n    stop of its plan. ``drive_first`` (the default): at once, waiting there for the window to\n    open. ``wait_first``: it waits where it is and leaves just in time for the start of\n    service, so the rest of its plan stays open to change for longer.\nwait\n    ``next_node`` with requests of the day: what the wait action does. ``next_event`` (the\n    default): the vehicle is asked again when something happens (a request arrives or cancels,\n    another vehicle arrives or finishes a service). A number: it waits exactly that long, then\n    decides again; to wait longer, it waits again. ``from_instance``: the instance's ``wait``.\n    Limits on waiting are custom constraints (``Constraint.allow_wait``).",
       "properties": {
         "decide": {
           "default": "next_node",
@@ -1994,6 +2021,26 @@
           ],
           "default": null,
           "title": "Departure"
+        },
+        "wait": {
+          "anyOf": [
+            {
+              "const": "next_event",
+              "type": "string"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/InstanceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wait"
         }
       },
       "title": "RoutingDecisions",

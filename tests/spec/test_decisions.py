@@ -63,7 +63,7 @@ def test_the_simulators_epoch_mode_follows_routing_when(routing, epochs):
 def test_the_dump_round_trips():
     spec = spec_for("DVRP-v1")
     dumped = spec.model_dump(mode="json")["decisions"]
-    assert set(dumped) == {"requests", "routing", "commitment", "observation"}
+    assert set(dumped) == {"requests", "routing", "layers", "commitment", "observation"}
     assert dumped["routing"]["decide"] == "insertion" and dumped["routing"]["when"] is None
     assert DecisionsSpec.model_validate(dumped) == spec.decisions
     assert spec.decisions.interface == "accept_reject"

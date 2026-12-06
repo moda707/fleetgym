@@ -33,7 +33,7 @@ import fleetgym  # noqa: F401  (registers every built-in plugin)
 from fleetgym.data.download import collections, load_collection
 from fleetgym.plugins import Registry
 from fleetgym.spec.binding import DEFAULT_INSTANCE_KEYS
-from fleetgym.spec.models import ProblemSpec
+from fleetgym.spec.models import LayerParams, LayersSpec, ProblemSpec
 from fleetgym.spec.models.base import FlatPluginModel
 from fleetgym.spec.models.sections import RecourseRuleSpec
 from fleetgym.spec.registries import (
@@ -164,7 +164,9 @@ def _models(annotation: Any) -> list[type[BaseModel]]:
         t = stack.pop()
         if isinstance(t, type) and issubclass(t, BaseModel):
             internal = issubclass(t, FlatPluginModel) or t.__name__ in ("InstanceRef", "SourceRef")
-            if not internal and t.__module__.startswith("fleetgym"):
+            if t is LayersSpec:  # every layer is the user's: document what they share
+                out.append(LayerParams)
+            elif not internal and t.__module__.startswith("fleetgym"):
                 out.append(t)
             continue
         stack.extend(typing.get_args(t))
@@ -212,7 +214,11 @@ def render_type(annotation: Any) -> str:
             registry = annotation.registry
             anchor = ANCHOR.get(id(registry), "")
             written = f"`{{{annotation.discriminator}: <name>, ...}}`"
+            if not anchor:  # only users register these
+                return f"{written}, a {registry.kind} of your own"
             return f"{written}, see [{registry.kind}](#{anchor})"
+        if annotation is LayersSpec:
+            return "mapping from the names of your layers to `by`, `when` and their own parameters"
         if issubclass(annotation, BaseModel):
             if annotation in RENDERED:
                 return f"mapping ([{annotation.__name__}](#{annotation.__name__.lower()}))"
@@ -309,7 +315,7 @@ class Page:
                 f"| {meaning.replace('|', '/')} |"
             )
             for sub in _models(annotation):
-                nested.append((sub, f"{path}.{name}"))
+                nested.append((sub, f"{path}.{name}" + (".<name>" if sub is LayerParams else "")))
         self.add("")
         for sub, sub_path in nested:
             self.model(sub, sub_path, min(level + 1, 4))

@@ -12,7 +12,7 @@ import heapq
 from dataclasses import dataclass, field
 from enum import IntEnum
 
-__all__ = ["Event", "EventKind", "EventQueue"]
+__all__ = ["EXOGENOUS", "Event", "EventKind", "EventQueue"]
 
 
 class EventKind(IntEnum):
@@ -27,6 +27,10 @@ class EventKind(IntEnum):
     SERVICE_END = 20
     TIMER = 30
     """Wake-up of a waiting vehicle (planned routing: its latest time to head home)."""
+
+
+#: Events the agent's decisions do not cause.
+EXOGENOUS = (EventKind.REQUEST_ARRIVAL, EventKind.OVERFLOW_ARRIVAL, EventKind.CANCELLATION)
 
 
 @dataclass(frozen=True, order=True)

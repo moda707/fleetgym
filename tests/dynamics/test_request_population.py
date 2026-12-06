@@ -362,7 +362,7 @@ COSTS_SCHEMA = register_schema(
     {
         "schema": "tests/request-sites/1",
         "extends": "fleetgym/core/1",
-        "node": {"outsourcing_costs": {}},
+        "node": {"shelf": {}},
     }
 ).id
 

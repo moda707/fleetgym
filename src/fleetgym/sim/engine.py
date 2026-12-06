@@ -47,10 +47,14 @@ Dynamic requests with ``next_node`` (ADR 0015)
 * Requests are released at their arrival time and become pending customers (accepted
   automatically); a cancellation removes a pending request; a vehicle driving to a cancelled request
   arrives, serves nothing, and decides again.
-* ``Wait(v)``: the vehicle is asked again at the next event (a request arrives or cancels, a vehicle
-  arrives or finishes a service) or at its wake-up time: the earlier of the end of the arrival
+* ``Wait(v)`` with ``routing.wait: next_event``: the vehicle is asked again at the next event (a
+  request arrives or cancels, a vehicle arrives or finishes a service) or at its wake-up time: the
+  earlier of the end of the arrival
   window and its latest departure for the depot (depot closing time, shift end, route duration).
-  Waiting is allowed before that time only, so it depends on known information only.
+  Waiting is allowed before that time only, so it depends on known information only. With a fixed
+  length, the vehicle is asked again exactly then, whatever happens meanwhile; waiting is allowed
+  while requests can still arrive and the vehicle could be back in time after it.
+* Requests that arrive or cancel at one moment are all processed before a decision at that moment.
 * Returning to the depot during the day reloads the vehicle (``restock``); at the depot it may leave
   again, wait, or end its route (``EndRoute``), which is allowed only while another vehicle is still
   working or when nothing is left to do.
@@ -78,6 +82,7 @@ from fleetgym.errors import (
 )
 from fleetgym.eventlog import EventLog
 from fleetgym.network.base import Network
+from fleetgym.plugins import PluginError
 from fleetgym.sim.costs import make_cost_components
 from fleetgym.sim.decisions import (
     Accept,
@@ -85,13 +90,15 @@ from fleetgym.sim.decisions import (
     Decision,
     Dispatch,
     EndRoute,
+    LayerChoice,
     OutsourceRequest,
     RecourseChoice,
     Reject,
     Wait,
 )
-from fleetgym.sim.events import Event, EventKind
+from fleetgym.sim.events import EXOGENOUS, Event, EventKind
 from fleetgym.sim.info_state import DEPOT, InformationState, TimingRules
+from fleetgym.sim.layers import DecisionLayer, make_layers
 from fleetgym.sim.recourse import RECOURSE_CLASSES, CapacityFailure, RecourseAction, RecourseRule
 from fleetgym.sim.request_rules import make_request_rule
 from fleetgym.sim.state import RequestStatus, SimState, VehicleState, VehicleStatus
@@ -165,11 +172,11 @@ class Epoch:
 
     ``kind`` is ``"routing"`` (``vehicle`` chooses its next move), ``"recourse"`` (``vehicle``
     resolves the capacity failure at ``node``) or ``"requests"`` (decide on request ``node``; no
-    vehicle).
+    vehicle), or the name of a decision layer (``vehicle`` is ``None`` at the start of the day).
     """
 
     time: float
-    kind: Literal["routing", "recourse", "requests"]
+    kind: str
     vehicle: int | None
     node: int | None = None
 
@@ -279,10 +286,12 @@ class Simulator:
             breaks=self._breaks(tw_params, waiting),
         )
         self.travel_uncertain = "travel_time" in spec.uncertainty
+        #: The user's decision layers, and the rules of those the agent does not decide (ADR 0043).
+        self.layers, self.layer_rules = make_layers(problem)
         self.constraints: list[Constraint] = []
         for name in spec.constraints.names():
-            if name in self.option_constraints:
-                continue
+            if name in self.option_constraints or (name == "outsourcing" and self.layers):
+                continue  # an option of request or layer decisions, not a feasibility rule
             if name not in CONSTRAINT_CLASSES:
                 raise NotInScopeError(f"constraint {name!r} is not implemented in this version")
             self.constraints.append(CONSTRAINT_CLASSES.get(name)(problem, spec.constraints[name]))
@@ -319,7 +328,17 @@ class Simulator:
             float(problem.value("fleet.reload_time")) if fleet.reload_time is not None else 0.0
         )
         self.end_when_nothing_reachable = fleet.end_route == "when_nothing_reachable"
-        self._restock_trips = self.dynamic or self.multi_trip
+        self._restock_trips = self.dynamic if self.multi_trip is None else self.multi_trip
+        #: Length of one wait (``decisions.routing.wait``); ``None``: until the next event.
+        self.wait_length: float | None = None
+        if self.dynamic and spec.decisions.routing.wait not in (None, "next_event"):
+            self.wait_length = float(problem.value("decisions.routing.wait"))
+            if not self.wait_length > 0:
+                raise ConfigError(
+                    f"the length of a wait must be positive, got {self.wait_length}",
+                    source=spec.source,
+                    key_path="decisions.routing.wait",
+                )
         self._init_requests(scenario)
 
     # ------------------------------------------------------------------ setup
@@ -598,7 +617,13 @@ class Simulator:
 
     def _make_info(self) -> InformationState:
         return InformationState(
-            self.problem, self.network, self.state, self.timing, self._forecasts, self._context
+            self.problem,
+            self.network,
+            self.state,
+            self.timing,
+            self._forecasts,
+            self._context,
+            self.layers,
         )
 
     def _init_requests(self, scenario: Scenario | None) -> None:
@@ -655,9 +680,8 @@ class Simulator:
         """
         import heapq
 
-        exogenous = (EventKind.REQUEST_ARRIVAL, EventKind.OVERFLOW_ARRIVAL, EventKind.CANCELLATION)
         queue = self.state.queue
-        queue.heap = [e for e in queue.heap if e.kind not in exogenous]
+        queue.heap = [e for e in queue.heap if e.kind not in EXOGENOUS]
         heapq.heapify(queue.heap)
         future = self.state.request_status == RequestStatus.NOT_RELEASED
         self.state.remaining_demand[future] = self._truth["demand"][future]
@@ -723,16 +747,51 @@ class Simulator:
         return float(min(limits))
 
     def _wake_time(self, vehicle: int) -> float:
+        if self.wait_length is not None:
+            return self.state.time + self.wait_length
         return min(self.window_end, self.latest_departure(vehicle))
 
     def can_wait(self, vehicle: int) -> bool:
-        """Whether ``vehicle`` may wait now (dynamic requests, before its wake-up time)."""
-        if not self.dynamic:
+        """Whether ``vehicle`` may wait now (dynamic requests; see the module docstring)."""
+        return self._time_to_wait(vehicle) and self._wait_refused_by(vehicle) is None
+
+    def _time_to_wait(self, vehicle: int) -> bool:
+        if not self.dynamic or self.state.vehicles[vehicle].awaiting_recourse is not None:
             return False
-        v = self.state.vehicles[vehicle]
-        if v.awaiting_recourse is not None:
-            return False
-        return self.state.time < self._wake_time(vehicle) - _TOL
+        if self.wait_length is None:
+            return self.state.time < self._wake_time(vehicle) - _TOL
+        return (
+            self.state.time < self.window_end - _TOL
+            and self._wake_time(vehicle) <= self.latest_departure(vehicle) + _TOL
+        )
+
+    def _wait_refused_by(self, vehicle: int) -> str | None:
+        """The constraint that forbids waiting now, if the vehicle has something else to do."""
+        refusing = [
+            c.name
+            for c, cstate in zip(self.constraints, self.constraint_states, strict=True)
+            if not c.allow_wait(cstate, self._info, vehicle)
+        ] + [
+            la.name
+            for la in self.layers
+            if not la.allow_wait(self.state.layers[la.name], self._info, vehicle)
+        ]
+        if not refusing:
+            return None
+        other = self.mask(vehicle)
+        if self.state.vehicles[vehicle].node == DEPOT:
+            other = other[1:]  # ending the day is no alternative to waiting for work
+        return refusing[0] if other.any() else None
+
+    def why_cannot_wait(self, vehicle: int) -> str:
+        """Why ``vehicle`` may not wait now."""
+        name = self._wait_refused_by(vehicle) if self._time_to_wait(vehicle) else None
+        if name is not None:
+            return f"vehicle {vehicle} cannot wait now: {name} forbids it"
+        return (
+            f"vehicle {vehicle} cannot wait now: no more requests can arrive, or it could not be "
+            "back in time"
+        )
 
     def _work_left(self) -> bool:
         """Customers are pending, or requests can still arrive (known: the arrival window)."""
@@ -776,6 +835,7 @@ class Simulator:
                 if self.release[node] <= self.shift_start + _TOL:
                     self._release(node, self.shift_start)
             self._push_exogenous(self.shift_start, strict=False)
+        self.state.layers = {la.name: la.init_state(self._info) for la in self.layers}
         return self._advance()
 
     def mask(self, vehicle: int) -> NDArray[np.bool_]:
@@ -800,6 +860,11 @@ class Simulator:
         if candidates.size:
             ok = self._customer_feasibility(vehicle, candidates)
             mask[candidates[ok]] = True
+        depot_allowed = True
+        for layer in self.layers:
+            mask[DEPOT] = depot_allowed
+            mask &= self._layer_allows(layer, vehicle, mask)
+            depot_allowed, mask[DEPOT] = bool(mask[DEPOT]), False
         if v.node != DEPOT:
             mask[DEPOT] = True
         elif self.dynamic:
@@ -810,11 +875,153 @@ class Simulator:
             mask[DEPOT] = (not self.unlimited) or not mask.any()
         if v.node == DEPOT and mask[DEPOT] and self.end_when_nothing_reachable:
             mask[DEPOT] = not mask[1:].any()
+        mask[DEPOT] &= depot_allowed
         return mask
+
+    # ------------------------------------------------------------------ decision layers
+
+    def _layer_allows(
+        self, layer: DecisionLayer, vehicle: int, nodes: NDArray[np.bool_]
+    ) -> NDArray[np.bool_]:
+        allowed = layer.restrict(self.state.layers[layer.name], self._info, vehicle, nodes.copy())
+        return self._layer_array(layer, "restrict", allowed)
+
+    def _layer_array(self, layer: DecisionLayer, method: str, value: Any) -> NDArray[np.bool_]:
+        array = np.asarray(value)
+        n = self.problem.instance.n_nodes
+        if array.shape != (n,) or array.dtype != bool:
+            raise PluginError(
+                f"decision layer {layer.name!r}: `{method}` must return one boolean per node "
+                f"({n}), got shape {array.shape} of {array.dtype}"
+            )
+        return array
+
+    def layer_options(self, name: str, vehicle: int | None) -> NDArray[np.bool_]:
+        """The valid actions of layer ``name`` now, one entry per node."""
+        layer = next(la for la in self.layers if la.name == name)
+        options = self._layer_array(
+            layer, "options", layer.options(self.state.layers[name], self._info, vehicle)
+        )
+        if not options.any():
+            raise PluginError(
+                f"decision layer {name!r} is due but has no valid option at time "
+                f"{self.state.time:g} (vehicle {vehicle})"
+            )
+        return options
+
+    def _layer_epoch(self, vehicle: int | None, time: float) -> Epoch | None:
+        """The agent's next layer decision before ``vehicle`` moves; rules decide on the way."""
+        when = "start_of_day" if vehicle is None else "vehicle_free"
+        for layer in self.layers:
+            if layer.params.when != when:
+                continue
+            state = self.state.layers[layer.name]
+            self.state.time = time
+            decisions = 0
+            while layer.due(state, self._info, vehicle):
+                rule = self.layer_rules.get(layer.name)
+                if rule is None:
+                    return Epoch(time, layer.name, vehicle)
+                options = self.layer_options(layer.name, vehicle)
+                self._decide_layer(
+                    layer, vehicle, int(rule.choose(state, self._info, vehicle, options))
+                )
+                decisions += 1
+                if decisions > 10 * options.size:
+                    raise PluginError(
+                        f"decision layer {layer.name!r} stays due after {decisions} decisions of "
+                        f"the rule {rule.name!r}"
+                    )
+        return None
+
+    def _decide_layer(self, layer: DecisionLayer, vehicle: int | None, action: int) -> None:
+        options = self.layer_options(layer.name, vehicle)
+        if not (0 <= action < options.size and options[action]):
+            raise InfeasibleActionError(
+                f"{action} is not an option of the {layer.name} layer now "
+                f"(options: {np.flatnonzero(options).tolist()})"
+            )
+        now = self.state.time
+        self.log.append("layer", time=now, vehicle=vehicle, component=layer.name, action=action)
+        effects = layer.apply(self.state.layers[layer.name], self._info, vehicle, action)
+        for effect in effects or ():
+            self._apply_effect(layer, effect, now)
+
+    def _apply_effect(self, layer: DecisionLayer, effect: Any, now: float) -> None:
+        """Close a pending request a layer rejected or outsourced, and charge it."""
+        if not isinstance(effect, (Reject, OutsourceRequest)):
+            raise PluginError(
+                f"decision layer {layer.name!r}: `apply` may return Reject or OutsourceRequest "
+                f"decisions, got {type(effect).__name__}"
+            )
+        node, state = int(effect.node), self.state
+        if not (0 <= node < state.request_status.size and state.pending_mask()[node]):
+            raise InfeasibleActionError(
+                f"the {layer.name} layer closes request {node}, which is not pending"
+            )
+        rejects = isinstance(effect, Reject)
+        component = "rejected" if rejects else "outsourcing"
+        spec = self.problem.spec
+        if component not in spec.objective.components():
+            raise ConfigError(
+                f"the {layer.name} layer can charge `{component}`; give the objective a "
+                f"`{component}` weight",
+                source=spec.source,
+                key_path="objective",
+            )
+        if rejects:
+            state.request_status[node] = RequestStatus.REJECTED
+            self.log.append("reject", time=now, node=node, component="layer")
+            self._charge(now, "rejected", 1.0, node=node)
+            return
+        if "outsourcing" not in spec.constraints:
+            raise ConfigError(
+                f"the {layer.name} layer outsources requests; give their cost in "
+                "`constraints.outsourcing`",
+                source=spec.source,
+                key_path="constraints",
+            )
+        cost = self._outsourcing_cost(node)
+        state.request_status[node] = RequestStatus.OUTSOURCED
+        quantity = float(self._info.demands[node])  # what is known: no hidden demand in the log
+        self.log.append(
+            "outsource", time=now, node=node, quantity=quantity, amount=cost, component="layer"
+        )
+        self._charge(now, "outsourcing", cost, node=node)
+
+    def _outsourcing_cost(self, node: int) -> float:
+        value = np.asarray(self.problem.value("constraints.outsourcing.value"), dtype=float)
+        if value.ndim == 0:
+            return float(value)
+        if node >= value.size:
+            raise ConfigError(
+                "outsourcing costs from the instance cover only its own customers; give a number "
+                "for dynamic requests",
+                source=self.problem.spec.source,
+                key_path="constraints.outsourcing.value",
+            )
+        return float(value[node])
+
+    def _apply_layer(self, decision: LayerChoice) -> Transition:
+        state = self.state
+        layer = next((la for la in self.layers if la.name == decision.layer), None)
+        if layer is None:
+            raise InfeasibleActionError(f"this spec has no layer {decision.layer!r}")
+        if decision.vehicle != state.active_vehicle or not layer.due(
+            state.layers[layer.name], self._info, decision.vehicle
+        ):
+            raise InfeasibleActionError(f"the {layer.name} layer has no pending decision")
+        self._decide_layer(layer, decision.vehicle, int(decision.action))
+        state.active_vehicle = None
+        return self._transition()
 
     def why_cannot_end(self, vehicle: int) -> str:
         """Why ``vehicle``, at the depot, may not retire or end its route now (see `mask`)."""
         v = self.state.vehicles[vehicle]
+        for layer in self.layers:
+            everything = np.ones(self.problem.instance.n_nodes, dtype=bool)
+            if not self._layer_allows(layer, vehicle, everything)[DEPOT]:
+                return f"vehicle {vehicle} cannot end its route: the {layer.name} layer forbids it"
         customers = bool(self.mask(vehicle)[1:].any())
         if self.end_when_nothing_reachable and customers:
             return (
@@ -869,6 +1076,8 @@ class Simulator:
             raise InfeasibleActionError("the episode has ended")
         if isinstance(decision, (Accept, Assign, Reject, OutsourceRequest)):
             return self._apply_request(decision)
+        if isinstance(decision, LayerChoice):
+            return self._apply_layer(decision)
         if not isinstance(decision, (Dispatch, EndRoute, RecourseChoice, Wait)):
             raise InfeasibleActionError(f"{type(decision).__name__} is not a decision")
         if state.request_queue:
@@ -1033,6 +1242,7 @@ class Simulator:
                 raise InfeasibleActionError(f"vehicle {vehicle} cannot wait now")
             v.time = max(v.time, state.time)
             v.waiting = True
+            v.waits += 1
             state.queue.push(self._wake_time(vehicle), EventKind.TIMER, v.index, v.node)
         else:
             v.time = max(v.time, state.time)
@@ -1129,7 +1339,9 @@ class Simulator:
                 return (
                     f"node {node} violates the {constraint.name} constraint for vehicle {vehicle}"
                 )
-        return f"node {node} is past the end of the shift for vehicle {vehicle}"
+        if not self._customer_feasibility(vehicle, nodes)[0]:
+            return f"node {node} is past the end of the shift for vehicle {vehicle}"
+        return f"a decision layer does not allow node {node} for vehicle {vehicle}"
 
     # ------------------------------------------------------------------ revelation
 
@@ -1182,6 +1394,7 @@ class Simulator:
         v.distance += distance
         v.route.append(node)
         v.status = VehicleStatus.TRAVELING
+        v.waits = 0
         v.node = node
         v.time = v.time + travel
         self.state.queue.push(arrival, EventKind.VEHICLE_ARRIVAL, v.index, node)
@@ -1232,13 +1445,16 @@ class Simulator:
         kind = event.kind
         if kind == EventKind.TIMER:
             v = state.vehicles[event.vehicle]
-            if v.waiting and abs(self._wake_time(v.index) - event.time) <= _TOL * max(
+            if self.wait_length is not None:  # nothing else ends a wait: one timer per wait
+                v.waiting = False
+            elif v.waiting and abs(self._wake_time(v.index) - event.time) <= _TOL * max(
                 1.0, event.time
             ):
                 v.waiting = False
             return
-        for w in state.vehicles:  # any other event wakes the waiting vehicles
-            w.waiting = False
+        if self.wait_length is None:
+            for w in state.vehicles:  # any other event wakes the waiting vehicles
+                w.waiting = False
         if kind == EventKind.REQUEST_ARRIVAL:
             self._release(event.node, event.time)
         elif kind == EventKind.OVERFLOW_ARRIVAL:
@@ -1590,6 +1806,7 @@ class Simulator:
     def _advance(self) -> Epoch | None:
         state = self.state
         while True:
+            self._process_ties()
             epoch = self._next_epoch()
             if epoch is not None:
                 state.active_vehicle = epoch.vehicle
@@ -1604,9 +1821,20 @@ class Simulator:
             self._terminate()
             return None
 
+    def _process_ties(self) -> None:
+        """Process every arrival and cancellation of the current moment before a decision."""
+        heap = self.state.queue.heap
+        while heap and heap[0].kind in EXOGENOUS and heap[0].time <= self.state.time:
+            self._process(self.state.queue.pop())
+
     def _next_epoch(self) -> Epoch | None:
         if self.state.request_queue:  # requests are decided before vehicles move (ADR 0028)
             return Epoch(self.state.time, "requests", None, self.state.request_queue[0])
+        if self.layers and not self.state.day_started:
+            epoch = self._layer_epoch(None, self.state.time)
+            if epoch is not None:
+                return epoch
+            self.state.day_started = True
         idle = sorted(
             (v for v in self.state.vehicles if v.status == VehicleStatus.IDLE and not v.waiting),
             key=lambda v: (v.time, v.index),
@@ -1616,7 +1844,16 @@ class Simulator:
                 return Epoch(v.time, "recourse", v.index, v.awaiting_recourse)
             if self.dynamic:
                 v.time = max(v.time, self.state.time)  # idle until now: masks use the present
+            if self.layers and (v.node != DEPOT or self._work_left()):
+                epoch = self._layer_epoch(v.index, v.time)
+                if epoch is not None:
+                    return epoch
             if v.node != DEPOT:
+                if self.layers and not (self.mask(v.index).any() or self.can_wait(v.index)):
+                    raise PluginError(
+                        f"the decision layers ({', '.join(la.name for la in self.layers)}) leave "
+                        f"vehicle {v.index} no action at node {v.node}, time {v.time:g}"
+                    )
                 return Epoch(v.time, "routing", v.index)
             if self.dynamic:
                 if self._work_left() and (self.mask(v.index).any() or self.can_wait(v.index)):

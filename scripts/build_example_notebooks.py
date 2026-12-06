@@ -97,9 +97,13 @@ def render(script: Path) -> str:
     return json.dumps(notebook, indent=1, ensure_ascii=False) + "\n"
 
 
-def _cells(text: str) -> list[tuple[str, str, str]]:
-    notebook = json.loads(text)
-    return [(c["cell_type"], c.get("id", ""), "".join(c["source"])) for c in notebook["cells"]]
+def cells(text: str) -> list[tuple[str, str]]:
+    """What must match the script: cell types and sources.
+
+    Outputs, cell ids and blank cells are left out: editors change them when a notebook is run.
+    """
+    sources = [(c["cell_type"], "".join(c["source"])) for c in json.loads(text)["cells"]]
+    return [(kind, source) for kind, source in sources if source.strip()]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -114,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         if path.is_file() and path.read_text(encoding="utf-8") == text:
             continue
         saved = path.read_text(encoding="utf-8") if path.is_file() else None
-        if args.check and saved is not None and _cells(saved) == _cells(text):
+        if args.check and saved is not None and cells(saved) == cells(text):
             continue  # only outputs of a local run differ
         stale.append(path)
         if not args.check:

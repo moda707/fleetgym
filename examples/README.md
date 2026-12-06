@@ -33,6 +33,7 @@ mapping the paper's definitions to the model and the instances).
 | `20_dvrptw_bent/` | preset `bent2004-dvrptw`: customers who call with known probabilities, accept or reject, vehicles wait before they leave (Bent and Van Hentenryck 2004), 12 settings | download |
 | `21_svrp_weather/` | preset `iklassov2023-svrp`: demands and travel costs that follow observed weather variables (Iklassov et al. 2023), 192 settings | |
 | `22_dvrp_joe_lau/` | preset `joelau2020-dvrpsc`: planned routes that change as orders arrive, whole routes as actions, soft windows and a lunch hour (Joe and Lau 2020; synthetic days) | |
+| `23_decision_layers/` | **decisions of your own, combined with the routing**: loading parcels at the depot (same-day delivery) and outsourcing before the day starts; waiting in fixed steps | |
 | `18_evspp_dastpak/` | preset `dastpak2023-evsppoi`: an EV's shortest path over charging stations with queues and occupancy indicators (Dastpak et al. 2023) | |
 
 Run a script with `python examples/01_first_environment/first_environment.py`, or open

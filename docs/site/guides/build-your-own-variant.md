@@ -83,6 +83,23 @@ information) and can report soft-violation costs. It reads its numbers from the 
 :end-before: "# 3. A recourse rule"
 ```
 
+A constraint can also keep its own state (`init_state`, changed in `update` when a vehicle arrives at a
+customer and when a service starts or ends) and limit **waiting** with `allow_wait`:
+
+```{literalinclude} ../../../examples/23_decision_layers/plugins.py
+:language: python
+:start-at: "# 4. A limit on waiting"
+```
+
+```yaml
+# needs plugin: max_waits (registered above)
+constraints: {max_waits: {max: 3}}
+```
+
+The limit counts only while the vehicle has something else to do: at the depot with nothing to serve, it
+may always wait. To forbid waiting at customers, return `info.vehicle(vehicle).node == 0`. What `info`
+offers is listed in {doc}`../reference/state`.
+
 ## Step 5: a custom recourse rule
 
 A recourse rule decides what happens when a revealed demand does not fit: serve what fits first or
@@ -113,6 +130,8 @@ validator: test them with your own checks.
 
 ## More extension points
 
+A decision of another kind, combined with the routing, is a **decision layer**: {doc}`decision-layers`.
+
 Seven more kinds register the same way: a decorator names the plugin (and, optionally, its
 parameter model) on a subclass of the kind's base class.
 
@@ -137,6 +156,41 @@ class Stops(fg.CostComponent):
         return 1.0 if row["kind"] == "service_start" else 0.0
 ```
 
+A **request sampler** draws the requests of the day when the built-in ones do not fit. Here each
+delivery window opens some time after the order, at the next full hour:
+
+```python
+from fleetgym.spec.models import FrozenModel
+
+
+class SlotParams(FrozenModel):
+    width: float = 60.0
+
+
+@fg.register_request_sampler("my.next_hour", params=SlotParams)
+class NextHour(fg.RequestSampler):
+    """A random customer, delivered in the first full hour after the order."""
+
+    def sample(self, problem, times, streams, travel_times):
+        instance = problem.instance
+        site = streams.generator("my.site").integers(1, instance.n_nodes, size=times.size)
+        opens = 60.0 * np.ceil(times / 60.0)
+        return {
+            "x": instance.coords[site, 0],
+            "y": instance.coords[site, 1],
+            "site": site.astype(float),
+            "demand": instance.demands[site],
+            "service_time": np.zeros(times.size),
+            "tw_open": opens,
+            "tw_close": opens + self.params.width,
+        }
+```
+
+```yaml
+# needs plugin: my.next_hour (registered above)
+dynamics: {request_class: {sample: my.next_hour, width: 30}}
+```
+
 ```yaml
 # needs plugin: my.stops (registered above)
 objective: {distance: 1.0, my.stops: 5.0}
@@ -150,6 +204,11 @@ time with a fresh call to `sample`. Give a cost component a `validator=` functio
 total from the event-log rows and the instance) so the independent validator recomputes it;
 without one, report cards list it under `unvalidated_costs`. Parameters of routing rules and cost
 components cannot be set in specs yet: they are built with their defaults.
+
+## Use a plugin file on the command line
+
+In Python, import the file that registers your plugins before `fg.make`. Every `fleetgym` command takes
+it as an option: `fleetgym validate my.yaml --plugins plugins.py`.
 
 ## Step 7: share it as a plugin
 
@@ -176,8 +235,8 @@ Ship your YAML files and schema with the package and load them by path, publish 
 - [ ] `fleetgym validate` passes, and the spec hash is recorded with your results.
 - [ ] Instances follow your schema, and the instance set's manifest is published with your results.
 - [ ] Episodes validate: `fleetgym.testing.validator.validate(log, spec, instance, scenario=...)`.
-- [ ] Observations do not leak hidden values: `fleetgym.testing.check_non_anticipativity(env)`.
+- [ ] Observations do not leak hidden values: `fleetgym.testing.non_anticipativity.check_non_anticipativity(env)`.
 - [ ] Baselines run on it: `fleetgym eval my.yaml --instances my_set --baseline nearest`.
 - [ ] If you change a published variant's dynamics or defaults, give it a new `-vN`.
 - [ ] Custom cost components have a `validator=` function, or are reported as unvalidated.
-- [ ] Custom neural modules pass `fleetgym.testing.check_module` ({doc}`training`).
+- [ ] Custom neural modules pass `fleetgym.testing.module_checker.check_module` ({doc}`training`).

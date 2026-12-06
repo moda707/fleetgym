@@ -53,7 +53,7 @@ class Constraint(ABC):
 
     def __init__(self, problem: BoundProblem, params: FrozenModel) -> None:
         self.problem = problem
-        self.params = params
+        self.params: Any = params
 
     def init_state(self, info: InformationState) -> Any:
         """Initial constraint state (pure data). Most constraints need none."""
@@ -65,8 +65,23 @@ class Constraint(ABC):
     ) -> NDArray[np.bool_]:
         """Which candidate customers ``vehicle`` may visit next without violating the constraint."""
 
+    def allow_wait(self, state: Any, info: InformationState, vehicle: int) -> bool:
+        """Whether ``vehicle`` may wait now (default: yes).
+
+        Called at routing epochs with requests of the day. ``info.vehicle(vehicle).waits`` is its
+        number of waits in a row. The answer counts only when the vehicle has something else to do
+        (a customer it can serve or, away from the depot, going back); a vehicle at the depot with
+        nothing to serve may always wait.
+        """
+        return True
+
     def check(self, state: Any, info: InformationState, decision: Decision) -> Violation | None:
-        """Hard feasibility of one decision (default: the mask of a dispatch to a customer)."""
+        """Hard feasibility of one decision (default: the mask of a dispatch to a customer).
+
+        A helper for your own code: the simulator does not call it. `mask` restricts the agent's
+        next customer and `allow_wait` its waiting; a constraint cannot forbid returning to the
+        depot or ending a route.
+        """
         if isinstance(decision, Dispatch) and decision.node != 0:
             nodes = np.array([decision.node])
             if not self.mask(state, info, decision.vehicle, nodes)[0]:
@@ -74,7 +89,12 @@ class Constraint(ABC):
         return None
 
     def update(self, state: Any, event: Event) -> None:  # noqa: B027 - optional hook
-        """Update the constraint state after an event (default: nothing)."""
+        """Update the constraint state after an event (default: nothing).
+
+        Called when the agent routes (``next_node``), for a vehicle's arrival at a customer and the
+        start and end of a service (``event.kind``). Not called for request releases, departures or
+        arrivals at the depot. ``state`` is what `init_state` returned: change it in place.
+        """
 
     def penalty(self, state: Any, info: InformationState, event: Event) -> Mapping[str, float]:
         """Soft-violation costs caused by ``event``, by cost component (default: none)."""

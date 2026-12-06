@@ -42,8 +42,10 @@ from fleetgym.spec.registries import (
     ARRIVAL_PROCESSES,
     CONSTRAINTS,
     COST_COMPONENTS,
+    DECISION_LAYERS,
     FAILURE_TYPES,
     INTERFACES,
+    LAYER_RULES,
     NETWORKS,
     OBSERVATIONS,
     PLAN_GENERATORS,
@@ -274,8 +276,9 @@ class FleetSpec(FrozenModel):
         ``shift_start``, 0 if absent, and ``shift_end``), or ``None`` for no shift limits.
     multi_trip
         A vehicle that returns to the depot during the day reloads and its route goes on (it may
-        leave again); a full vehicle may only go to the depot. Without it, returning to the depot
-        ends the route (recourse trips excepted).
+        leave again); a full vehicle may only go to the depot. ``false``: returning to the depot
+        ends the route (recourse trips excepted). Not given: ``false``, except that vehicles the
+        agent routes reload when requests arrive during the day (ADR 0015).
     reload_time
         Time a reload at the depot takes: a number, or ``from_instance`` (the instance's global
         ``reload_time``). ``None``: reloading is instantaneous.
@@ -288,7 +291,7 @@ class FleetSpec(FrozenModel):
     types: tuple[VehicleTypeSpec, ...] = ()
     """Empty (or ``from_instance``) means the instance's types; dumped as ``from_instance``."""
     shift: tuple[float, float] | Literal["from_instance"] | None = None
-    multi_trip: bool = False
+    multi_trip: bool | None = None
     reload_time: NonNegativeOrRef | None = None
     end_route: Literal["anytime", "when_nothing_reachable"] = "anytime"
 
@@ -978,6 +981,12 @@ class RoutingDecisions(FrozenModel):
         stop of its plan. ``drive_first`` (the default): at once, waiting there for the window to
         open. ``wait_first``: it waits where it is and leaves just in time for the start of
         service, so the rest of its plan stays open to change for longer.
+    wait
+        ``next_node`` with requests of the day: what the wait action does. ``next_event`` (the
+        default): the vehicle is asked again when something happens (a request arrives or cancels,
+        another vehicle arrives or finishes a service). A number: it waits exactly that long, then
+        decides again; to wait longer, it waits again. ``from_instance``: the instance's ``wait``.
+        Limits on waiting are custom constraints (``Constraint.allow_wait``).
     """
 
     decide: Literal["next_node", "plan_choice", "dispatch", "ev_route", "insertion"] = "next_node"
@@ -988,6 +997,7 @@ class RoutingDecisions(FrozenModel):
     generator: PlanGeneratorRef | None = None
     builder: RoutingRuleRef | None = None
     departure: Literal["drive_first", "wait_first"] | None = None
+    wait: Literal["next_event"] | PositiveOrRef | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1006,6 +1016,9 @@ class RoutingDecisions(FrozenModel):
             out["generator"] = {"name": "cheapest_insertions"}
         if decide in ("insertion", "plan_choice") and out.get("departure") is None:
             out["departure"] = "drive_first"
+        waits = decide == "next_node" and out["when"] == "vehicle_free"
+        if out.get("wait") in (None, "next_event"):  # the default follows the decision
+            out["wait"] = "next_event" if waits else None
         if decide == "dispatch" and out.get("builder") is None:
             out["builder"] = {"rule": "cheapest_insertion"}
         return out
@@ -1051,6 +1064,11 @@ class RoutingDecisions(FrozenModel):
             raise ValueError("`candidates` and `generator` apply to `decide: plan_choice` only")
         if decide not in ("insertion", "plan_choice") and self.departure is not None:
             raise ValueError("`departure` applies to `decide: insertion | plan_choice` only")
+        if self.wait is not None and (decide, when) != ("next_node", "vehicle_free"):
+            raise ValueError(
+                "`wait` applies to `decide: next_node` with `when: vehicle_free` only (the agent "
+                "routes the vehicles)"
+            )
         if decide != "dispatch" and self.builder is not None:
             raise ValueError("`builder` applies to `decide: dispatch` only")
         return self
@@ -1068,6 +1086,65 @@ class RoutingDecisions(FrozenModel):
 
 #: Reserved routing actions (implemented in later milestones).
 RESERVED_ROUTING_ACTIONS: frozenset[str] = frozenset()
+
+
+class LayerRuleRef(FlatPluginModel):
+    """A layer rule, flat in YAML: ``{rule: <name>, **params}``."""
+
+    discriminator: ClassVar[str] = "rule"
+    registry = LAYER_RULES
+
+
+class LayerParams(FrozenModel):
+    """Parameters every decision layer has (ADR 0043); a layer's own parameters subclass it.
+
+    Attributes
+    ----------
+    by
+        Who decides: ``agent``, or a registered layer rule ``{rule: <name>, **params}`` (the agent
+        then sees routing decisions only).
+    when
+        ``vehicle_free``: just before each routing decision of a vehicle. ``start_of_day``: once,
+        before any vehicle moves.
+    """
+
+    by: Literal["agent"] | LayerRuleRef = "agent"
+    when: Literal["vehicle_free", "start_of_day"] = "vehicle_free"
+
+
+class LayersSpec(FrozenModel):
+    """Decision layers keyed by name, in the order they decide: ``{loading: {by: agent}}``."""
+
+    items: FrozenMap[str, FrozenModel] = Field(default_factory=dict)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _keyed(cls, data: Any, handler: Callable[[Any], Any]) -> Any:
+        if isinstance(data, LayersSpec):
+            return data
+        return handler(
+            {"items": _validate_keyed_plugins(DECISION_LAYERS, data or {}, cls.__name__)}
+        )
+
+    @model_serializer(mode="plain")
+    def _out(self) -> dict[str, Any]:
+        return {k: v.model_dump(mode="json") for k, v in self.items.items()}
+
+    def names(self) -> tuple[str, ...]:
+        """Names of the layers, in config order."""
+        return tuple(self.items)
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        # Every layer is a plugin: the schema knows only what all of them share.
+        when = {"enum": ["vehicle_free", "start_of_day"], "default": "vehicle_free"}
+        return {
+            "type": "object",
+            "description": "Your own decision layers, by the name they are registered under",
+            "additionalProperties": {"type": "object", "properties": {"when": when, "by": {}}},
+        }
 
 
 class DecisionsSpec(FrozenModel):
@@ -1091,6 +1168,10 @@ class DecisionsSpec(FrozenModel):
     routing
         Who routes the vehicles, what the agent decides and when (default: the agent picks the
         next node of each vehicle when it is free).
+    layers
+        Your own decisions of another kind, combined with the routing (``next_node``): which
+        parcels a vehicle loads, which customers are outsourced. Each is a registered
+        `fleetgym.DecisionLayer`, with who decides (``by``) and when (``when``).
     commitment
         What a decision fixes: ``next_stop`` (the next destination; planned routes may move
         requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted
@@ -1103,6 +1184,7 @@ class DecisionsSpec(FrozenModel):
 
     requests: RequestDecisions | None = None
     routing: RoutingDecisions = Field(default_factory=RoutingDecisions)
+    layers: LayersSpec = Field(default_factory=LayersSpec)
     commitment: Literal["next_stop", "vehicle", "route", "diversion"] = "next_stop"
     observation: ObservationSpec = Field(
         default_factory=lambda: ObservationSpec.model_validate({"builder": "padded_graph"})
@@ -1136,6 +1218,8 @@ class DecisionsSpec(FrozenModel):
             raise ValueError(
                 "no decision is taken by the agent: give `requests` or `routing` to the agent"
             )
+        if self.layers.items and routing.decide != "next_node":
+            raise ValueError("`layers` need `routing: {decide: next_node, by: agent}`")
         if routing.decide == "ev_route" and requests is not None:
             raise ValueError("the EV module (`routing.decide: ev_route`) has no request decisions")
         if routing.decide == "plan_choice" and (

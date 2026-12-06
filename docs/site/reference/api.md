@@ -29,7 +29,17 @@
    :members: sample, mean, quantile, support
 .. autofunction:: fleetgym.register_constraint
 .. autoclass:: fleetgym.Constraint
-   :members: init_state, mask, check, update, penalty
+   :members: init_state, mask, allow_wait, check, update, penalty
+.. autofunction:: fleetgym.register_decision_layer
+.. autoclass:: fleetgym.DecisionLayer
+   :members: init_state, due, options, apply, restrict, allow_wait, observe
+.. autoclass:: fleetgym.LayerParams
+.. autofunction:: fleetgym.register_layer_rule
+.. autoclass:: fleetgym.LayerRule
+   :members: choose
+.. autofunction:: fleetgym.register_request_sampler
+.. autoclass:: fleetgym.RequestSampler
+   :members: sample
 .. autofunction:: fleetgym.register_recourse
 .. autoclass:: fleetgym.RecourseRule
    :members: serve_first, on_failure, after_service, options

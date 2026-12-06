@@ -34,7 +34,7 @@ from numpy.typing import NDArray
 from pettingzoo import AECEnv, ParallelEnv
 
 from fleetgym.envs.env import FleetGymEnv
-from fleetgym.errors import ConfigError, InfeasibleActionError
+from fleetgym.errors import ConfigError, InfeasibleActionError, NotInScopeError
 from fleetgym.interfaces.observations import (
     GLOBAL_FEATURES,
     NODE_FEATURES,
@@ -79,6 +79,8 @@ class _MultiBase:
                 source=spec.source,
                 key_path="decisions.routing",
             )
+        if spec.decisions.layers.items:
+            raise NotInScopeError("decision layers with the multi-agent API")
         if spec.fleet.sizing == "unlimited" or spec.decisions.epochs != "on_event":
             raise ConfigError(
                 "multi-agent environments need a fixed or limited fleet and "

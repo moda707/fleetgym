@@ -92,7 +92,7 @@ print(
     f"requests: {len(log.of_kind('request'))}, accepted: {len(log.of_kind('accept'))}, "
     f"rejected: {len(log.of_kind('reject'))}, cost: {episode.cost:.1f}"
 )
-release = env.scenario["request.release"]
+release = env.scenario["request.release"][1:]  # one entry per node; entry 0 is the depot
 print("degree of dynamism:", round(degree_of_dynamism(release, 0.0), 2))
 
 # %% [markdown]

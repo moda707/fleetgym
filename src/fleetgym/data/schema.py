@@ -207,7 +207,10 @@ def _fields(raw: Mapping[str, Any], where: str) -> dict[str, FieldSpec]:
             )
         unit = spec.get("unit", "none")
         if unit not in ("time", "distance", "load", "money", "count", "none"):
-            raise InstanceError(f"{where}.{name}.unit: unknown unit {unit!r}")
+            raise InstanceError(
+                f"{where}.{name}.unit: unknown unit {unit!r}; "
+                "use time, distance, load, money, count or none"
+            )
         bounds = {k: spec.get(k) for k in ("min", "max")}
         for key, value in bounds.items():
             if value is not None and not (isinstance(value, int | float) and math.isfinite(value)):
@@ -331,6 +334,7 @@ CORE_SCHEMA = register_schema(
             "shift_start": {"unit": "time", "description": "Start of the working day"},
             "shift_end": {"unit": "time", "description": "End of the working day"},
             "reload_time": {"min": 0, "unit": "time", "description": "Time to reload at the depot"},
+            "wait": {"min": 0, "unit": "time", "description": "Length of one wait of a vehicle"},
             "cutoff": {"min": 0, "unit": "time", "description": "No request arrives after it"},
             "initial_customers": {
                 "type": "int",
@@ -360,6 +364,11 @@ CORE_SCHEMA = register_schema(
             "tw_open": {"unit": "time", "description": "Earliest service start"},
             "tw_close": {"unit": "time", "description": "Latest service start"},
             "deadline": {"unit": "time", "description": "Latest service start before lateness"},
+            "outsourcing_costs": {
+                "min": 0,
+                "unit": "money",
+                "description": "Cost of having a third party serve the customer",
+            },
             "plan_vehicle": {
                 "type": "int",
                 "min": -1,

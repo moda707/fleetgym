@@ -62,6 +62,10 @@ same days (common random numbers).
 hidden: unrevealed demands and travel times, requests that have not arrived, future cancellations
 (conditioned on not having happened yet). A vehicle still on the road keeps its known departure and
 gets a travel time drawn given that it has not arrived yet. Rollout and scenario-based planners must use forks; `clone()` would let them see
-the future. `fleetgym.testing.check_non_anticipativity` verifies, at every epoch, that observations,
+the future. `fleetgym.testing.non_anticipativity.check_non_anticipativity` verifies, at every epoch, that observations,
 masks and info are the same on forks, and `check_policy_non_anticipative` does the same for a
 policy's decisions.
+
+On a recorded day (`arrivals: {process: replay}`) the requests are data, not random, so a fork keeps
+the true future requests. Do not test a planner that samples futures from forks on replayed days: it
+would see them.

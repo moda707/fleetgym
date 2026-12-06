@@ -40,7 +40,7 @@ from fleetgym.network.base import Network
 from fleetgym.plugins import PluginError
 from fleetgym.sim.decisions import Accept, Assign, Decision, OutsourceRequest, Reject, SetPlan
 from fleetgym.sim.engine import Epoch, Simulator, Transition, instance_plans
-from fleetgym.sim.events import Event, EventKind
+from fleetgym.sim.events import EXOGENOUS, Event, EventKind
 from fleetgym.sim.info_state import DEPOT, after_breaks
 from fleetgym.sim.plan_generators import PlanGenerator, make_plan_generator
 from fleetgym.sim.routing_rules import (
@@ -569,19 +569,6 @@ class PlannedRoutingSimulator(Simulator):
         )
         return True
 
-    def _outsourcing_cost(self, node: int) -> float:
-        value = np.asarray(self.problem.value("constraints.outsourcing.value"), dtype=float)
-        if value.ndim == 0:
-            return float(value)
-        if node >= value.size:
-            raise ConfigError(
-                "outsourcing costs from the instance cover only its own customers; give a number "
-                "for dynamic requests",
-                source=self.problem.spec.source,
-                key_path="constraints.outsourcing.value",
-            )
-        return float(value[node])
-
     def _anchor(self, v: VehicleState) -> Anchor:
         now = self.state.time
         if v.status in (VehicleStatus.TRAVELING, VehicleStatus.SERVING):
@@ -822,9 +809,8 @@ class PlannedRoutingSimulator(Simulator):
         """
         import heapq
 
-        exogenous = (EventKind.REQUEST_ARRIVAL, EventKind.OVERFLOW_ARRIVAL, EventKind.CANCELLATION)
         queue = self.state.queue
-        queue.heap = [e for e in queue.heap if e.kind not in exogenous]
+        queue.heap = [e for e in queue.heap if e.kind not in EXOGENOUS]
         heapq.heapify(queue.heap)
         status = self.state.request_status
         future = status == RequestStatus.NOT_RELEASED

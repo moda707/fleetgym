@@ -124,7 +124,10 @@ class Registry[T]:
             return self._entries[name]
         except KeyError:
             known = ", ".join(sorted(self._entries)) or "none"
-            raise PluginError(f"unknown {self.kind} {name!r}; known: {known}") from None
+            raise PluginError(
+                f"unknown {self.kind} {name!r}; known: {known}. Your own must be registered first: "
+                "import the module that does it (command line: `--plugins FILE`)"
+            ) from None
 
     def names(self) -> tuple[str, ...]:
         """Return all registered names, sorted."""

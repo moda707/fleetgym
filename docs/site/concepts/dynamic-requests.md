@@ -41,6 +41,20 @@ per_customer}` lets each customer call with its own probability in its own part 
 node keeps the node as its **site**: travel uses the site (so matrix networks work), the instance's
 node fields apply, and two requests at one site stay two requests (two slots).
 
+## Where the goods are
+
+A request of the day is served **where it is**, like a service call or a pickup. A vehicle that is
+already on the road may serve a request released after it left the depot, also with
+`fleet: {multi_trip: true}`: a return to the depot restores capacity, it does not load particular
+orders.
+
+```{warning}
+In **same-day delivery** the ordered goods wait at the depot, so a vehicle must come back to load them.
+Without that rule the spec is valid and the validator accepts the episodes, but they solve an easier
+problem. Add the rule as a decision layer ({doc}`../guides/decision-layers` has it as its main example).
+With `dispatch`, routes leave the depot after their requests are released, so the rule holds by itself.
+```
+
 ## Who decides, and when
 
 Each decision is written with what is decided (`decide`), who decides (`by`: the agent or a rule)
@@ -54,8 +68,14 @@ and when (`when`); {doc}`../guides/write-your-yaml` (step 7) has an example of e
   in Ulmer et al.; at once while a vehicle waits with nothing planned).
 - **Routing decisions** (`routing: {decide: next_node, by: agent, when: vehicle_free}`, no
   `requests`): requests are accepted automatically and become customers the vehicles can choose.
-  A vehicle may also **wait** until the next event, return to the depot to reload and leave again,
-  or end its route at the depot while another vehicle is still working.
+  A vehicle may also **wait**, return to the depot to reload and leave again, or end its route at
+  the depot while another vehicle is still working. By default a wait ends at the next event (a
+  request arrives or cancels, another vehicle arrives or finishes a service), at the end of the
+  arrival window, or when the vehicle must leave to be back in time, whichever is first. With
+  `wait: 10` it lasts exactly 10 time units. With `fleet: {multi_trip: false}` a return to the depot
+  ends the route.
+- **Your own decisions** (`layers`): which parcels to load, whom to outsource
+  ({doc}`../guides/decision-layers`).
 
 ```yaml
 # base: DVRP-v1

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -19,6 +19,9 @@ from numpy.typing import NDArray
 from fleetgym.network.base import Network
 from fleetgym.sim.state import RequestStatus, SimState, VehicleState, VehicleStatus
 from fleetgym.spec.binding import BoundProblem
+
+if TYPE_CHECKING:
+    from fleetgym.sim.layers import DecisionLayer
 
 __all__ = ["DEPOT", "InformationState", "TimingRules", "after_breaks"]
 
@@ -83,8 +86,10 @@ class InformationState:
         timing: TimingRules,
         forecasts: Mapping[str, NDArray[np.float64]] | None = None,
         context: Mapping[str, NDArray[np.float64]] | None = None,
+        layers: Sequence[DecisionLayer] = (),
     ) -> None:
         self.problem = problem
+        self._layers = tuple(layers)
         self._context = dict(context or {})
         self.network = network
         self._state = state
@@ -165,6 +170,29 @@ class InformationState:
     def vehicle(self, index: int) -> VehicleState:
         """State of vehicle ``index`` (read only)."""
         return self._state.vehicles[index]
+
+    @property
+    def release_times(self) -> NDArray[np.float64]:
+        """When each request became known (NaN: not yet, or the depot)."""
+        n = self.n_nodes
+        start = self.problem.shift[0] if self.problem.shift is not None else 0.0
+        release = np.array(self.problem.instance.extra.get("_release", np.full(n, start)), float)
+        hidden = (RequestStatus.NOT_RELEASED, RequestStatus.NOT_A_REQUEST)
+        release[np.isin(self._state.request_status, hidden)] = np.nan
+        return release
+
+    def layer(self, name: str) -> Any:
+        """State of decision layer ``name`` (read only)."""
+        return self._state.layers[name]
+
+    def layer_features(self, vehicle: int | None) -> NDArray[np.float32]:
+        """What each layer shows about each node (`DecisionLayer.observe`), one column each."""
+        out = np.zeros((self.n_nodes, len(self._layers)), dtype=np.float32)
+        for k, layer in enumerate(self._layers):
+            values = layer.observe(self._state.layers[layer.name], self, vehicle)
+            if values is not None:
+                out[:, k] = values
+        return out
 
     def committed(self, index: int) -> tuple[int, ...]:
         """Stops of vehicle ``index`` that can no longer change.

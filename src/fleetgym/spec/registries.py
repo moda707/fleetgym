@@ -31,9 +31,11 @@ __all__ = [
     "ARRIVAL_PROCESSES",
     "CONSTRAINTS",
     "COST_COMPONENTS",
+    "DECISION_LAYERS",
     "DISTRIBUTIONS",
     "FAILURE_TYPES",
     "INTERFACES",
+    "LAYER_RULES",
     "NETWORKS",
     "OBSERVATIONS",
     "PLAN_GENERATORS",
@@ -83,6 +85,9 @@ REQUEST_RULES: Registry[PluginEntry] = Registry("request rule")
 REQUEST_SAMPLERS: Registry[PluginEntry] = Registry("request sampler")
 PLAN_GENERATORS: Registry[PluginEntry] = Registry("plan generator")
 OBSERVATIONS: Registry[PluginEntry] = Registry("observation builder")
+#: Users' decision layers (``decisions.layers.<name>``, ADR 0043) and the rules for them.
+DECISION_LAYERS: Registry[PluginEntry] = Registry("decision layer")
+LAYER_RULES: Registry[PluginEntry] = Registry("layer rule")
 
 #: Uncertainty source names (``uncertainty.<source>``). The params model is unused (empty).
 UNCERTAINTY_SOURCES: Registry[PluginEntry] = Registry("uncertainty source")

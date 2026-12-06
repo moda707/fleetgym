@@ -23,7 +23,11 @@ def _released(release: ArrayLike) -> np.ndarray:
 
 
 def degree_of_dynamism(release: ArrayLike, start: float) -> float:
-    """Share of requests released after ``start`` (0 without requests)."""
+    """Share of requests released after ``start`` (0 without requests).
+
+    ``release`` has one entry per request. A scenario's ``request.release`` has one per node, so
+    leave out the depot: ``scenario["request.release"][1:]``.
+    """
     times = _released(release)
     return float(np.mean(times > start)) if times.size else 0.0
 

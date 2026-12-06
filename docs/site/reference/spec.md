@@ -14,6 +14,7 @@ Keys left out take their default.
 | `uncertainty.service_time.*` | `service_times` |
 | `constraints.route_duration.max` | `max_route_duration` |
 | `fleet.reload_time` | `reload_time` |
+| `decisions.routing.wait` | `wait` |
 | `constraints.outsourcing.value` | `outsourcing_costs` |
 | `constraints.time_windows.breaks` | `service_breaks` |
 | `dynamics.request_class.location.data` | `customer_coords` |
@@ -30,7 +31,7 @@ Keys left out take their default.
 | `constraints` | mapping, see [constraints](#keyed-constraints) | (empty) | Constraints by name (capacity, time windows, route duration, outsourcing, your own). |
 | `uncertainty` | mapping, see [uncertainty](#keyed-uncertainty) | (empty) | Uncertain parameters by source (``demand``, ``service_time``, ``travel_time``): their distribution and when they are revealed. Absent: everything is known. |
 | `dynamics` | mapping with `arrivals`, `request_class`, `cutoff`, `cancellations`, `max_requests`, `overflow`, `initial_requests`, `initial_infeasible` (optional) | none | Requests released during the day. Absent: every request is known at the start. |
-| `decisions` | mapping with `requests`, `routing`, `commitment`, `observation` | see the section below | When decisions are taken, who takes which (the agent or a rule) and what they commit. |
+| `decisions` | mapping with `requests`, `routing`, `layers`, `commitment`, `observation` | see the section below | When decisions are taken, who takes which (the agent or a rule) and what they commit. |
 | `recourse` | mapping, see [recourse](#keyed-recourse) | (empty) | What happens on a failure (``capacity_failure``), by failure type. |
 | `objective` | mapping, see [objective](#keyed-objective) | required | Weighted cost components, or a lexicographic order. |
 | `agents` | mapping with `mode`, `api`, `reward`, `reward_mix`, `conflict` | `{mode: single, api: aec, reward: global, conflict: priority}` | Single agent, or one agent per vehicle. |
@@ -86,7 +87,7 @@ The fleet: vehicle types, sizing mode and shift.
 | `sizing` | `fixed` \| `limited` \| `unlimited` | `unlimited` | ``fixed``: exactly ``count`` vehicles per type are available. ``limited``: at most ``count`` may be used. ``unlimited``: as many as needed. |
 | `types` | list of mapping with `name`, `capacity`, `count`, `fixed_cost` | (empty) | ``from_instance`` (the default): the instance's ``vehicle_types`` (capacity, count, fixed cost). Or explicit types, for quick experiments. |
 | `shift` | list of number or `from_instance` (optional) | none | Start and end of the working day: two numbers, ``from_instance`` (the instance's ``shift_start``, 0 if absent, and ``shift_end``), or ``None`` for no shift limits. |
-| `multi_trip` | true/false | `False` | A vehicle that returns to the depot during the day reloads and its route goes on (it may leave again); a full vehicle may only go to the depot. Without it, returning to the depot ends the route (recourse trips excepted). |
+| `multi_trip` | true/false (optional) | none | A vehicle that returns to the depot during the day reloads and its route goes on (it may leave again); a full vehicle may only go to the depot. ``false``: returning to the depot ends the route (recourse trips excepted). Not given: ``false``, except that vehicles the agent routes reload when requests arrive during the day (ADR 0015). |
 | `reload_time` | number >= 0 or `from_instance` or `{from_instance: <field>}` (optional) | none | Time a reload at the depot takes: a number, or ``from_instance`` (the instance's global ``reload_time``). ``None``: reloading is instantaneous. |
 | `end_route` | `anytime` \| `when_nothing_reachable` | `anytime` | ``anytime``: a vehicle at the depot may end its day whenever it wants. ``when_nothing_reachable``: only when no customer is feasible for it. |
 
@@ -170,7 +171,8 @@ A decision epoch is any moment a decision of the agent falls due; its kind (``re
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
 | `requests` | mapping with `decide`, `by`, `when`, `period` (optional) | none | Decisions on released requests; absent: every released request is accepted (the routing decides whether it is served). |
-| `routing` | mapping with `decide`, `by`, `when`, `period`, `candidates`, `generator`, `builder`, `departure` | `{decide: next_node, by: agent, when: vehicle_free}` | Who routes the vehicles, what the agent decides and when (default: the agent picks the next node of each vehicle when it is free). |
+| `routing` | mapping with `decide`, `by`, `when`, `period`, `candidates`, `generator`, `builder`, `departure`, `wait` | see the section below | Who routes the vehicles, what the agent decides and when (default: the agent picks the next node of each vehicle when it is free). |
+| `layers` | mapping from the names of your layers to `by`, `when` and their own parameters | (empty) | Your own decisions of another kind, combined with the routing (``next_node``): which parcels a vehicle loads, which customers are outsourced. Each is a registered `fleetgym.DecisionLayer`, with who decides (``by``) and when (``when``). |
 | `commitment` | `next_stop` \| `vehicle` \| `route` \| `diversion` | `next_stop` | What a decision fixes: ``next_stop`` (the next destination; planned routes may move requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted for: required by ``decide: assign`` with agent routing, optional with planned routing), ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV module's en-route changes). |
 | `observation` | `{builder: <name>, ...}`, see [observation builder](#catalogue-observation-builders) | `{builder: padded_graph}` | Observation builder (``padded_graph`` by default; custom builders: ADR 0032). |
 
@@ -201,6 +203,17 @@ How vehicles are routed (ADR 0028, 0036).
 | `generator` | `{name: <name>, ...}`, see [plan generator](#catalogue-plan-generators) (optional) | none | ``plan_choice`` only: the plan generator (default ``cheapest_insertions``). |
 | `builder` | `{rule: <name>, ...}`, see [routing rule](#catalogue-routing-rules) (optional) | none | ``dispatch`` only: the routing rule that builds routes from the dispatched requests (default ``cheapest_insertion``). |
 | `departure` | `drive_first` \| `wait_first` (optional) | none | Planned routes (``insertion``, ``plan_choice``) only: when a vehicle leaves for the next stop of its plan. ``drive_first`` (the default): at once, waiting there for the window to open. ``wait_first``: it waits where it is and leaves just in time for the start of service, so the rest of its plan stays open to change for longer. |
+| `wait` | `next_event` or number > 0 or `from_instance` or `{from_instance: <field>}` (optional) | none | ``next_node`` with requests of the day: what the wait action does. ``next_event`` (the default): the vehicle is asked again when something happens (a request arrives or cancels, another vehicle arrives or finishes a service). A number: it waits exactly that long, then decides again; to wait longer, it waits again. ``from_instance``: the instance's ``wait``. Limits on waiting are custom constraints (``Constraint.allow_wait``). |
+
+(layerparams)=
+### decisions.layers.<name>
+
+Parameters every decision layer has (ADR 0043); a layer's own parameters subclass it.
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `by` | `agent` or `{rule: <name>, ...}`, a layer rule of your own | `agent` | Who decides: ``agent``, or a registered layer rule ``{rule: <name>, **params}`` (the agent then sees routing decisions only). |
+| `when` | `vehicle_free` \| `start_of_day` | `vehicle_free` | ``vehicle_free``: just before each routing decision of a vehicle. ``start_of_day``: once, before any vehicle moves. |
 
 (keyed-recourse)=
 ## recourse

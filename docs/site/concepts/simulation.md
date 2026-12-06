@@ -21,6 +21,7 @@ kinds. What an action means follows from `decisions`:
 | `requests: {decide: accept_reject, by: agent}`, routing by a rule | reject, accept or outsource the request that just arrived | `Discrete(3)` |
 | `requests: {decide: assign, by: agent}`, routing by a rule | the vehicle for the request that just arrived, or reject | `Discrete(V + 1)` |
 | `requests` and `routing: {decide: next_node}` both by the agent | at `requests` epochs the request decision, at `routing` epochs the next node | `Discrete` of the larger part |
+| `layers: {<name>: {by: agent}}` with `routing: {decide: next_node}` | at the layer's epochs one of its options (a node, or 0 for "done"), then the next node | as without the layer |
 | `routing: {decide: plan_choice, candidates: K}` | keep the current plans (reject) or adopt one of K proposed plans | `Discrete(K + 1)` |
 | `routing: {decide: dispatch}` | which pending requests leave now | `MultiBinary(max_nodes)` (masks in pairs) |
 
@@ -32,13 +33,16 @@ classical construction setting of neural combinatorial optimization). With `when
 all vehicles move concurrently and decide when they become free. With `when: periodic` decisions
 fall every `period` time units.
 
+Everything that happens at one moment is processed before a decision at that moment: requests that
+arrive together are known together.
+
 ## What the agent sees
 
 Constraints, masks and observations read the simulator only through an **information state**: what
 is known now. Unrevealed values appear as forecasts, and the observation says which values are known.
 A mask allows exactly the actions that keep the plan feasible given what is known, including the
 return to the depot; under uncertainty an allowed action can still fail later, and recourse handles
-that.
+that. {doc}`../reference/state` lists everything a policy or plugin can read.
 
 ## Rewards
 

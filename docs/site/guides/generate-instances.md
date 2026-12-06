@@ -103,6 +103,16 @@ recorded day, `dynamics` returns `{"requests": {"release": [...], "site": [...]}
 
 ## Transform a benchmark
 
+Read a benchmark file with `read_instance(fetch(collection, name))`. The file is downloaded once and
+checked:
+
+```python
+from fleetgym.data import read_instance
+from fleetgym.data.download import fetch
+
+r101 = read_instance(fetch("solomon/100", "r101"))
+```
+
 A paper often changes a benchmark: Solomon's instances with another capacity, a shift and random
 travel times (Taş et al. 2012). `read` returns the benchmark instance; every hook keeps the read
 instance's values unless you override it:

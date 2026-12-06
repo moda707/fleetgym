@@ -12,4 +12,7 @@
 | `fleetgym eval <env> --model DIR \| --baseline NAME` | evaluate on fixed test scenarios |
 | `fleetgym render <env> --policy --seed --out` | save the map and Gantt figure (`fleetgym[viz]`) |
 
+Every command takes `--plugins FILE`: a Python file that registers your own constraints, layers,
+distributions or instance schemas, run before the config is read.
+
 `fleetgym <command> --help` lists every option.

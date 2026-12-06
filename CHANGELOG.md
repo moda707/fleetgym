@@ -6,7 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+- From three cold-start rebuilds of papers (M24): the guide "Your own decision layers", the page "What
+  policies and plugins can read", same-day delivery, how long a wait lasts, which events reach a custom
+  constraint, forks of replayed days, a worked request sampler, reading benchmark files. Corrected: a
+  child's `objective` replaces the parent's (the guide said it merges). Example 03 no longer counts the
+  depot in the degree of dynamism.
+
+### Fixed
+- `fleet.multi_trip: false` holds with requests of the day and agent routing (it was ignored).
+- Requests that arrive at the same moment are all known before a vehicle decides.
+- `NearestNeighbor`, `CheapestInsertion` and `PyVRPReoptimization` work when the agent decides requests
+  and routes.
+
 ### Added
+- Decision layers (ADR 0043): decisions of your own combined with the routing, by the agent or a rule,
+  before a vehicle moves or once at the start of the day. Example 23: loading parcels, outsourcing.
+- `decisions.routing.wait`: a wait of a fixed length; `Constraint.allow_wait` for limits on waiting.
+- `--plugins FILE` for every command; `info.release_times`; the core instance fields `wait` and
+  `outsourcing_costs`.
 - Partially dynamic VRPTW of Bent and Van Hentenryck (M23): preset `bent2004-dvrptw` and example 20;
   `scripts/replicate_bent2004.py` compares its greedy algorithm with the paper's tables.
 - VRP with weather-dependent demands and travel costs of Iklassov et al. (M23): preset

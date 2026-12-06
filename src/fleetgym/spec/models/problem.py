@@ -322,6 +322,8 @@ class ProblemSpec(FrozenModel):
     def _cross_section_rules(self) -> ProblemSpec:
         if self.decisions.epochs == "sequential" and self.dynamics is not None:
             raise ValueError("`routing.when: sequential` is only allowed without `dynamics`")
+        if self.decisions.routing.wait not in (None, "next_event") and self.dynamics is None:
+            raise ValueError("`routing.wait` needs requests of the day (`dynamics`)")
         reserved = self.reserved_features()
         if reserved and self.meta.status != "planned":
             raise ValueError(

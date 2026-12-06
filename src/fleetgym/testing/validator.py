@@ -258,6 +258,9 @@ def validate(
     decides = planned or agent_requests
     vehicle_bound = spec.decisions.commitment == "vehicle"
     dynamic = spec.dynamics is not None
+    # Custom decision layers (ADR 0043): their own rules are not known here; what they close is.
+    layers = {name: getattr(p, "when", None) for name, p in spec.decisions.layers.items.items()}
+    closed: set[int] = set()
     mandatory = (
         decides and spec.dynamics is not None and spec.dynamics.initial_requests == "mandatory"
     )
@@ -380,6 +383,7 @@ def validate(
     )
     split = rule == "split"
     multi_trip = spec.fleet.multi_trip  # depot trips during the day reload (ADR 0023)
+    one_trip = multi_trip is False  # not given: agent-routed vehicles of a dynamic day reload
     reload_time = (
         float(problem.value("fleet.reload_time")) if spec.fleet.reload_time is not None else 0.0
     )
@@ -829,6 +833,8 @@ def validate(
                 fail("restock", f"vehicle {row['vehicle']} restocks away from the depot", row)
             if multi_trip and not v.restock_trip and v.come_back_to is None and not dynamic:
                 fail("restock", f"vehicle {row['vehicle']} restocks on a trip that ended", row)
+            if one_trip and v.come_back_to is None:
+                fail("restock", f"vehicle {row['vehicle']} reloads with `multi_trip: false`", row)
             v.restock_trip = False
             if not _close(row.get("value", 0.0) or 0.0, reload_time, tol):
                 fail("restock", f"reload took {row.get('value')}, expected {reload_time}", row)
@@ -839,6 +845,33 @@ def validate(
             v.last_completed_full = False
             if v.come_back_to is not None:
                 v.must_go, v.come_back_to = v.come_back_to, None
+        elif kind == "layer":
+            name = row.get("component")
+            if name not in layers:
+                fail("layer", f"the spec has no decision layer {name!r}", row)
+            elif layers[name] == "start_of_day" and any(
+                w.route_start is not None for w in vehicles.values()
+            ):
+                fail("layer", f"the {name} layer decides after a vehicle left", row)
+            elif layers[name] == "vehicle_free":
+                v = vehicle_of(row)
+                if v is not None and (v.in_transit is not None or v.service is not None):
+                    fail("layer", f"the {name} layer decides for a busy vehicle", row)
+        elif kind in ("reject", "outsource") and row.get("component") == "layer":
+            node = row["node"]
+            open_now = (node in released or not dynamic) and node not in cancelled
+            on_the_way = any(w.in_transit == node for w in vehicles.values())
+            if not layers or not open_now or on_the_way or node in started or node in closed:
+                fail("layer", f"a layer closes request {node}, which is not open", row)
+            closed.add(node)
+            completed[node] = -1
+            if kind == "reject":
+                charge("rejected", 1.0)
+            else:
+                cost = _at(problem.value("constraints.outsourcing.value"), node)
+                if not _close(row.get("amount", math.nan), cost, tol):
+                    fail("outsource", f"logged cost {row.get('amount')}, expected {cost}", row)
+                charge("outsourcing", cost)
         elif kind == "outsource" and row.get("component") == "request":
             node = row["node"]
             if node not in released or node in decided:

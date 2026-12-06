@@ -26,15 +26,15 @@ recourse:
 | `uncertainty` | which parameters are random and when they are revealed (the distribution: the instance's, or given here) |
 | `dynamics` | requests arriving during the day: arrival process, request class, cutoff |
 | `recourse` | what happens when revealed information makes planned service impossible |
-| `decisions` | when decisions are taken (`on_event`, `sequential`), and who takes which: `requests` (accept, reject, assign), `routing` (the agent's `next_node`, or a rule), `commitment` |
+| `decisions` | what is decided, by whom and when: `requests` (accept, reject, assign), `routing` (the agent's `next_node`, or a rule), `layers` (your own decisions), `commitment` |
 | `objective` | weighted cost components, or a lexicographic order |
 | `agents` | single or multi-agent, reward sharing, conflict rules |
 
 ## Rules worth knowing
 
-- **Merging** (`extends`): maps merge deeply, constraints merge by name, `null` removes a key (the
+- **Merging** (`extends`, an ID or the path of a YAML file): maps merge deeply, constraints merge by name, `null` removes a key (the
   default applies), changing a discriminator (`dist`, `type`, `rule`, ...) replaces the whole
-  subtree, and `meta` is never inherited.
+  subtree, `objective` replaces the parent's as a whole, and `meta` is never inherited.
 - **Instance values**: `from_instance` reads a value from the instance (a schema field, or derived
   values such as the depot's closing time), with a documented default key per field, or
   `{from_instance: key}`.

@@ -17,6 +17,7 @@ __all__ = [
     "Dispatch",
     "DispatchRequests",
     "EndRoute",
+    "LayerChoice",
     "OutsourceRequest",
     "RecourseChoice",
     "Reject",
@@ -93,6 +94,15 @@ class Wait:
 
 
 @dataclass(frozen=True)
+class LayerChoice:
+    """Option ``action`` of decision layer ``layer`` (``vehicle``: none at the start of the day)."""
+
+    layer: str
+    vehicle: int | None
+    action: int
+
+
+@dataclass(frozen=True)
 class DispatchRequests:
     """Dispatch ``nodes`` now; the builder routes them on new vehicles (``dispatch``)."""
 
@@ -121,4 +131,5 @@ Decision = (
     | OutsourceRequest
     | SetPlan
     | DispatchRequests
+    | LayerChoice
 )

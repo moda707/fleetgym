@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import IntEnum
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -61,7 +62,8 @@ class VehicleState:
     node
         Current node; while traveling, the destination.
     time
-        Time the vehicle became (or becomes) available at ``node``.
+        When the vehicle became available at ``node``; while it travels, its (expected) arrival;
+        during a service, when the service started (not when it ends).
     load
         Demand delivered on the current route.
     route
@@ -81,7 +83,9 @@ class VehicleState:
     plan
         Accepted customers still to visit after the current destination (planned routing).
     waiting
-        Waiting for the next event (``next_node`` with dynamic requests).
+        Waiting (``next_node`` with dynamic requests): for the next event, or a fixed time.
+    waits
+        Waits in a row since the vehicle last moved.
     reload_due
         Reload time owed before the next departure from the depot (``fleet.reload_time``): a
         reload happens only if the vehicle leaves again.
@@ -107,6 +111,7 @@ class VehicleState:
     late_start: float | None = None
     plan: list[int] = field(default_factory=list)
     waiting: bool = False
+    waits: int = 0
     reload_due: float = 0.0
     in_transit: tuple[int, float] | None = None
 
@@ -146,6 +151,10 @@ class SimState:
         serve it.
     candidates
         The candidate plans offered at the current request epoch (``plan_choice``, ADR 0029).
+    layers
+        State of each decision layer, by name (ADR 0043).
+    day_started
+        The layers decided at the start of the day are done.
     total_costs
         Costs realized since the start of the episode, by component.
     remaining_demand
@@ -180,6 +189,8 @@ class SimState:
     request_queue: list[int] = field(default_factory=list)
     assigned_to: NDArray[np.int64] = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
     candidates: list[tuple[tuple[int, ...], ...]] = field(default_factory=list)
+    layers: dict[str, Any] = field(default_factory=dict)
+    day_started: bool = False
 
     def add_cost(self, component: str, amount: float, vehicle: int | None = None) -> None:
         """Record a realized cost (zero amounts are ignored), attributed to ``vehicle`` if given."""
