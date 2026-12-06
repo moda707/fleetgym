@@ -4,7 +4,8 @@
 * ``constraints`` merges by name (it is a map keyed by constraint name).
 * ``null`` in the child deletes the inherited key, so the default applies.
 * If a child map changes a discriminator (``dist``, ``type``, ``process``, ``model``,
-  ``function``, ``rule``), the subtree is replaced instead of merged. A recourse rule written as
+  ``function``, ``rule``, or a request class's ``sample``, ``attributes`` when not written), the
+  subtree is replaced instead of merged. A recourse rule written as
   ``rule`` in one and ``remainder`` in the other (two spellings of one choice) is replaced too.
 * ``objective`` is always replaced, never merged.
 * ``decisions`` written in the other form than the parent's (the ``interface:`` shorthand or the
@@ -40,10 +41,15 @@ def drop_nulls(value: Any) -> Any:
 
 #: Keys that name the same choice in two spellings (a recourse rule: ``rule`` or ``remainder``).
 EQUIVALENT_DISCRIMINATORS = (("rule", "remainder"),)
+#: Discriminators with an implicit value when a map leaves them out (a request class without
+#: ``sample`` samples ``attributes``).
+IMPLICIT_DISCRIMINATORS = (("sample", "attributes"),)
 
 
 def _changes_discriminator(parent: Mapping[str, Any], child: Mapping[str, Any]) -> bool:
     if any(d in parent and d in child and parent[d] != child[d] for d in DISCRIMINATORS):
+        return True
+    if any(d in child and parent.get(d, v) != child[d] for d, v in IMPLICIT_DISCRIMINATORS):
         return True
     for group in EQUIVALENT_DISCRIMINATORS:
         parent_keys = {k for k in group if k in parent}

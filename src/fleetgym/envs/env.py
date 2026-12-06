@@ -43,7 +43,11 @@ from fleetgym.spec.binding import (
 )
 from fleetgym.spec.models import CollectionSource, FilesSource, ProblemSpec
 from fleetgym.spec.models.sections import INTERFACES_NEEDING_ROUTING
-from fleetgym.uncertainty.requests import resample_future_requests, sample_requests
+from fleetgym.uncertainty.requests import (
+    needs_travel_times,
+    resample_future_requests,
+    sample_requests,
+)
 from fleetgym.uncertainty.sampling import resample_unrevealed, sample_scenario
 from fleetgym.uncertainty.scenario import Scenario, episode_instance
 from fleetgym.uncertainty.streams import StreamFactory
@@ -429,7 +433,9 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             )
             scenario = sample_scenario(base_problem, self._episode_seed, distances=distances)
         elif scenario is None and self.spec_.dynamics is not None:
-            values = sample_requests(base_problem, self._episode_seed)
+            values = sample_requests(
+                base_problem, self._episode_seed, travel_times=self._travel_times(base_problem)
+            )
             scenario = Scenario(
                 base_problem.spec_hash, base_problem.instance_hash, values, seed=self._episode_seed
             )
@@ -807,7 +813,12 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         now = sim.state.time
         cancelled = sim.state.request_status == RequestStatus.CANCELLED
         values = resample_future_requests(
-            self._base_problem, dict(sim.scenario.values), now, seed, cancelled
+            self._base_problem,
+            dict(sim.scenario.values),
+            now,
+            seed,
+            cancelled,
+            travel_times=self._travel_times(self._base_problem),
         )
         base = self._base_problem
         scenario = Scenario(base.spec_hash, base.instance_hash, values)
@@ -836,6 +847,12 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         if self.spec_.decisions.interface in (*INTERFACES_NEEDING_ROUTING, "plan_choice"):
             return PlannedRoutingSimulator
         return Simulator
+
+    def _travel_times(self, problem: BoundProblem) -> NDArray[np.float64] | None:
+        """The base instance's travel times, when sampling the requests needs them."""
+        if not needs_travel_times(problem):
+            return None
+        return np.asarray(self._network_for(problem).time_matrix(), dtype=float)
 
     def _network_for(self, problem: BoundProblem) -> Network:
         key = problem.instance_hash

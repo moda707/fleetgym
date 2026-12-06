@@ -29,13 +29,16 @@ from collections.abc import Mapping
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy import stats
 
 from fleetgym.errors import ConfigError, FleetGymError
 from fleetgym.spec.binding import BoundProblem
-from fleetgym.spec.models import DistSpec, ProblemSpec
+from fleetgym.spec.models import ProblemSpec
 from fleetgym.uncertainty.arrivals import ARRIVAL_CLASSES, ArrivalProcess
-from fleetgym.uncertainty.distributions import normal_mixture_points
+from fleetgym.uncertainty.request_samplers import (
+    REQUEST_KEYS,
+    REQUEST_SAMPLER_CLASSES,
+    RequestSampler,
+)
 from fleetgym.uncertainty.sampling import distribution_at
 from fleetgym.uncertainty.streams import StreamFactory
 
@@ -43,6 +46,9 @@ __all__ = [
     "RequestOverflowError",
     "arrival_process",
     "arrival_window",
+    "needs_travel_times",
+    "replay_table",
+    "request_sampler",
     "resample_future_requests",
     "sample_requests",
 ]
@@ -99,81 +105,205 @@ def arrival_window(problem: BoundProblem) -> tuple[float, float]:
     return start, min(ends)
 
 
-def _points(
-    problem: BoundProblem, dist: DistSpec, rng: np.random.Generator, size: int
-) -> NDArray[np.float64]:
-    spec = problem.spec
-    path = "dynamics.request_class.location"
-    params = dist.params.model_dump()
-
-    def param(name: str) -> object:
-        # A field reference is resolved by binding; a literal is the distribution's own value
-        # (the distribution may come from the instance, where the spec has no such path).
-        key = f"{path}.{name}"
-        return problem.refs[key] if key in problem.refs else params[name]
-
-    if dist.name == "kde":
-        data = np.asarray(param("data"), dtype=float)
-        if data.ndim != 2 or data.shape[1] != 2:
-            raise _error(spec, f"{path}.data", "location data must be (x, y) points")
-        if size == 0:
-            return np.zeros((0, 2))
-        kde = stats.gaussian_kde(data.T, bw_method=params.get("bandwidth", "scott"))
-        return np.asarray(kde.resample(size, seed=rng).T, dtype=float)
-    if dist.name == "uniform":
-        low = float(param("low"))  # pyright: ignore[reportArgumentType]
-        high = float(param("high"))  # pyright: ignore[reportArgumentType]
-        return rng.uniform(low, high, size=(size, 2))
-    if dist.name == "normal_mixture":
-        if len(params["centers"][0]) != 2:
-            raise _error(spec, f"{path}.centers", "location centers must be (x, y) points")
-        return normal_mixture_points(params, rng, size)
-    raise _error(
-        spec,
-        path,
-        f"locations need a `kde`, `uniform` or `normal_mixture` distribution, not {dist.name!r}",
-    )
-
-
-def _scalar(
-    problem: BoundProblem, attr: str, rng: np.random.Generator, size: int
-) -> NDArray[np.float64]:
-    spec = problem.spec
+def request_sampler(problem: BoundProblem) -> RequestSampler:
+    """The configured request sampler, built from its (bound) parameters."""
     assert problem.dynamics is not None
-    dist = getattr(problem.dynamics.request_class, attr)
-    if dist is None:
-        return np.zeros(size)
-    path = f"dynamics.request_class.{attr}"
-    values = distribution_at(problem, path, dist).sample(rng, size)
-    if np.any(~np.isfinite(values) | (values < 0)):
-        raise _error(spec, path, f"{attr} must be finite and non-negative; check the distribution")
-    return values
+    rc = problem.dynamics.request_class
+    return REQUEST_SAMPLER_CLASSES.get(rc.name)(rc.params)
 
 
-def sample_requests(problem: BoundProblem, seed: int) -> dict[str, NDArray[np.float64]]:
+def needs_travel_times(problem: BoundProblem) -> bool:
+    """True if sampling the requests needs the base instance's travel times."""
+    if problem.dynamics is None or _replay(problem):
+        return False
+    return request_sampler(problem).needs_travel_times
+
+
+def _replay(problem: BoundProblem) -> bool:
+    assert problem.dynamics is not None
+    arrivals = problem.dynamics.arrivals
+    return arrivals is not None and arrivals.name == "replay"
+
+
+#: Columns of a replay table (``distributions.requests``); the rest default to the site's values.
+REPLAY_COLUMNS = ("release", "site", "demand", "service_time", "tw_open", "tw_close")
+
+
+def replay_table(problem: BoundProblem) -> dict[str, NDArray[np.float64]]:
+    """The instance's request table, sorted by release, with every column filled.
+
+    Raises
+    ------
+    ConfigError
+        If the instance has no table, a column is unknown or of the wrong length, a site is not a
+        customer node, or the spec also gives request attributes.
+    """
+    spec, instance = problem.spec, problem.instance
+    path = "dynamics.arrivals"
+    assert spec.dynamics is not None
+    rc = spec.dynamics.request_class
+    if rc.name != "attributes" or any(v is not None for v in rc.params.model_dump().values()):
+        raise _error(
+            spec, "dynamics.request_class", "`replay` takes the request attributes from the table"
+        )
+    raw = instance.distributions.get("requests")
+    if not isinstance(raw, Mapping) or "release" not in raw or "site" not in raw:
+        raise _error(
+            spec,
+            path,
+            f"`replay` needs instance {instance.name!r} to have `distributions.requests` with "
+            "`release` and `site` columns",
+        )
+    unknown = sorted(set(raw) - set(REPLAY_COLUMNS))
+    if unknown:
+        raise _error(spec, path, f"unknown replay columns {unknown}; known: {list(REPLAY_COLUMNS)}")
+    release = np.asarray(raw["release"], dtype=float)
+    sites = np.asarray(raw["site"], dtype=float)
+    if release.ndim != 1 or np.any(~np.isfinite(release)):
+        raise _error(spec, path, "replay `release` must be a list of finite times")
+    if sites.shape != release.shape or np.any(sites != np.round(sites)):
+        raise _error(spec, path, "replay `site` needs one integer node per request")
+    nodes = sites.astype(np.int64)
+    if np.any((nodes < instance.n_depots) | (nodes >= instance.n_nodes)):
+        raise _error(spec, path, "replay sites must be customer nodes of the instance")
+    order = np.argsort(release, kind="stable")
+    coords = instance.coords
+    defaults: dict[str, NDArray[np.float64]] = {
+        "demand": instance.demands[nodes].astype(float),
+        "service_time": (
+            instance.service_times[nodes].astype(float)
+            if instance.service_times is not None
+            else np.zeros(nodes.size)
+        ),
+        "tw_open": (
+            instance.time_windows[nodes, 0].astype(float)
+            if instance.time_windows is not None
+            else np.zeros(nodes.size)
+        ),
+        "tw_close": (
+            instance.time_windows[nodes, 1].astype(float)
+            if instance.time_windows is not None
+            else np.zeros(nodes.size)
+        ),
+    }
+    out = {
+        "release": release,
+        "site": nodes.astype(float),
+        "x": coords[nodes, 0].astype(float) if coords is not None else np.zeros(nodes.size),
+        "y": coords[nodes, 1].astype(float) if coords is not None else np.zeros(nodes.size),
+    }
+    for name, default in defaults.items():
+        column = np.asarray(raw.get(name, default), dtype=float)
+        if column.shape != release.shape or np.any(~np.isfinite(column) | (column < 0)):
+            raise _error(
+                spec, path, f"replay `{name}` needs one finite, non-negative value per row"
+            )
+        out[name] = column
+    return {name: values[order] for name, values in out.items()}
+
+
+def _draw(
+    problem: BoundProblem,
+    streams: StreamFactory,
+    start: float,
+    end: float,
+    travel_times: NDArray[np.float64] | None,
+    *,
+    after: bool = False,
+) -> tuple[NDArray[np.float64], dict[str, NDArray[np.float64]]]:
+    """Release times on ``[start, end)`` (``(start, end)`` with ``after``) and their attributes."""
+    if _replay(problem):
+        table = replay_table(problem)
+        keep = table["release"] > start if after else table["release"] >= start
+        times = table.pop("release")[keep]
+        return times, {name: values[keep] for name, values in table.items()}
+    times = arrival_process(problem).sample(streams.generator("dynamics.arrivals"), start, end)
+    if after:
+        times = times[times > start]
+    return times, {}
+
+
+def _attributes(
+    problem: BoundProblem,
+    times: NDArray[np.float64],
+    streams: StreamFactory,
+    travel_times: NDArray[np.float64] | None,
+) -> dict[str, NDArray[np.float64]]:
+    sampler = request_sampler(problem)
+    if sampler.needs_travel_times and travel_times is None:
+        raise _error(
+            problem.spec,
+            "dynamics.request_class",
+            "this request sampler needs the network's travel times (pass `travel_times`)",
+        )
+    out = sampler.sample(problem, times, streams, travel_times)
+    return _checked(problem, out, times.size)
+
+
+def _checked(
+    problem: BoundProblem, out: Mapping[str, NDArray[np.float64]], k: int
+) -> dict[str, NDArray[np.float64]]:
+    spec, instance = problem.spec, problem.instance
+    path = "dynamics.request_class"
+    missing = [key for key in REQUEST_KEYS if key not in out]
+    if missing:
+        raise _error(spec, path, f"the request sampler returned no {missing}")
+    checked = {
+        key: np.asarray(out[key], dtype=float) for key in (*REQUEST_KEYS, "site") if key in out
+    }
+    for key, values in checked.items():
+        if values.shape != (k,) or np.any(~np.isfinite(values)):
+            raise _error(spec, path, f"request `{key}` needs {k} finite values")
+    for key in ("demand", "service_time"):
+        if np.any(checked[key] < 0):
+            raise _error(spec, path, f"request `{key}` must be non-negative")
+    if "site" in checked:
+        sites = checked["site"]
+        bad = (sites != -1) & (
+            (sites != np.round(sites)) | (sites < instance.n_depots) | (sites >= instance.n_nodes)
+        )
+        if np.any(bad):
+            raise _error(spec, path, "request sites must be customer nodes of the instance or -1")
+    if spec.network.name == "matrix" and ("site" not in checked or np.any(checked["site"] < 0)):
+        raise _error(
+            spec, path, "a matrix network needs every request at an instance node (a site)"
+        )
+    return checked
+
+
+def sample_requests(
+    problem: BoundProblem, seed: int, *, travel_times: NDArray[np.float64] | None = None
+) -> dict[str, NDArray[np.float64]]:
     """The ``request.*`` scenario sources of one episode (see `fleetgym.uncertainty.scenario`).
+
+    ``travel_times`` (between the base instance's nodes) is needed by samplers that check
+    feasibility (`needs_travel_times`). ``request.site`` is present when requests are at instance
+    nodes: the node of every slot (depots and static customers: their own node; unused slots: the
+    first depot).
 
     Raises
     ------
     RequestOverflowError
         If more than ``max_requests`` requests arrive and ``overflow`` is ``error``.
     """
-    spec = problem.spec
     assert problem.dynamics is not None
     dyn = problem.dynamics
     assert dyn.arrivals is not None  # binding resolves it (spec or instance)
     instance = problem.instance
     streams = StreamFactory(seed)
     start, end = arrival_window(problem)
-    times = arrival_process(problem).sample(streams.generator("dynamics.arrivals"), start, end)
+    times, attrs = _draw(problem, streams, start, end, travel_times)
     overflow = times[dyn.max_requests :]
     times = times[: dyn.max_requests]
+    attrs = {name: values[: dyn.max_requests] for name, values in attrs.items()}
     if overflow.size and dyn.overflow == "error":
         raise RequestOverflowError(
             f"{dyn.max_requests + overflow.size} requests arrived but `dynamics.max_requests` is "
             f"{dyn.max_requests}; raise it or set `overflow: reject`"
         )
     k = times.size
+    if not attrs:
+        attrs = _attributes(problem, times, streams, travel_times)
     depots = instance.n_depots
     static = instance.n_nodes if dyn.initial_requests != "none" else depots
     n = static + dyn.max_requests
@@ -185,41 +315,25 @@ def sample_requests(problem: BoundProblem, seed: int) -> dict[str, NDArray[np.fl
     if instance.coords is not None:
         coords[:static] = instance.coords[:static]
         coords[static:] = instance.coords[0]
-    location = dyn.request_class.location
-    if location is None:
-        raise _error(spec, "dynamics.request_class.location", "dynamic requests need a location")
-    coords[static : static + k] = _points(
-        problem, location, streams.generator("dynamics.location"), k
-    )
+    coords[static : static + k, 0] = attrs["x"]
+    coords[static : static + k, 1] = attrs["y"]
     demand = np.zeros(n)
     demand[:static] = instance.demands[:static]
-    demand[static : static + k] = _scalar(
-        problem, "demand", streams.generator("dynamics.demand"), k
-    )
+    demand[static : static + k] = attrs["demand"]
     service = np.zeros(n)
     if instance.service_times is not None:
         service[:static] = instance.service_times[:static]
-    service[static : static + k] = _scalar(
-        problem, "service_time", streams.generator("dynamics.service_time"), k
-    )
+    service[static : static + k] = attrs["service_time"]
     tw_open = np.zeros(n)
     tw_close = np.zeros(n)
     deadline = np.full(n, end)
     if instance.time_windows is not None:
-        depot_close = float(instance.time_windows[0, 1])
         tw_open[:static] = instance.time_windows[:static, 0]
         tw_close[:static] = instance.time_windows[:static, 1]
         tw_open[static:] = instance.time_windows[0, 0]
-        tw_close[static:] = depot_close
-        width = (
-            _scalar(
-                problem, "time_window_width", streams.generator("dynamics.time_window_width"), k
-            )
-            if dyn.request_class.time_window_width is not None
-            else np.full(k, np.inf)
-        )
-        tw_open[static : static + k] = times
-        tw_close[static : static + k] = np.minimum(times + width, depot_close)
+        tw_close[static:] = instance.time_windows[0, 1]
+        tw_open[static : static + k] = attrs["tw_open"]
+        tw_close[static : static + k] = attrs["tw_close"]
         deadline = tw_close.copy()
     cancel = np.full(n, np.inf)
     if dyn.cancellations is not None:
@@ -228,10 +342,10 @@ def sample_requests(problem: BoundProblem, seed: int) -> dict[str, NDArray[np.fl
             rng_c, k
         )
         if not np.all(np.isin(flags, (0.0, 1.0))):
-            raise _error(spec, "dynamics.cancellations", "cancellations must be 0/1 draws")
+            raise _error(problem.spec, "dynamics.cancellations", "cancellations must be 0/1 draws")
         when = rng_c.uniform(times, np.maximum(deadline[static : static + k], times))
         cancel[static : static + k] = np.where(flags == 1.0, when, np.inf)
-    return {
+    out = {
         "request.release": release,
         "request.x": coords[:, 0],
         "request.y": coords[:, 1],
@@ -242,6 +356,12 @@ def sample_requests(problem: BoundProblem, seed: int) -> dict[str, NDArray[np.fl
         "request.cancel": cancel,
         "request.overflow": overflow,
     }
+    if "site" in attrs:
+        site = np.zeros(n)
+        site[:static] = np.arange(static)
+        site[static : static + k] = attrs["site"]
+        out["request.site"] = site
+    return out
 
 
 def resample_future_requests(
@@ -250,6 +370,8 @@ def resample_future_requests(
     now: float,
     seed: int,
     cancelled: NDArray[np.bool_],
+    *,
+    travel_times: NDArray[np.float64] | None = None,
 ) -> dict[str, NDArray[np.float64]]:
     """Request sources that keep every request released by ``now`` and redraw the future.
 
@@ -258,25 +380,26 @@ def resample_future_requests(
     (``cancelled`` marks those that already did, which keep their time): with cancellation
     probability ``p`` and time uniform on ``[release, deadline]``, the conditional probability of a
     later cancellation is ``p (D - now) / (D - r) / (1 - p (now - r) / (D - r))``, uniform on
-    ``[now, D]``. Arrivals after ``now`` are drawn afresh on ``[now, end)`` into the remaining
-    slots.
+    ``[now, D]``. Arrivals after ``now`` are drawn afresh on ``(now, end)`` into the remaining
+    slots (a replayed day keeps its table: its future is known in distribution exactly).
     """
     assert problem.dynamics is not None
     dyn = problem.dynamics
     assert dyn.arrivals is not None  # binding resolves it (spec or instance)
-    fresh_problem_seed = int(seed)
     out = {name: np.array(values, dtype=float) for name, values in current.items()}
     release = out["request.release"]
     known = release <= now + 1e-12
     future_slots = np.flatnonzero(~known)
     _, end = arrival_window(problem)
-    streams = StreamFactory(fresh_problem_seed)
-    times = arrival_process(problem).sample(streams.generator("dynamics.arrivals"), now, end)
-    times = times[times > now]
+    streams = StreamFactory(int(seed))
+    times, attrs = _draw(problem, streams, now, end, travel_times, after=True)
     keep = min(times.size, future_slots.size)
     overflow = times[keep:]
     times = times[:keep]
     slots = future_slots[:keep]
+    attrs = {name: values[:keep] for name, values in attrs.items()}
+    if not attrs:
+        attrs = _attributes(problem, times, streams, travel_times)
     instance = problem.instance
     base = instance.coords[0] if instance.coords is not None else np.zeros(2)
     out["request.release"][future_slots] = np.inf
@@ -284,34 +407,27 @@ def resample_future_requests(
     out["request.y"][future_slots] = base[1]
     for name in ("request.demand", "request.service_time", "request.cancel"):
         out[name][future_slots] = 0.0 if name != "request.cancel" else np.inf
+    if "request.site" in out:
+        out["request.site"][future_slots] = 0.0
     if instance.time_windows is not None:
         out["request.tw_open"][future_slots] = instance.time_windows[0, 0]
         out["request.tw_close"][future_slots] = instance.time_windows[0, 1]
-    location = dyn.request_class.location
-    assert location is not None
     k = times.size
     out["request.release"][slots] = times
-    points = _points(problem, location, streams.generator("dynamics.location"), k)
-    out["request.x"][slots] = points[:, 0]
-    out["request.y"][slots] = points[:, 1]
-    out["request.demand"][slots] = _scalar(
-        problem, "demand", streams.generator("dynamics.demand"), k
-    )
-    out["request.service_time"][slots] = _scalar(
-        problem, "service_time", streams.generator("dynamics.service_time"), k
-    )
+    out["request.x"][slots] = attrs["x"]
+    out["request.y"][slots] = attrs["y"]
+    out["request.demand"][slots] = attrs["demand"]
+    out["request.service_time"][slots] = attrs["service_time"]
+    if "site" in attrs:
+        if "request.site" not in out:
+            raise _error(
+                problem.spec, "dynamics.request_class", "a fork drew sites the day has not"
+            )
+        out["request.site"][slots] = attrs["site"]
     deadline = np.full(out["request.release"].size, end)
     if instance.time_windows is not None:
-        depot_close = float(instance.time_windows[0, 1])
-        width = (
-            _scalar(
-                problem, "time_window_width", streams.generator("dynamics.time_window_width"), k
-            )
-            if dyn.request_class.time_window_width is not None
-            else np.full(k, np.inf)
-        )
-        out["request.tw_open"][slots] = times
-        out["request.tw_close"][slots] = np.minimum(times + width, depot_close)
+        out["request.tw_open"][slots] = attrs["tw_open"]
+        out["request.tw_close"][slots] = attrs["tw_close"]
         deadline = out["request.tw_close"].copy()
     if dyn.cancellations is not None:
         rng_c = streams.generator("dynamics.cancellations")

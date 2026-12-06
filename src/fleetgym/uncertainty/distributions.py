@@ -440,6 +440,24 @@ class Empirical(_Discrete):
         return values, w / w.sum()
 
 
+@DISTRIBUTION_CLASSES.register("nodes")
+class Nodes(Distribution):
+    """Instance nodes: a request location only (`fleetgym.uncertainty.request_samplers`)."""
+
+    name = "nodes"
+
+    def sample(self, rng: np.random.Generator, size: int) -> FloatArray:
+        """Not a scalar distribution."""
+        raise ValueError("`nodes` draws request locations (`request_class.location`) only")
+
+    def mean(self, size: int) -> FloatArray:
+        """Not a scalar distribution."""
+        raise ValueError("`nodes` draws request locations (`request_class.location`) only")
+
+    def _quantile(self, q: float, size: int) -> FloatArray:
+        raise ValueError("`nodes` draws request locations (`request_class.location`) only")
+
+
 @DISTRIBUTION_CLASSES.register("kde")
 class KDE(Distribution):
     """Gaussian kernel density estimate (``scipy.stats.gaussian_kde``) of one-dimensional ``data``.

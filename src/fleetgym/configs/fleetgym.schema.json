@@ -66,6 +66,34 @@
       "anyOf": [
         {
           "additionalProperties": false,
+          "description": "A fixed number of requests every `period`",
+          "properties": {
+            "process": {
+              "const": "batch"
+            },
+            "period": {
+              "exclusiveMinimum": 0.0,
+              "title": "Period",
+              "type": "number"
+            },
+            "per_period": {
+              "exclusiveMinimum": 0,
+              "title": "Per Period",
+              "type": "integer"
+            },
+            "offset": {
+              "default": 0.0,
+              "title": "Offset",
+              "type": "number"
+            }
+          },
+          "required": [
+            "process"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Nonhomogeneous Poisson process",
           "properties": {
             "process": {
@@ -91,6 +119,19 @@
               "exclusiveMinimum": 0.0,
               "title": "Rate",
               "type": "number"
+            }
+          },
+          "required": [
+            "process"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The instance's table of requests (`distributions.requests`), replayed exactly: release times, sites and attributes; no randomness",
+          "properties": {
+            "process": {
+              "const": "replay"
             }
           },
           "required": [
@@ -635,6 +676,37 @@
               "exclusiveMinimum": 0.0,
               "title": "Sigma",
               "type": "number"
+            }
+          },
+          "required": [
+            "dist"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An instance customer node (request locations only)",
+          "properties": {
+            "dist": {
+              "const": "nodes"
+            },
+            "weights": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Weights"
             }
           },
           "required": [
@@ -1471,56 +1543,94 @@
       "type": "object"
     },
     "RequestClassSpec": {
-      "additionalProperties": false,
-      "description": "Distributions of the attributes of a dynamically arriving request.\n\nAttributes\n----------\nlocation\n    Where a request is: a point distribution (`kde`, `uniform` on a square, `normal_mixture`).\ndemand\n    Its demand: a scalar distribution (0 when not given).\ntime_window_width\n    Its window opens at release and closes this long after (capped at the depot's closing time);\n    none: it closes with the depot. Used with the `time_windows` constraint.\nservice_time\n    Its service time: a scalar distribution (0 when not given).",
-      "properties": {
-        "location": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DistSpec"
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "Each attribute from its own distribution (location, demand, window width, service time)",
+          "properties": {
+            "sample": {
+              "const": "attributes"
             },
-            {
-              "type": "null"
+            "location": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DistSpec"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "demand": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DistSpec"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "time_window_width": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DistSpec"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "service_time": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DistSpec"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
             }
-          ],
-          "default": null
+          },
+          "type": "object"
         },
-        "demand": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DistSpec"
+        {
+          "additionalProperties": false,
+          "description": "Whole customer records of the instance",
+          "properties": {
+            "sample": {
+              "const": "rows"
             },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "time_window_width": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DistSpec"
+            "filter": {
+              "default": "none",
+              "enum": [
+                "none",
+                "feasible"
+              ],
+              "title": "Filter",
+              "type": "string"
             },
-            {
-              "type": "null"
+            "time_window": {
+              "anyOf": [
+                {
+                  "const": "from_row",
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/$defs/WindowWidth"
+                }
+              ],
+              "default": "from_row",
+              "title": "Time Window"
             }
-          ],
-          "default": null
-        },
-        "service_time": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DistSpec"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          },
+          "type": "object"
         }
-      },
-      "title": "RequestClassSpec",
-      "type": "object"
+      ]
     },
     "RequestDecisions": {
       "additionalProperties": false,
@@ -2270,6 +2380,59 @@
         },
         {
           "additionalProperties": false,
+          "description": "An instance customer node (request locations only)",
+          "properties": {
+            "dist": {
+              "const": "nodes"
+            },
+            "weights": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Weights"
+            },
+            "revealed": {
+              "enum": [
+                "never",
+                "a_priori",
+                "on_request",
+                "on_departure",
+                "on_arrival",
+                "on_completion"
+              ]
+            },
+            "correlated_with": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "forecast": {
+              "enum": [
+                "none",
+                "mean"
+              ]
+            }
+          },
+          "required": [
+            "dist"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Normal(mean, std)",
           "properties": {
             "dist": {
@@ -2772,6 +2935,17 @@
         }
       },
       "title": "VehicleTypeSpec",
+      "type": "object"
+    },
+    "WindowWidth": {
+      "additionalProperties": false,
+      "description": "A window that opens at release and stays open ``width`` (``{width: <dist>}``).\n\nAttributes\n----------\nwidth\n    The window's width: a scalar distribution.",
+      "properties": {
+        "width": {
+          "$ref": "#/$defs/DistSpec"
+        }
+      },
+      "title": "WindowWidth",
       "type": "object"
     }
   },

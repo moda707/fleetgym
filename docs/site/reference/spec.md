@@ -141,25 +141,13 @@ The model declares that requests arrive and how they are handled; the numbers ma
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
 | `arrivals` | `{process: <name>, ...}`, see [arrival process](#catalogue-arrival-processes) (optional) | none | The arrival process, ``{process: poisson, rate: ...}`` or ``{process: nhpp, profile: ...}`` (none: the instance's ``distributions.arrivals``). |
-| `request_class` | mapping with `location`, `demand`, `time_window_width`, `service_time` | (empty) | Distributions of a request's attributes (or the instance's ``distributions.request.*``). |
+| `request_class` | `{sample: <name>, ...}`, see [request sampler](#) | `{sample: attributes}` | Distributions of a request's attributes (or the instance's ``distributions.request.*``). |
 | `cutoff` | number >= 0.0 (optional) | none | Time after which no requests arrive. |
 | `cancellations` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | A 0/1 distribution (for example ``{dist: bernoulli, p: 0.1}``): whether a request cancels; it cancels at a time uniform between its release and its deadline. None: no cancellations (or the instance's ``distributions.cancellation``). |
 | `max_requests` | integer > 0 | required | Upper bound on the number of requests released during the day (the customers known at the start do not count); observations are padded to it. It does not cut the arrival process: a day with more arrivals is handled by ``overflow``. |
 | `overflow` | `error` \| `reject` | `error` | What happens if a scenario has more requests than ``max_requests``: ``error`` raises, ``reject`` rejects the extra requests automatically (logged and charged as rejected). |
 | `initial_requests` | `instance` \| `mandatory` \| `none` | `instance` | ``instance``: the instance's customers are requests known at the start, decided like any other request. ``mandatory``: the same requests, but they must be served: they are accepted at the start, in node order, by the routing rule (an instance whose initial requests do not fit raises `InstanceError`); with interfaces that route themselves (``next_node``) it is the same as ``instance``. ``none``: only requests arriving during the day (the instance's customers serve as data, for example for the location distribution). |
 | `initial_infeasible` | `error` \| `serve_all` | `error` | What happens when mandatory initial requests do not fit within the time limits. ``error`` raises `InstanceError`. ``serve_all``: they are planned without the closing times, the route may end late, and no other request is accepted that day (Ulmer, Mattfeld and Koester 2017, Section 3.1); the log records an ``initial_overtime`` row. Only time limits are relaxed: requests that exceed the capacity still raise. |
-
-(requestclassspec)=
-### dynamics.request_class
-
-Distributions of the attributes of a dynamically arriving request.
-
-| Key | Value | Default | Meaning |
-| --- | --- | --- | --- |
-| `location` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | Where a request is: a point distribution (`kde`, `uniform` on a square, `normal_mixture`). |
-| `demand` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | Its demand: a scalar distribution (0 when not given). |
-| `time_window_width` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | Its window opens at release and closes this long after (capped at the depot's closing time); none: it closes with the depot. Used with the `time_windows` constraint. |
-| `service_time` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | Its service time: a scalar distribution (0 when not given). |
 
 (decisionsspec)=
 ## decisions
@@ -326,6 +314,8 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 - **`lognormal`**: exp(mu + sigma Z)
   - `mu`: number; default required. Mean of the underlying normal (of log X).
   - `sigma`: number > 0.0; default required. Standard deviation of the underlying normal, positive.
+- **`nodes`**: An instance customer node (request locations only)
+  - `weights`: list of number or `from_instance` or `{from_instance: <field>}` (optional); default none. Probability weight of each node (none: every customer equally likely), or `{from_instance: <field>}` (a node field; depots get weight 0). Non-negative, not all zero.
 - **`normal`**: Normal(mean, std)
   - `mean`: number or `from_instance` or `{from_instance: <field>}`; default required. Mean (a number, or read from the instance: see `from_instance`).
   - `std`: number > 0 or `from_instance` or `{from_instance: <field>}`; default required. Standard deviation, positive (a number, or read from the instance: see `from_instance`).
@@ -354,10 +344,15 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 (catalogue-arrival-processes)=
 ### Arrival processes
 
+- **`batch`**: A fixed number of requests every `period`
+  - `period`: number > 0.0; default required. Time between batches, positive. Batches arrive at ``offset + k * period`` (k = 0, 1, ...) inside the arrival window, so the schedule does not depend on when sampling starts.
+  - `per_period`: integer > 0; default required. Requests in each batch, a positive integer.
+  - `offset`: number; default `0.0`. Time of the first batch on the grid (default 0).
 - **`nhpp`**: Nonhomogeneous Poisson process
   - `profile`: mapping with `breaks`, `rates`; default required. Piecewise-constant rate: `breaks` (strictly increasing times, one more than `rates`) and `rates` (requests per time unit on `[breaks[i], breaks[i+1])`, non-negative). No request arrives outside the profile.
 - **`poisson`**: Homogeneous Poisson process
   - `rate`: number > 0.0; default required. Expected requests per time unit, positive.
+- **`replay`**: The instance's table of requests (`distributions.requests`), replayed exactly: release times, sites and attributes; no randomness
 
 (catalogue-failure-types)=
 ### Failure types (recourse)

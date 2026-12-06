@@ -283,14 +283,16 @@ def _bind_dynamics(
                 f"instance {instance.name!r} distributions.arrivals is invalid: {exc}",
             ) from None
     request: dict[str, Any] = {}
+    rc = dyn.request_class
     for attr in ("location", "demand", "time_window_width", "service_time"):
-        if getattr(dyn.request_class, attr) is None:
+        if rc.name == "attributes" and rc.attribute(attr) is None:
             path = f"dynamics.request_class.{attr}"
             found = _instance_dist(spec, instance, f"request.{attr}", path, refs)
             if found is not None:
                 request[attr] = found
     if request:
-        updates["request_class"] = dyn.request_class.model_copy(update=request)
+        params = rc.params.model_copy(update=request)
+        updates["request_class"] = rc.model_copy(update={"params": params})
     if dyn.cancellations is None:
         found = _instance_dist(spec, instance, "cancellation", "dynamics.cancellations", refs)
         if found is not None:

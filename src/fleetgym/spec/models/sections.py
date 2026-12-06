@@ -48,6 +48,7 @@ from fleetgym.spec.registries import (
     PLAN_GENERATORS,
     RECOURSE_RULES,
     REQUEST_RULES,
+    REQUEST_SAMPLERS,
     ROUTING_RULES,
     PluginEntry,
 )
@@ -556,6 +557,39 @@ ARRIVAL_PROCESSES.register(
 )
 
 
+class BatchArrivalParams(FrozenModel):
+    """Requests arriving in batches at fixed times (ADR 0030).
+
+    Attributes
+    ----------
+    period
+        Time between batches, positive. Batches arrive at ``offset + k * period`` (k = 0, 1, ...)
+        inside the arrival window, so the schedule does not depend on when sampling starts.
+    per_period
+        Requests in each batch, a positive integer.
+    offset
+        Time of the first batch on the grid (default 0).
+    """
+
+    period: PositiveFloat
+    per_period: PositiveInt
+    offset: float = 0.0
+
+
+ARRIVAL_PROCESSES.register(
+    "batch",
+    PluginEntry(BatchArrivalParams, description="A fixed number of requests every `period`"),
+)
+ARRIVAL_PROCESSES.register(
+    "replay",
+    PluginEntry(
+        NoParams,
+        description="The instance's table of requests (`distributions.requests`), replayed "
+        "exactly: release times, sites and attributes; no randomness",
+    ),
+)
+
+
 class ArrivalSpec(FlatPluginModel):
     """Request arrival process, flat in YAML: ``{process: poisson, rate: 0.3}``."""
 
@@ -563,13 +597,14 @@ class ArrivalSpec(FlatPluginModel):
     registry = ARRIVAL_PROCESSES
 
 
-class RequestClassSpec(FrozenModel):
-    """Distributions of the attributes of a dynamically arriving request.
+class AttributesSamplerParams(FrozenModel):
+    """Each attribute of a request drawn from its own distribution (``sample: attributes``).
 
     Attributes
     ----------
     location
-        Where a request is: a point distribution (`kde`, `uniform` on a square, `normal_mixture`).
+        Where a request is: a point (`kde`, `uniform` on a square, `normal_mixture`; Euclidean
+        networks) or an instance node (`nodes`; any network).
     demand
         Its demand: a scalar distribution (0 when not given).
     time_window_width
@@ -583,6 +618,83 @@ class RequestClassSpec(FrozenModel):
     demand: DistSpec | None = None
     time_window_width: DistSpec | None = None
     service_time: DistSpec | None = None
+
+
+class WindowWidth(FrozenModel):
+    """A window that opens at release and stays open ``width`` (``{width: <dist>}``).
+
+    Attributes
+    ----------
+    width
+        The window's width: a scalar distribution.
+    """
+
+    width: DistSpec
+
+
+class RowsSamplerParams(FrozenModel):
+    """Whole customer records: each request copies a customer of the instance (ADR 0030).
+
+    A request draws one customer (equally likely) and takes its node (the request's site), its
+    demand, its service time and, with ``time_window: from_row``, its time window.
+
+    Attributes
+    ----------
+    filter
+        ``none``: keep every draw. ``feasible``: redraw a request no vehicle could serve, leaving
+        the depot at release: it cannot start service within its window and return before the
+        depot closes (or the shift ends), or its demand exceeds every vehicle's capacity. After
+        1,000 consecutive redraws `InstanceError` is raised.
+    time_window
+        ``from_row``: the customer's own window (absolute times). ``{width: <dist>}``: the window
+        opens at release and stays open a drawn width (capped at the depot's closing time).
+    """
+
+    filter: Literal["none", "feasible"] = "none"
+    time_window: Literal["from_row"] | WindowWidth = "from_row"
+
+
+REQUEST_SAMPLERS.register(
+    "attributes",
+    PluginEntry(
+        AttributesSamplerParams,
+        description="Each attribute from its own distribution (location, demand, window width, "
+        "service time)",
+    ),
+)
+REQUEST_SAMPLERS.register(
+    "rows",
+    PluginEntry(RowsSamplerParams, description="Whole customer records of the instance"),
+)
+
+
+class RequestClassSpec(FlatPluginModel):
+    """How the attributes of a request arriving during the day are drawn (ADR 0030).
+
+    ``sample`` names the request sampler: ``attributes`` (the default: one distribution per
+    attribute), ``rows`` (whole customer records) or one registered with
+    `fleetgym.register_request_sampler`; the other keys are its parameters.
+
+    YAML forms::
+
+        request_class:
+          location: {dist: kde, data: from_instance}
+          demand: {dist: poisson, mean: 5}
+        request_class: {sample: rows, filter: feasible, time_window: from_row}
+    """
+
+    discriminator: ClassVar[str] = "sample"
+    registry = REQUEST_SAMPLERS
+
+    @classmethod
+    def _preprocess(cls, data: Any) -> Any:
+        if isinstance(data, Mapping) and "sample" not in data and "name" not in data:
+            return {"sample": "attributes", **data}
+        return data
+
+    def attribute(self, name: str) -> DistSpec | None:
+        """The distribution of attribute ``name`` with ``sample: attributes`` (else None)."""
+        return getattr(self.params, name, None) if self.name == "attributes" else None
 
 
 class DynamicsSpec(FrozenModel):
@@ -631,7 +743,9 @@ class DynamicsSpec(FrozenModel):
     """
 
     arrivals: ArrivalSpec | None = None
-    request_class: RequestClassSpec = Field(default_factory=RequestClassSpec)
+    request_class: RequestClassSpec = Field(
+        default_factory=lambda: RequestClassSpec.model_validate({"sample": "attributes"})
+    )
     cutoff: NonNegativeFloat | None = None
     cancellations: DistSpec | None = None
     max_requests: PositiveInt

@@ -342,6 +342,30 @@ class EmpiricalParams(FrozenModel):
         return self
 
 
+class NodesParams(FrozenModel):
+    """An instance customer node, for request locations (ADR 0030).
+
+    The request is placed at the drawn node (its site): on Euclidean networks at the node's
+    coordinates, on matrix networks at the node's row of the matrix. Two requests at one node stay
+    two requests.
+
+    Attributes
+    ----------
+    weights
+        Probability weight of each node (none: every customer equally likely), or
+        `{from_instance: <field>}` (a node field; depots get weight 0). Non-negative, not all zero.
+    """
+
+    weights: tuple[float, ...] | InstanceRef | None = None
+
+    @model_validator(mode="after")
+    def _weights(self) -> NodesParams:
+        w = self.weights
+        if isinstance(w, tuple) and (any(x < 0 for x in w) or not any(x > 0 for x in w)):
+            raise ValueError("`weights` must be non-negative and not all zero")
+        return self
+
+
 class KDEParams(FrozenModel):
     """Gaussian kernel density estimate fitted to ``data`` (points of any dimension).
 
@@ -469,6 +493,7 @@ _BUILTINS: tuple[tuple[str, type[FrozenModel], str], ...] = (
     ("scaled_categorical", ScaledCategoricalParams, "Multiples of a scale with probabilities"),
     ("empirical", EmpiricalParams, "Resampling of observed values"),
     ("kde", KDEParams, "Gaussian kernel density estimate"),
+    ("nodes", NodesParams, "An instance customer node (request locations only)"),
     ("normal_mixture", NormalMixtureParams, "Isotropic normal clusters with weights"),
     ("discrete_triangular", DiscreteTriangularParams, "Triangular discretized on a grid"),
     ("gamma_per_distance", GammaPerDistanceParams, "Arc travel time Gamma(shape * d, scale)"),

@@ -336,6 +336,12 @@ arrival process and the request attributes can be given here or in each instance
 | A request attribute is a constant, not random (demand 10) | `request_class: {demand: {dist: fixed, value: 10}}` |
 | Locations drawn like the instance's customers | `request_class: {location: {dist: kde, data: from_instance}}` |
 | Locations around a few hot spots | `request_class: {location: {dist: normal_mixture, centers: [...], std: ...}}` |
+| Requests come from the instance's customers (their locations) | `request_class: {location: {dist: nodes}}` |
+| Each request is a whole customer record: location, demand, service time and window | `request_class: {sample: rows}` |
+| Requests no vehicle could serve are not generated | `request_class: {sample: rows, filter: feasible}` |
+| N requests every P time units | `arrivals: {process: batch, per_period: N, period: P}` |
+| The requests of a recorded day (historical data, a test day) | `arrivals: {process: replay}` and the table in the instance |
+| Distances given as a matrix | requests at instance nodes: `nodes`, `rows` or `replay` |
 | A window of 60 to 120 after the call | `request_class: {time_window_width: {dist: uniform, low: 60, high: 120}}` |
 | Some requests cancel | `cancellations: {dist: bernoulli, p: 0.1}` |
 | The customers known at the start must be served | `initial_requests: mandatory` |
@@ -383,6 +389,74 @@ dynamics:
     demand: {dist: fixed, value: 10}
     service_time: {dist: fixed, value: 5}
 ```
+
+**Requests at the instance's customers, the busiest ones more often** (each request is at one
+customer node, so it also works on a distance matrix; two requests at one customer stay two
+requests):
+
+```yaml
+# base: DVRP-v1
+dynamics:
+  arrivals: {process: poisson, rate: 0.2}
+  cutoff: 300
+  max_requests: 80
+  overflow: reject
+  initial_requests: none
+  request_class:
+    location: {dist: nodes}
+    demand: {dist: poisson, mean: 8}
+```
+
+`location: {dist: nodes, weights: {from_instance: <field>}}` weighs each customer by an instance
+field instead (for example its order frequency).
+
+**Whole customer records every hour, only those a vehicle can still serve:**
+
+```yaml
+# base: DVRP-v1
+dynamics:
+  arrivals: {process: batch, per_period: 5, period: 60}
+  max_requests: 40
+  overflow: reject
+  initial_requests: none
+  request_class: {sample: rows, filter: feasible, time_window: from_row}
+```
+
+With `sample: rows` a request copies a customer drawn equally likely: its node, demand, service
+time and (with `time_window: from_row`) its own time window. `time_window: {width: <dist>}` opens
+the window at release instead. A request is dropped and drawn again when no vehicle could serve it
+leaving the depot at release.
+
+**A recorded day, replayed exactly** (historical requests, or a benchmark's test days):
+
+```yaml
+# base: DVRP-v1
+# not run: needs instances with a `requests` table
+dynamics:
+  arrivals: {process: replay}
+  max_requests: 300
+```
+
+The instance carries the day as a table in its `distributions` block: `release` (release times)
+and `site` (customer nodes), and optionally `demand`, `service_time`, `tw_open`, `tw_close` (else
+the site's own values) ({doc}`../concepts/instances`). Nothing is random: every episode on that
+instance is the same day.
+
+**Requests on a distance matrix:**
+
+```yaml
+# base: DVRP-v1
+# not run: needs instances with a distance matrix
+network: {type: matrix}
+dynamics:
+  max_requests: 80
+  request_class:
+    location: {dist: nodes}
+```
+
+On a matrix network every request must be at an instance node (`nodes`, `rows` or `replay`): a
+point distribution such as `kde` has no row in the matrix. Node fields of the instance (for example
+`outsourcing_costs`) apply to each request at that node.
 
 **The instance's process, and one request in ten cancels:**
 

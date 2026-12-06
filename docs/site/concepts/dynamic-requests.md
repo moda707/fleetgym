@@ -22,6 +22,23 @@ served and are accepted at the start by the routing rule. If they do not fit, `i
 decides: `error` (the default) raises, `serve_all` serves them all late and accepts no other request
 that day (Ulmer, Mattfeld and Köster 2017). Unreleased requests are invisible to the agent.
 
+## Where requests come from
+
+`dynamics.request_class.sample` says how a request's attributes are drawn:
+
+- `attributes` (the default): each attribute from its own distribution and stream. The location is
+  a point (`kde`, `uniform`, `normal_mixture`) or an instance customer node (`nodes`, with
+  optional `weights`).
+- `rows`: each request copies a whole customer record of the instance (node, demand, service time,
+  and with `time_window: from_row` its own window); `filter: feasible` redraws requests no
+  vehicle could serve from the depot at release.
+- a sampler you register with `fg.register_request_sampler`.
+
+`arrivals: {process: batch}` releases `per_period` requests every `period`; `arrivals: {process:
+replay}` replays the instance's `distributions.requests` table exactly. A request at an instance
+node keeps the node as its **site**: travel uses the site (so matrix networks work), the instance's
+node fields apply, and two requests at one site stay two requests (two slots).
+
 ## Who decides, and when
 
 Each decision is written with what is decided (`decide`), who decides (`by`: the agent or a rule)

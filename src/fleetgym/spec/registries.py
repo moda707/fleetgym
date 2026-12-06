@@ -39,6 +39,7 @@ __all__ = [
     "PLAN_GENERATORS",
     "RECOURSE_RULES",
     "REQUEST_RULES",
+    "REQUEST_SAMPLERS",
     "ROUTING_RULES",
     "UNCERTAINTY_SOURCES",
     "PluginEntry",
@@ -79,6 +80,7 @@ RECOURSE_RULES: Registry[PluginEntry] = Registry("recourse rule")
 INTERFACES: Registry[PluginEntry] = Registry("action interface")
 ROUTING_RULES: Registry[PluginEntry] = Registry("routing rule")
 REQUEST_RULES: Registry[PluginEntry] = Registry("request rule")
+REQUEST_SAMPLERS: Registry[PluginEntry] = Registry("request sampler")
 PLAN_GENERATORS: Registry[PluginEntry] = Registry("plan generator")
 OBSERVATIONS: Registry[PluginEntry] = Registry("observation builder")
 

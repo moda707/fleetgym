@@ -10,6 +10,10 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | Stochastic service or travel times | `uncertainty.service_time`, `uncertainty.travel_time` |
 | Revealed / observed / learned on arrival | `revealed: on_arrival` (also `a_priori`, `on_request`, `on_departure`, `on_completion`) |
 | Dynamic requests, online customers, stochastic requests | `dynamics` (arrival process, request attributes, `cutoff`) |
+| Customers sampled from a known set, requests at known locations | `request_class: {location: {dist: nodes}}` or `{sample: rows}` |
+| Requests every hour, batch arrivals, waves of orders | `arrivals: {process: batch, per_period: N, period: P}` |
+| Historical days, test days, replaying data | `arrivals: {process: replay}` with the instance's `distributions.requests` table |
+| Only feasible requests are generated | `request_class: {sample: rows, filter: feasible}` |
 | Early requests / late requests | customers known at the start (`dynamics.initial_requests`) / requests released during the day |
 | Early requests must be served | `dynamics.initial_requests: mandatory` |
 | Degree of dynamism | share of requests released during the day: set by the arrivals and the instance; `fleetgym.uncertainty.dynamism.degree_of_dynamism` measures it |

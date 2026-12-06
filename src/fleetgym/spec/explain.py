@@ -103,11 +103,37 @@ def _information(spec: ProblemSpec) -> list[str]:
             + f"; customers known at the start: {dyn.initial_requests}."
         )
         rc = dyn.request_class
-        lines.append(
-            f"  A new request: location {_dist(rc.location)}, demand {_dist(rc.demand)}, window "
-            f"width {_dist(rc.time_window_width)}, service time {_dist(rc.service_time)}; "
-            "an attribute not given comes from the instance, else 0."
-        )
+        if dyn.arrivals is not None and dyn.arrivals.name == "replay":
+            lines.append(
+                "  The requests are the instance's table (`distributions.requests`), replayed "
+                "exactly."
+            )
+        elif rc.name == "attributes":
+            a = rc.attribute
+            lines.append(
+                f"  A new request: location {_dist(a('location'))}, demand {_dist(a('demand'))}, "
+                f"window width {_dist(a('time_window_width'))}, service time "
+                f"{_dist(a('service_time'))}; an attribute not given comes from the instance, "
+                "else 0."
+            )
+        elif rc.name == "rows":
+            rows: Any = rc.params
+            window = (
+                "its own time window"
+                if rows.time_window == "from_row"
+                else f"a window from release of width {_dist(rows.time_window.width)}"
+            )
+            kept = (
+                "; a request no vehicle could serve is drawn again"
+                if rows.filter == "feasible"
+                else ""
+            )
+            lines.append(
+                "  A new request copies a customer of the instance (equally likely): its node, "
+                f"demand, service time and {window}{kept}."
+            )
+        else:
+            lines.append(f"  A new request: drawn by the sampler {rc.name} ({_params(rc.params)}).")
         lines.append("  A request is invisible to the agent until it is released.")
     return lines
 

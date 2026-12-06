@@ -111,13 +111,14 @@ validator: test them with your own checks.
 
 ## More extension points
 
-Six more kinds register the same way: a decorator names the plugin (and, optionally, its
+Seven more kinds register the same way: a decorator names the plugin (and, optionally, its
 parameter model) on a subclass of the kind's base class.
 
 | Register with | Subclass | Chosen in the spec by |
 | --- | --- | --- |
 | `fg.register_arrival_process` | `fg.ArrivalProcess`: `sample(rng, start, end)` | `dynamics.arrivals.process` |
 | `fg.register_routing_rule` | `fg.RoutingRule`: `insert(info, rules, anchors, plans, node, vehicles)` | `decisions.routing` |
+| `fg.register_request_sampler` | `fg.RequestSampler`: `sample(problem, times, streams, travel_times)` | `dynamics.request_class.sample` |
 | `fg.register_request_rule` | `fg.RequestRule`: `accept(info, node)` | `decisions.requests.by` (`{rule: <name>}`) |
 | `fg.register_plan_generator` | `fg.PlanGenerator`: `propose(info, rules, anchors, plans, node, vehicles, k, rng)` | `decisions.routing.generator` (`{name: <name>}`) |
 | `fg.register_observation` | `fg.ObservationBuilder`: `space`, `build(info, epoch, action_mask)` | `decisions.observation.builder` |

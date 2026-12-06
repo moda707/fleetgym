@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The request population (M19a, ADR 0030): requests at instance nodes
+  (`request_class.location: {dist: nodes, weights: ...}`), whole customer records
+  (`request_class: {sample: rows, filter: feasible, time_window: from_row | {width: ...}}`), batch
+  arrivals (`arrivals: {process: batch, per_period, period}`), replayed days (`arrivals: {process:
+  replay}` with the instance's `distributions.requests` table), dynamic requests on matrix
+  networks, instance node fields for requests at nodes, and custom request samplers
+  (`fg.register_request_sampler`, `fg.RequestSampler`).
 - Documentation for writing specs (M18f): a generated spec reference (`reference/spec`: every key,
   allowed value, default and meaning, and every registered plugin with its parameters; a test
   fails if it is stale or a key is undocumented), the guide *Write the YAML for your problem*,

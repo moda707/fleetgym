@@ -188,10 +188,17 @@ class Instance:
         set_(self, "extra", MappingProxyType({k: _freeze_extra(v) for k, v in self.extra.items()}))
         set_(self, "meta", MappingProxyType({k: _freeze_extra(v) for k, v in self.meta.items()}))
         for source, dist in self.distributions.items():
+            if source == "requests":  # a table of requests to replay (ADR 0030)
+                if not isinstance(dist, Mapping) or not {"release", "site"} <= set(dist):
+                    raise InstanceError(
+                        f"{self.name}: distributions.requests must be a table with `release` and "
+                        "`site` columns"
+                    )
+                continue
             if not isinstance(dist, Mapping) or not ({"dist", "process"} & set(dist)):
                 raise InstanceError(
                     f"{self.name}: distributions.{source} must be a mapping with a `dist` name "
-                    "(or a `process` name, for arrivals)"
+                    "(or a `process` name, for arrivals; or a `requests` table)"
                 )
         set_(
             self,

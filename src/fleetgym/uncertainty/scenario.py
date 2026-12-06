@@ -20,6 +20,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
+from typing import Any
 
 import numpy as np
 import pyarrow as pa
@@ -199,20 +200,38 @@ def episode_instance(base: Instance, scenario: Scenario) -> Instance:
 
     Without ``request.*`` sources the base instance is returned unchanged. Otherwise node ``i`` of
     the result has the scenario's location, demand, time window and service time of slot ``i``;
-    depots keep the base instance's values. ``extra`` records ``_release`` and ``_cancel`` times
-    per node, ``_n_static`` (nodes known at the start), ``_n_slots`` and ``_base_instance_hash``.
+    depots keep the base instance's values. With ``request.site`` (requests at instance nodes),
+    the distance matrix and the instance's node and arc fields are those of each slot's node.
+    ``extra`` records ``_release`` and ``_cancel`` times per node, ``_n_static`` (nodes known at
+    the start), ``_n_slots`` and ``_base_instance_hash``.
     """
     if "request.release" not in scenario.values:
         return base
+    release = scenario["request.release"]
+    sites = (
+        np.asarray(scenario["request.site"], dtype=np.int64)
+        if "request.site" in scenario.values
+        else None
+    )
+    sited = sites is not None and bool(np.all(sites >= 0))
     per_node = sorted(k for k, v in base.extra.items() if not k.startswith("_") and np.ndim(v) > 0)
-    if per_node:
+    if per_node and not sited:
         from fleetgym.errors import NotInScopeError
 
         raise NotInScopeError(
             f"instance {base.name!r} has node or arc fields {per_node}; requests arriving during "
-            "the day have no values for them (not supported in this version)"
+            "the day have values for them only at instance nodes (`location: {dist: nodes}`, "
+            "`sample: rows` or `replay`)"
         )
-    release = scenario["request.release"]
+    fields: dict[str, Any] = {}
+    matrix = None
+    if sited:
+        assert sites is not None
+        for key in per_node:
+            value = np.asarray(base.extra[key])
+            fields[key] = value[np.ix_(sites, sites)] if value.ndim == 2 else value[sites]
+        if base.distance_matrix is not None:
+            matrix = np.asarray(base.distance_matrix)[np.ix_(sites, sites)]
     n = release.size
     depots = base.n_depots
     coords = np.column_stack([scenario["request.x"], scenario["request.y"]])
@@ -242,8 +261,10 @@ def episode_instance(base: Instance, scenario: Scenario) -> Instance:
         schema=base.schema,
         distributions=base.distributions,
         vehicle_types=base.vehicle_types,
+        distance_matrix=matrix,
         extra={
             **{k: v for k, v in base.extra.items() if np.ndim(v) == 0},
+            **fields,
             "_release": release,
             "_cancel": scenario["request.cancel"],
             "_n_static": static,

@@ -53,6 +53,11 @@ One JSON document per instance (`fleetgym.data.write_instance`, `read_instance`)
 - `distributions` gives the distribution of each uncertain value (and, for dynamic requests, the
   arrival process `arrivals` and the request attributes `request.location`, `request.demand`, ...).
   A parameter that is a field name (`"center": "demand"`) refers to that field of the instance.
+- For `arrivals: {process: replay}`, `distributions.requests` is the day's table of requests, one
+  entry per request in each column: `release` (release time) and `site` (a customer node), and
+  optionally `demand`, `service_time`, `tw_open` and `tw_close` (else the site's own values):
+  `"requests": {"release": [12, 40, 40], "site": [3, 7, 7], "demand": [2, 1, 4]}`. Two rows at
+  one site are two requests.
 - `meta` holds provenance (free-form, not hashed).
 - CVRPLIB and Solomon files are read directly and convert to the format with the same content hash.
 
@@ -80,6 +85,7 @@ env = fg.make({"extends": "CVRP-v1", "instance_source": {"type": "files", "paths
 | `time_windows: {mode: hard}` | `tw_open`, `tw_close` |
 | `uncertainty.demand: {revealed: on_arrival}` | `distributions.demand` |
 | `dynamics: {max_requests: 250}` | `distributions.arrivals`, `distributions.request.*`, `cutoff` |
+| `dynamics.arrivals: {process: replay}` | `distributions.requests` (the day's table) |
 | `fleet.reload_time: from_instance` | `reload_time` |
 | `network.rounding: from_instance` | `edge_weight_type` (CVRPLIB's `EUC_2D` rounds) |
 

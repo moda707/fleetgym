@@ -5,6 +5,8 @@
 * ``nhpp``: nonhomogeneous Poisson process with a piecewise-constant rate profile, sampled by
   thinning (Lewis and Shedler): candidates from a homogeneous process at the maximum rate, each kept
   with probability ``rate(t) / max_rate``.
+* ``batch``: ``per_period`` requests at each ``offset + k * period`` (ADR 0030).
+* ``replay``: the instance's request table, reproduced exactly (`fleetgym.uncertainty.requests`).
 
 Arrivals are generated on ``[start, end)``; the cutoff truncates the window (plan Q25: requests
 after the cutoff are not generated).
@@ -29,8 +31,10 @@ from fleetgym.spec.registries import ARRIVAL_PROCESSES
 __all__ = [
     "ARRIVAL_CLASSES",
     "ArrivalProcess",
+    "BatchArrivals",
     "NHPPArrivals",
     "PoissonArrivals",
+    "ReplayArrivals",
     "expected_count",
     "piecewise_rate",
     "poisson_arrivals",
@@ -175,3 +179,32 @@ class NHPPArrivals(ArrivalProcess):
     def end(self) -> float | None:
         """The end of the rate profile."""
         return float(self.params.profile.breaks[-1])
+
+
+@ARRIVAL_CLASSES.register("batch")
+class BatchArrivals(ArrivalProcess):
+    """``per_period`` requests at each time ``offset + k * period`` inside the window."""
+
+    name = "batch"
+
+    def sample(self, rng: np.random.Generator, start: float, end: float) -> NDArray[np.float64]:
+        """The batch times on ``[start, end)``, each repeated ``per_period`` times (no randomness).
+
+        The grid is absolute, so a fork that samples from ``now`` keeps the day's schedule.
+        """
+        period, offset = float(self.params.period), float(self.params.offset)
+        first = np.ceil((start - offset) / period - 1e-12)
+        grid = offset + period * np.arange(first, np.ceil((end - offset) / period - 1e-12))
+        grid = grid[(grid >= start) & (grid < end)]
+        return np.repeat(grid, int(self.params.per_period))
+
+
+@ARRIVAL_CLASSES.register("replay")
+class ReplayArrivals(ArrivalProcess):
+    """The instance's request table (`fleetgym.uncertainty.requests.replay_table`)."""
+
+    name = "replay"
+
+    def sample(self, rng: np.random.Generator, start: float, end: float) -> NDArray[np.float64]:
+        """Not used: a replayed day is read from the instance, not sampled."""
+        raise TypeError("`replay` arrivals are read from the instance's `distributions.requests`")

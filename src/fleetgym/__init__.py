@@ -40,6 +40,7 @@ from fleetgym.spec import REGISTRY, ProblemSpec, load_spec
 from fleetgym.spec.presets import Preset, load_preset, preset_names
 from fleetgym.uncertainty.arrivals import ArrivalProcess, register_arrival_process
 from fleetgym.uncertainty.distributions import Distribution, register_distribution
+from fleetgym.uncertainty.request_samplers import RequestSampler, register_request_sampler
 from fleetgym.uncertainty.scenario import Scenario
 
 __all__ = [
@@ -58,6 +59,7 @@ __all__ = [
     "ProblemSpec",
     "RecourseRule",
     "RequestRule",
+    "RequestSampler",
     "RoutingRule",
     "Scenario",
     "__version__",
@@ -78,5 +80,6 @@ __all__ = [
     "register_plan_generator",
     "register_recourse",
     "register_request_rule",
+    "register_request_sampler",
     "register_routing_rule",
 ]
