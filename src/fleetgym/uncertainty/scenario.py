@@ -226,10 +226,17 @@ def episode_instance(base: Instance, scenario: Scenario) -> Instance:
     sited = sites is not None and bool(np.all(sites >= 0))
     # Initial plans concern the customers known at the start; requests of the day are unplanned.
     plan_fields = {"plan_vehicle": -1.0, "plan_order": 0.0}
+    from fleetgym.data.schema import get_schema
+
+    schema = get_schema(base.schema)
+    global_fields = {k for k in base.extra if schema.level_of(k) == "global"}
     per_node = sorted(
         k
         for k, v in base.extra.items()
-        if not k.startswith("_") and np.ndim(v) > 0 and k not in plan_fields
+        if not k.startswith("_")
+        and np.ndim(v) > 0
+        and k not in plan_fields
+        and k not in global_fields
     )
     if per_node and not sited:
         from fleetgym.errors import NotInScopeError
@@ -285,7 +292,7 @@ def episode_instance(base: Instance, scenario: Scenario) -> Instance:
         vehicle_types=base.vehicle_types,
         distance_matrix=matrix,
         extra={
-            **{k: v for k, v in base.extra.items() if np.ndim(v) == 0},
+            **{k: v for k, v in base.extra.items() if np.ndim(v) == 0 or k in global_fields},
             **fields,
             "_release": release,
             "_cancel": scenario["request.cancel"],

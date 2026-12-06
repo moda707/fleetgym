@@ -72,6 +72,7 @@ guides/visualization
 :caption: Reference
 
 reference/spec
+reference/support-matrix
 reference/glossary
 reference/api
 reference/cli

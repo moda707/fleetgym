@@ -41,3 +41,14 @@ def test_every_link_has_a_target():
     """A registry missing from the catalogue renders as an empty link (`(#)`)."""
     text, _ = _generator().build()
     assert "](#)" not in text, "add the registry to CATALOGUE in scripts/build_spec_reference.py"
+
+
+def test_the_support_matrix_is_current():
+    script = SCRIPT.parent / "build_support_matrix.py"
+    spec = importlib.util.spec_from_file_location("build_support_matrix", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.PAGE.read_text(encoding="utf-8") == module.build(), (
+        "regenerate with: python scripts/build_support_matrix.py"
+    )

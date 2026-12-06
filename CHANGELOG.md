@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The support matrix (M22d): `fleetgym.testing.combinations` composes features pairwise; the
+  tests run every supported pair with validated, non-anticipative episodes, and
+  `scripts/build_support_matrix.py` writes `reference/support-matrix`.
 - Per-arc travel-time distributions (M22c, ADR 0040): `travel_time` accepts any scalar
   distribution, with arc-field parameters; masks and plans use each arc's mean (the user's
   option (a)); forks redraw arcs in progress given the elapsed time.
@@ -118,6 +121,8 @@ All notable changes to this project are documented here. The format follows
 - The `sb3` extra adds `tqdm` and `rich`, for SB3's progress bar (`learn(..., progress_bar=True)`).
 
 ### Fixed
+- Instances with a global list field (`service_breaks`) could not be used with requests of the
+  day: the field was taken for a node field.
 - The guide *Write the YAML for your problem* has worked examples for every step (47; 15 for
   `decisions`, one per setting), and each one is now built on test instances, played and
   validated by the tests. Its earlier examples were fragments: some could not be built (a fixed

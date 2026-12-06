@@ -188,7 +188,8 @@ class PlannedRoutingSimulator(Simulator):
             )
         if spec.uncertainty:
             raise NotInScopeError(
-                "uncertain parameters with accept_reject/assign are after v0.1 (ADR 0014)"
+                "uncertain values with a routing rule (insertion, plan_choice, dispatch): the rule "
+                "plans with known demands and times (ADR 0039)"
             )
         if spec.recourse.rules:
             raise NotInScopeError("recourse needs the next_node interface in this version")

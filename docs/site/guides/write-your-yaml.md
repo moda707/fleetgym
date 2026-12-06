@@ -7,7 +7,8 @@ on many instances.
 
 This page walks you through the spec one question at a time. Answer each question about your
 problem; each answer gives the keys to write, and each step ends with worked examples of common
-cases. Every key and every allowed value is listed in the {doc}`../reference/spec`.
+cases. Every key and every allowed value is listed in the {doc}`../reference/spec`; which
+features work together is in the {doc}`../reference/support-matrix`.
 
 Every example on this page is a complete spec: FleetGym's tests load it, build its environment on
 a small instance, play an episode with random valid actions and check the episode with the
