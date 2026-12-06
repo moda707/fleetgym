@@ -246,7 +246,8 @@ class VehicleTypeSpec(FrozenModel):
         Number of vehicles; required for ``fixed`` and ``limited`` fleets, forbidden for
         ``unlimited`` ones. ``from_instance`` reads the instance's vehicle count.
     fixed_cost
-        Cost charged once per vehicle used.
+        Cost charged once per vehicle used. Not built in this version: a positive value raises
+        `NotInScopeError` when the environment is built (use the ``vehicles`` objective weight).
     """
 
     name: str = Field(min_length=1)

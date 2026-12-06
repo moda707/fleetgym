@@ -77,6 +77,11 @@ All notable changes to this project are documented here. The format follows
 - The `sb3` extra adds `tqdm` and `rich`, for SB3's progress bar (`learn(..., progress_bar=True)`).
 
 ### Fixed
+- The guide *Write the YAML for your problem* has worked examples for every step (47; 15 for
+  `decisions`, one per setting), and each one is now built on test instances, played and
+  validated by the tests. Its earlier examples were fragments: some could not be built (a fixed
+  fleet without `unserved`, time windows on `CVRP-v1`), and it offered `fixed_cost`, which is not
+  built in this version (now documented as such).
 - `fleetgym.testing.check_env` and `check_non_anticipativity` needed `hypothesis` (the `dev`
   extra), which also broke the Read the Docs build: random valid play moved to
   `fleetgym.testing.random_play`.

@@ -6,30 +6,45 @@ what is random and when it becomes known, who decides what, and what is minimize
 on many instances.
 
 This page walks you through the spec one question at a time. Answer each question about your
-problem; each answer gives the keys to write. Every key and every allowed value is listed in the
-{doc}`../reference/spec`. Every YAML block on this page is loaded by FleetGym's tests.
+problem; each answer gives the keys to write, and each step ends with worked examples of common
+cases. Every key and every allowed value is listed in the {doc}`../reference/spec`.
+
+Every example on this page is a complete spec: FleetGym's tests load it, build its environment on
+a small instance, play an episode with random valid actions and check the episode with the
+independent validator. An example starts with the family it extends (`# base: CVRP-v1` means
+`extends: CVRP-v1`); copy it below an `extends:` line of your own.
 
 ```{tip}
 Start from the family closest to your problem and change only what differs (`extends`). A child
 config deep-merges into its parent; `null` deletes an inherited key (`distance: null` removes an
-inherited objective weight). In YAML flow maps (`{...}`) a comma ends the value: quote text that
-contains commas, `meta: {name: "Dynamic VRP, accept or reject"}`.
+inherited objective weight, `route_duration: null` an inherited constraint). In YAML flow maps
+(`{...}`) a comma ends the value: quote text that contains commas,
+`meta: {name: "Dynamic VRP, accept or reject"}`.
 ```
 
 ## 0. Start from a family
 
-| Your problem | Start from |
-| --- | --- |
-| Capacitated VRP, everything known | `CVRP-v1` |
-| VRP with time windows, everything known | `VRPTW-v1` |
-| Demands (or service, travel times) random, revealed on the way | `SVRP-v1` |
-| Requests arriving during the day | `DVRP-v1` |
+| Your problem | Start from | What it already sets |
+| --- | --- | --- |
+| Capacitated VRP, everything known | `CVRP-v1` | capacity, distance, as many vehicles as needed |
+| VRP with time windows, everything known | `VRPTW-v1` | `CVRP-v1` + hard windows, routes end before the depot closes, vehicles then distance |
+| Demands random, revealed on arrival (VRPSD) | `SVRP-v1` | `CVRP-v1` + demand from the instance's distribution, restock recourse |
+| Requests arriving during the day | `DVRP-v1` | `VRPTW-v1` + a fixed fleet, requests from the instance's process, accept or reject with cheapest insertion |
+
+`fleetgym show CVRP-v1` prints a family with every default.
 
 ```yaml
 # base: none
 extends: VRPTW-v1
 id: MyVRPTW-v1
 meta: {name: My time-window variant, references: [solomon1987]}
+```
+
+```yaml
+# base: none
+extends: SVRP-v1
+id: MyVRPSD-v1
+meta: {name: "VRPSD, restock recourse", references: [gendreau1996]}
 ```
 
 `id` names your environment (`Name-v<number>`); `meta` is documentation only (never hashed).
@@ -44,9 +59,26 @@ meta: {name: My time-window variant, references: [solomon1987]}
 | Coordinates; travel time = distance / speed, rounded up to whole minutes | `network: {type: euclidean, speed: 0.4167, time_rounding: ceil}` |
 | A distance (and maybe a travel-time) matrix | `network: {type: matrix}` |
 
+**Coordinates in the unit square, exact distances** (neural combinatorial optimization):
+
 ```yaml
 # base: CVRP-v1
-network: {type: euclidean, rounding: none, speed: 1.0}
+network: {type: euclidean, rounding: none}
+```
+
+**Distances in km, vehicles at 30 km/h, times in whole minutes** (speed 0.5 km per minute):
+
+```yaml
+# base: VRPTW-v1
+network: {type: euclidean, speed: 0.5, time_rounding: ceil}
+```
+
+**A road network given as a matrix** (the instance carries the matrix):
+
+```yaml
+# base: CVRP-v1
+# not run: needs an instance with a distance matrix
+network: {type: matrix}
 ```
 
 ## 2. What is the fleet?
@@ -60,10 +92,28 @@ network: {type: euclidean, rounding: none, speed: 1.0}
 | One vehicle that reloads and continues (single-vehicle VRPSD) | `fleet: {sizing: fixed, multi_trip: true}` with `count: 1` |
 | A vehicle ends its day only when no customer is reachable | `fleet: {end_route: when_nothing_reachable}` |
 | A working day from 0 to 480 | `fleet: {shift: [0, 480]}` |
-| Each vehicle used costs 100 | a `fixed_cost: 100` in its type |
+| Using fewer vehicles matters | a `vehicles` weight in the objective (step 8) |
 
 Vehicle types come from the instance by default (`types: from_instance`: capacity and count). Or
-write them:
+write them; `capacity: from_instance` keeps the instance's capacity and sets only the count.
+
+```{note}
+With a `fixed` or `limited` fleet and the agent routing, some customers may stay unserved, so the
+objective **must** price them: an `unserved` weight (or `served_demand`, or outsourcing). Building
+the environment fails without it, even when your policy always serves everyone (step 8).
+```
+
+**Three vans of the instance's capacity:**
+
+```yaml
+# base: CVRP-v1
+fleet:
+  sizing: fixed
+  types: [{name: van, capacity: from_instance, count: 3}]
+objective: {distance: 1.0, unserved: 100.0}
+```
+
+**A mixed fleet** (three vans and one truck):
 
 ```yaml
 # base: CVRP-v1
@@ -71,13 +121,31 @@ fleet:
   sizing: fixed
   types:
     - {name: van, capacity: 100, count: 3}
-    - {name: truck, capacity: 200, count: 1, fixed_cost: 50}
+    - {name: truck, capacity: 200, count: 1}
+objective: {distance: 1.0, unserved: 100.0}
+```
+
+**One vehicle that restocks at the depot and goes on** (single-vehicle VRPSD):
+
+```yaml
+# base: SVRP-v1
+fleet:
+  sizing: fixed
+  multi_trip: true
+  types: [{name: truck, capacity: from_instance, count: 1}]
+objective: {distance: 1.0, unserved: 1000.0}
+```
+
+**A working day of 480 minutes:**
+
+```yaml
+# base: VRPTW-v1
+fleet: {shift: [0, 480]}
 ```
 
 ```{note}
-With a `fixed` or `limited` fleet and the agent routing, some customers may stay unserved, so the
-objective **must** price them: an `unserved` weight (or `served_demand`, or outsourcing). Building
-the environment fails without it, even when your policy always serves everyone (step 8).
+A fixed cost per vehicle (`fixed_cost` in a type) is not built in this version: building the
+environment raises `NotInScopeError`. Use the `vehicles` objective weight instead.
 ```
 
 ## 3. Which rules must routes obey?
@@ -92,13 +160,66 @@ the environment fails without it, even when your policy always serves everyone (
 | The depot has no closing time | `time_windows: {depot: ignore}` |
 | A route may last at most T | `route_duration: {max: T}` (or `max: depot_due_time`) |
 | Overtime allowed but penalized | `route_duration: {mode: soft}` and `overtime` in the objective |
+| A constraint the family sets does not apply | `<name>: null` (for example `route_duration: null`) |
+
+Time windows come from the instance (each customer's ready and due time), so the time-window
+examples start from `VRPTW-v1`.
+
+**Hard windows, early vehicles wait** (Solomon's VRPTW; what `VRPTW-v1` sets):
+
+```yaml
+# base: VRPTW-v1
+constraints:
+  capacity: {}
+  time_windows: {mode: hard, waiting: allowed}
+```
+
+**Soft windows, lateness penalized:**
+
+```yaml
+# base: VRPTW-v1
+constraints:
+  capacity: {}
+  time_windows: {mode: soft}
+objective: {distance: 1.0, lateness: 10.0}
+```
+
+**No waiting: early and late service both penalized** (Taş et al. 2012):
+
+```yaml
+# base: VRPTW-v1
+constraints:
+  capacity: {}
+  time_windows: {mode: soft, early: serve, waiting: forbidden}
+objective: {distance: 1.0, lateness: 1.0, earliness: 0.5}
+```
+
+**Customer windows hard, but the depot never closes** (Errico et al. 2018):
+
+```yaml
+# base: VRPTW-v1
+constraints:
+  capacity: {}
+  time_windows: {mode: hard, depot: ignore}
+```
+
+**No time windows, routes of at most 300:**
 
 ```yaml
 # base: CVRP-v1
 constraints:
   capacity: {}
-  time_windows: {mode: hard, waiting: allowed}
-  route_duration: {mode: hard, max: 480}
+  route_duration: {mode: hard, max: 300}
+```
+
+**A soft duration limit, overtime paid double:**
+
+```yaml
+# base: CVRP-v1
+constraints:
+  capacity: {}
+  route_duration: {mode: soft, max: 100}
+objective: {distance: 1.0, overtime: 2.0}
 ```
 
 ## 4. What is random, and when do you learn it?
@@ -115,16 +236,15 @@ distribution (`dist`) and the moment its value becomes known (`revealed`):
 | A service time is known when service ends | `on_completion` (service time only) |
 | A travel time is known when the arc has been driven | `on_arrival` (travel time only) |
 
-```yaml
-# base: CVRP-v1
-uncertainty:
-  demand: {dist: poisson, mean: from_instance, revealed: on_arrival}
-```
+`mean: from_instance` reads each customer's demand from the instance as the mean. The distribution
+may also come from each instance (its `distributions` block): then write only
+`demand: {revealed: on_arrival}` (what `SVRP-v1` does). Before a value is revealed, the agent sees
+its mean (`forecast: mean`, the default) or nothing (`forecast: none`).
 
-`mean: from_instance` reads each customer's demand from the instance as the Poisson mean. The
-distribution may also come from each instance (its `distributions` block): then write only
-`demand: {revealed: on_arrival}`. Before a value is revealed, the agent sees its mean
-(`forecast: mean`, the default) or nothing (`forecast: none`).
+```{note}
+A demand revealed after the vehicle has left can exceed what it carries, so random demands need a
+recourse rule (step 6). The examples start from `SVRP-v1`, which has one.
+```
 
 Common distributions (all, with their parameters, in the
 [catalogue](../reference/spec.md#catalogue-distributions)):
@@ -139,22 +259,72 @@ Common distributions (all, with their parameters, in the
 | `gamma`, `lognormal`, `weibull`, `exponential` | see catalogue | Service and travel times |
 | `discrete_triangular` | `low`, `mode`, `high`, `step` | Service times on a grid |
 | `gamma_per_distance` | `shape`, `scale` | Travel times growing with arc length |
+| `fixed` | `value` | A constant (the deterministic case) |
+
+**Poisson demands, the instance's demand as the mean, revealed on arrival:**
+
+```yaml
+# base: SVRP-v1
+uncertainty:
+  demand: {dist: poisson, mean: from_instance, revealed: on_arrival}
+```
+
+**Integer demands within 3 of the instance's, known when the vehicle leaves for the customer:**
+
+```yaml
+# base: SVRP-v1
+uncertainty:
+  demand: {dist: discrete_uniform, center: from_instance, half_width: 3, floor: 1, revealed: on_departure}
+```
+
+**Low, medium or high demand, and the agent sees nothing before arrival:**
+
+```yaml
+# base: SVRP-v1
+uncertainty:
+  demand:
+    dist: scaled_categorical
+    scale: from_instance
+    factors: [0.5, 1.0, 1.5]
+    probs: [0.25, 0.5, 0.25]
+    revealed: on_arrival
+    forecast: none
+```
+
+**Random service and travel times:**
 
 ```yaml
 # base: CVRP-v1
 uncertainty:
   service_time: {dist: gamma, shape: 2.0, mean: 5.0, revealed: on_completion}
   travel_time: {dist: gamma_per_distance, shape: 1.0, scale: 1.0, revealed: on_arrival}
+```
+
+**Random service and travel times with soft time windows** (the instance's service time as the
+mean):
+
+```yaml
+# base: VRPTW-v1
+uncertainty:
+  service_time: {dist: gamma, shape: 2.0, mean: from_instance, revealed: on_completion}
+  travel_time: {dist: gamma_per_distance, shape: 1.0, scale: 1.0, revealed: on_arrival}
 constraints:
   capacity: {}
-  time_windows: {mode: soft}
+  time_windows: {mode: soft, depot: ignore}
+  route_duration: null
 objective: {distance: 1.0, lateness: 1.0}
+```
+
+```{note}
+Random service or travel times cannot yet be combined with a depot that closes, a hard route
+duration or a shift: what happens when a route runs late needs time-window recourse, which is not
+built (`NotInScopeError`). Hence `depot: ignore` and `route_duration: null` above.
 ```
 
 ## 5. Do requests arrive during the day?
 
-If some customers call during the day, add `dynamics`. The arrival process and the request
-attributes can be given here or in each instance.
+If some customers call during the day, add `dynamics` (the examples start from `DVRP-v1`). The
+arrival process and the request attributes can be given here or in each instance.
 
 | Your problem says | Write under `dynamics` |
 | --- | --- |
@@ -162,11 +332,16 @@ attributes can be given here or in each instance.
 | The rate changes over the day | `arrivals: {process: nhpp, profile: {breaks: [0, 240, 480], rates: [0.2, 0.05]}}` |
 | No request after time 400 | `cutoff: 400` |
 | At most 100 requests per day (observations are padded to it; the customers known at the start do not count) | `max_requests: 100` |
+| Extra requests beyond that are rejected rather than an error | `overflow: reject` |
 | A request attribute is a constant, not random (demand 10) | `request_class: {demand: {dist: fixed, value: 10}}` |
 | Locations drawn like the instance's customers | `request_class: {location: {dist: kde, data: from_instance}}` |
+| Locations around a few hot spots | `request_class: {location: {dist: normal_mixture, centers: [...], std: ...}}` |
 | A window of 60 to 120 after the call | `request_class: {time_window_width: {dist: uniform, low: 60, high: 120}}` |
 | Some requests cancel | `cancellations: {dist: bernoulli, p: 0.1}` |
 | The customers known at the start must be served | `initial_requests: mandatory` |
+| Only the requests of the day; the instance's customers are data | `initial_requests: none` |
+
+**Constant rate, locations like the instance's customers, windows of one to two hours:**
 
 ```yaml
 # base: DVRP-v1
@@ -178,6 +353,44 @@ dynamics:
     location: {dist: kde, data: from_instance}
     demand: {dist: categorical, values: [5, 10], probs: [0.7, 0.3]}
     time_window_width: {dist: uniform, low: 60, high: 120}
+```
+
+**A busy morning, then a quiet afternoon; the known customers must be served:**
+
+```yaml
+# base: DVRP-v1
+dynamics:
+  arrivals: {process: nhpp, profile: {breaks: [0, 100, 300], rates: [0.3, 0.1]}}
+  cutoff: 300
+  max_requests: 120
+  initial_requests: mandatory
+  request_class:
+    location: {dist: kde, data: from_instance}
+    demand: {dist: poisson, mean: 8}
+```
+
+**Only the day's requests, around two hot spots, all of the same size:**
+
+```yaml
+# base: DVRP-v1
+dynamics:
+  arrivals: {process: poisson, rate: 0.2}
+  max_requests: 150
+  overflow: reject
+  initial_requests: none
+  request_class:
+    location: {dist: normal_mixture, centers: [[20, 20], [60, 50]], std: 8.0, weights: [0.6, 0.4]}
+    demand: {dist: fixed, value: 10}
+    service_time: {dist: fixed, value: 5}
+```
+
+**The instance's process, and one request in ten cancels:**
+
+```yaml
+# base: DVRP-v1
+dynamics:
+  max_requests: 250
+  cancellations: {dist: bernoulli, p: 0.1}
 ```
 
 ## 6. What happens when a vehicle cannot serve as planned?
@@ -193,31 +406,253 @@ delivers first (`serve`) and what happens to the rest (`remainder`):
 | Serve what fits; the rest waits for any vehicle (split delivery) | `capacity_failure: {serve: what_fits, remainder: open}` |
 | The policy decides at the failure | `capacity_failure: {serve: what_fits, remainder: ask}` |
 
+**Serve what fits, restock, come back** (the classical detour-to-depot recourse; `SVRP-v1`):
+
 ```yaml
 # base: SVRP-v1
 recourse:
   capacity_failure: {serve: what_fits, remainder: come_back}
 ```
 
+**Restock first, then serve the customer in full:**
+
+```yaml
+# base: SVRP-v1
+recourse:
+  capacity_failure: {serve: none, remainder: come_back}
+```
+
+**Outsource what does not fit, 2 per unit:**
+
+```yaml
+# base: SVRP-v1
+recourse:
+  capacity_failure: {serve: what_fits, remainder: outsource, per_unit: 2.0}
+objective: {distance: 1.0, outsourcing: 1.0}
+```
+
+**Split delivery: another vehicle finishes the customer:**
+
+```yaml
+# base: SVRP-v1
+fleet:
+  sizing: fixed
+  types: [{name: van, capacity: from_instance, count: 3}]
+recourse:
+  capacity_failure: {serve: what_fits, remainder: open}
+objective: {distance: 1.0, unserved: 100.0}
+```
+
+**The policy chooses, at the failure, between restocking and outsourcing:**
+
+```yaml
+# base: SVRP-v1
+recourse:
+  capacity_failure:
+    serve: what_fits
+    remainder: ask
+    options: [return_to_depot, outsource]
+    per_unit: 2.0
+objective: {distance: 1.0, outsourcing: 1.0}
+```
+
+With `remainder: ask` the agent gets a **recourse epoch** at each failure: the depot (restock and
+come back) or the failing customer (outsource) are the allowed actions.
+
 ## 7. Who decides what, and when?
 
-The agent is your policy (a learned one, a heuristic, a solver). Pick the row that describes what
-your policy decides:
+The **agent** is your policy (a learned one, a heuristic, a solver). A spec says, under
+`decisions`, which decisions the agent takes and which a rule takes, and when:
 
-| Your policy decides | Write under `decisions` |
+- `epochs`: when decisions are taken. `on_event`: whenever a vehicle is free or a request arrives
+  (vehicles move at the same time). `sequential`: one vehicle builds its whole route, then the next
+  (static problems only). `periodic` (with `period`): every `period` time units.
+- `requests`: what happens to a request when it arrives. Left out, every request is accepted.
+  `decide: accept_reject` or `decide: assign` (to a vehicle); `by: agent` or a rule; `when`:
+  `on_release` (at once) or `on_vehicle_arrival` (at the next arrival of a vehicle).
+- `routing`: who moves the vehicles. `by: agent` with an `action` (`next_node`, `plan_choice`,
+  `dispatch`), or `by: {rule: cheapest_insertion}`.
+- `commitment`: what a decision fixes. `next_stop` (the default), `vehicle` (a request stays with
+  its vehicle) or `route` (a dispatched route is fixed).
+
+Find the row that describes your policy, then its example below:
+
+| Your policy decides | Example |
 | --- | --- |
-| The next customer of each vehicle | `interface: next_node` (the default) |
-| Accept or reject each new request; a heuristic inserts it | `interface: accept_reject, routing: cheapest_insertion` |
-| Which vehicle takes each new request; a heuristic inserts it | `interface: assign, routing: cheapest_insertion` |
-| Accept or reject each request **and** the next customer of each vehicle | `requests: {decide: accept_reject}`, `routing: {action: next_node}` |
-| The vehicle of each request (binding) **and** the next customer | `requests: {decide: assign}`, `routing: {action: next_node}`, `commitment: vehicle` |
-| One of K plans a heuristic proposes for each request (route-based MDP) | `requests: {decide: accept_reject}`, `routing: {action: plan_choice, candidates: K}` |
-| Which pending requests leave now, every P time units | `epochs: periodic, period: P`, `routing: {action: dispatch}`, `commitment: route` |
+| The next customer, one route at a time (static) | 7a |
+| The next customer of each vehicle, all vehicles moving (static) | 7b |
+| The next customer after seeing each demand (VRPSD) | 7c |
+| One agent per vehicle (multi-agent) | 7d |
+| Accept or reject each new request; a heuristic inserts it | 7e |
+| Accept, reject or outsource each new request | 7f |
+| Which vehicle takes each new request; a heuristic inserts it | 7g |
+| Accept or reject the requests at the vehicle's next stop (Ulmer et al.) | 7h |
+| The next customer; every request is accepted | 7i |
+| Accept or reject each request **and** the next customer | 7j |
+| The vehicle of each request (binding) **and** the next customer | 7k |
+| One of K plans a heuristic proposes for each request (route-based MDP) | 7l |
+| Which pending requests leave now, every P time units (dispatch waves) | 7m |
+| A whole plan computed by your own solver | 7n |
+| Your own heuristic for the decisions the agent does not take | 7o |
 
-And when it decides (`epochs`): `on_event` (when a vehicle is free or a request arrives) or
-`sequential` (static problems: one vehicle builds its whole route, then the next). With requests,
-`requests.when` says whether they are decided at once (`on_release`) or at the vehicle's next
-arrival (`on_vehicle_arrival`, as in Ulmer et al.).
+The {doc}`../concepts/simulation` page lists the action space of each setting.
+
+### Static problems: the agent builds the routes
+
+#### 7a. One route at a time
+
+The classical construction setting of neural combinatorial optimization (Kool et al. 2019): a
+vehicle picks customers one after the other until it returns to the depot, then the next vehicle
+starts. Action: the next node (`Discrete(max_nodes)`, the depot is node 0).
+
+```yaml
+# base: CVRP-v1
+decisions:
+  epochs: sequential
+  routing: {by: agent, action: next_node}
+```
+
+#### 7b. All vehicles move at once
+
+Each vehicle decides its next node when it becomes free, in time order. Same action as 7a; the
+observation says which vehicle must decide.
+
+```yaml
+# base: CVRP-v1
+fleet:
+  sizing: fixed
+  types: [{name: van, capacity: from_instance, count: 3}]
+decisions:
+  epochs: on_event
+  routing: {by: agent, action: next_node}
+objective: {distance: 1.0, unserved: 100.0}
+```
+
+#### 7c. Next customer after seeing each demand (VRPSD)
+
+Demands are revealed on arrival; after each service the vehicle picks its next customer (or the
+depot, to restock) knowing what it carries. A failure is handled by the recourse rule (step 6).
+
+```yaml
+# base: SVRP-v1
+fleet:
+  sizing: fixed
+  multi_trip: true
+  types: [{name: truck, capacity: from_instance, count: 1}]
+decisions:
+  epochs: on_event
+  routing: {by: agent, action: next_node}
+objective: {distance: 1.0, unserved: 1000.0}
+```
+
+#### 7d. One agent per vehicle
+
+The same decisions, one agent per vehicle (PettingZoo; make it with `fleetgym.make_multi`).
+`api: parallel` lets every free vehicle act at once, `conflict` says who wins when two pick the
+same customer, `reward` whether each agent gets the total or its own costs
+({doc}`../concepts/multi-agent`).
+
+```yaml
+# base: CVRP-v1
+fleet:
+  sizing: fixed
+  types: [{name: van, capacity: from_instance, count: 3}]
+decisions:
+  epochs: on_event
+  routing: {by: agent, action: next_node}
+objective: {distance: 1.0, unserved: 100.0}
+agents: {mode: multi, api: parallel, reward: global, conflict: priority}
+```
+
+### Dynamic problems: the agent decides on requests, a heuristic routes
+
+At each **request epoch** the agent decides on the request that just arrived; the routing rule
+(`cheapest_insertion`) inserts accepted requests into the vehicles' planned routes and drives the
+vehicles. The mask allows only requests that fit somewhere.
+
+#### 7e. Accept or reject
+
+Action: 0 rejects, 1 accepts (`Discrete(3)`; action 2, outsource, is masked unless 7f). This is
+what `DVRP-v1` sets; the short form `{interface: accept_reject, routing: cheapest_insertion}`
+means the same.
+
+```yaml
+# base: DVRP-v1
+decisions:
+  epochs: on_event
+  requests: {decide: accept_reject, by: agent}
+  routing: {by: {rule: cheapest_insertion}}
+objective: {distance: 1.0, rejected: 50.0}
+```
+
+#### 7f. Accept, reject or outsource
+
+With the `outsourcing` constraint, action 2 hands the request to a third party at `value` per
+request, charged as the `outsourcing` cost.
+
+```yaml
+# base: DVRP-v1
+decisions: {epochs: on_event, interface: accept_reject, routing: cheapest_insertion}
+constraints:
+  capacity: {}
+  time_windows: {mode: hard}
+  outsourcing: {cost: per_request, value: 30.0}
+objective: {distance: 1.0, rejected: 50.0, outsourcing: 1.0}
+```
+
+#### 7g. Assign to a vehicle
+
+Action: the vehicle that takes the request, or the last action to reject it
+(`Discrete(V + 1)` for V vehicles). The rule inserts it in that vehicle's route.
+
+```yaml
+# base: DVRP-v1
+decisions:
+  epochs: on_event
+  requests: {decide: assign, by: agent}
+  routing: {by: {rule: cheapest_insertion}}
+objective: {distance: 1.0, rejected: 50.0}
+```
+
+#### 7h. Decide at the vehicle's next stop
+
+Requests are not decided when they arrive but when a vehicle next arrives at a node: then the
+requests released since are decided one by one, in release order (Ulmer et al.). The customers
+known at the start must be served.
+
+```yaml
+# base: DVRP-v1
+dynamics: {max_requests: 250, initial_requests: mandatory}
+decisions:
+  epochs: on_event
+  requests: {decide: accept_reject, by: agent, when: on_vehicle_arrival}
+  routing: {by: {rule: cheapest_insertion}}
+objective: {distance: 1.0, rejected: 50.0}
+```
+
+### Dynamic problems: the agent routes
+
+The agent drives the vehicles node by node (**routing epochs**); with dynamic requests it may also
+wait for the next event (the last action).
+
+#### 7i. Every request is accepted; the agent routes
+
+No `requests`: every request is accepted and the agent decides which to serve and when. Requests
+left at the end of the day are charged as `unserved`.
+
+```yaml
+# base: DVRP-v1
+decisions:
+  epochs: on_event
+  routing: {by: agent, action: next_node}
+objective: {distance: 1.0, unserved: 100.0}
+```
+
+#### 7j. Accept or reject, and route
+
+Two kinds of epochs: at a request epoch the agent accepts or rejects the new request, at a routing
+epoch it picks a vehicle's next node. One action space serves both; `obs["epoch_kind"]` says which
+kind it is, and the mask allows only that kind's actions.
 
 ```yaml
 # base: DVRP-v1
@@ -225,30 +660,96 @@ decisions:
   epochs: on_event
   requests: {decide: accept_reject, by: agent}
   routing: {by: agent, action: next_node}
-  commitment: next_stop
 objective: {distance: 1.0, rejected: 50.0, unserved: 100.0}
 ```
+
+#### 7k. Assign to a vehicle, and route
+
+The agent assigns each request to a vehicle; `commitment: vehicle` makes it binding (only that
+vehicle may serve it). At routing epochs it picks the next node.
+
+```yaml
+# base: DVRP-v1
+decisions:
+  epochs: on_event
+  requests: {decide: assign, by: agent}
+  routing: {by: agent, action: next_node}
+  commitment: vehicle
+objective: {distance: 1.0, rejected: 50.0, unserved: 100.0}
+```
+
+### Route-based decisions
+
+#### 7l. Choose among K proposed plans
+
+At each request epoch a **plan generator** proposes up to K plans that include the new request
+(by default the K cheapest insertions, `cheapest_insertions`); the agent keeps the current plans
+(action 0: the request is rejected) or adopts plan i (action i). `Discrete(K + 1)`; the candidate
+plans are in the observation (`candidate_*`). Add `commitment: vehicle` to keep each accepted
+request on its vehicle when later plans are chosen.
 
 ```yaml
 # base: DVRP-v1
 decisions:
   epochs: on_event
   requests: {decide: accept_reject, by: agent}
-  routing: {by: agent, action: plan_choice, candidates: 8}
+  routing:
+    by: agent
+    action: plan_choice
+    candidates: 5
+    generator: {name: cheapest_insertions}
+objective: {distance: 1.0, rejected: 50.0}
 ```
 
-`commitment` says what a decision fixes: the next stop (`next_stop`), the vehicle of a request
-(`vehicle`), or a whole dispatched route (`route`). Your own heuristics plug in as rules: routing
-rules, request rules and plan generators ({doc}`build-your-own-variant`).
+#### 7m. Dispatch waves
+
+Every `period` time units the agent marks which pending requests leave now (`MultiBinary`, one
+entry per node); requests that cannot wait until the next epoch are forced. A routing rule (the
+`builder`, by default `cheapest_insertion`) builds new routes for them, and a dispatched route is
+fixed (`commitment: route`). Every request is served (no `requests` key), and the fleet is
+unlimited: each route is a vehicle.
+
+```yaml
+# base: DVRP-v1
+fleet: {sizing: unlimited}
+decisions:
+  epochs: periodic
+  period: 60
+  routing:
+    by: agent
+    action: dispatch
+    builder: {rule: cheapest_insertion}
+  commitment: route
+objective: {distance: 1.0}
+```
+
+#### 7n. Plans from your own solver
+
+An operations research planner can submit a whole plan instead of an action:
+`env.step_plan(SetPlan(routes))`, with one route (a list of nodes) per vehicle, in any setting
+with planned routes (7e to 7h, 7l, 7m). The environment checks it against the constraints and the
+commitment; see `fleetgym.baselines.pyvrp_reopt.PyVRPReoptimization` for a re-optimization policy.
+
+### Your own rules
+
+#### 7o. Plug in your own heuristic
+
+Every `rule` and `generator` above is a registered plugin, and yours register the same way: a
+routing rule (`fg.register_routing_rule`), a rule that decides requests
+(`fg.register_request_rule`, then `requests: {decide: accept_reject, by: {rule: <name>}}`) or a
+plan generator (`fg.register_plan_generator`). See {doc}`build-your-own-variant`.
+
+```yaml
+# needs plugin: my.accept_if_close (a request rule)
+decisions:
+  epochs: on_event
+  requests: {decide: accept_reject, by: {rule: my.accept_if_close}}
+  routing: {by: agent, action: next_node}
+```
 
 ## 8. What do you minimize?
 
 A weighted sum of cost components, or a lexicographic order:
-
-```yaml
-# base: VRPTW-v1
-objective: {lexicographic: [vehicles, distance]}
-```
 
 | You count | Component |
 | --- | --- |
@@ -260,7 +761,37 @@ objective: {lexicographic: [vehicles, distance]}
 | Demand delivered, as a revenue | `served_demand` with a negative weight |
 
 Rules of thumb: a fleet that can leave customers unserved needs `unserved`; requests that can be
-rejected need `rejected`; soft windows need `lateness` (and `earliness` with `early: serve`).
+rejected need `rejected` (a weight of 0 is allowed); soft windows need `lateness` (and `earliness`
+with `early: serve`). Writing `objective` in a child spec adds to or overrides the parent's
+weights; `null` deletes one.
+
+**Fewest vehicles first, then distance** (Solomon's objective; what `VRPTW-v1` sets):
+
+```yaml
+# base: VRPTW-v1
+objective: {lexicographic: [vehicles, distance]}
+```
+
+**Distance plus a price per vehicle used:**
+
+```yaml
+# base: CVRP-v1
+objective: {distance: 1.0, vehicles: 100.0}
+```
+
+**Driving time and waiting time:**
+
+```yaml
+# base: VRPTW-v1
+objective: {lexicographic: null, time: 1.0, waiting: 0.5}
+```
+
+**Maximize revenue: 2 per unit delivered, minus distance; rejecting is free:**
+
+```yaml
+# base: DVRP-v1
+objective: {distance: 1.0, rejected: 0.0, served_demand: -2.0}
+```
 
 ## 9. Where are the numbers?
 
@@ -278,8 +809,8 @@ instance_source: {type: collection, collection: solomon/100, name: r101}
 
 The benchmark collections (`cvrplib/X`, `solomon/100`) and their instance names are listed in
 the [catalogue](../reference/spec.md#catalogue-collections). Any value can be read from the
-instance: `{from_instance: <field>}` (see the top of the {doc}`../reference/spec`). Your own instance fields are declared in an instance schema
-({doc}`../concepts/instances`).
+instance: `{from_instance: <field>}` (see the top of the {doc}`../reference/spec`). Your own
+instance fields are declared in an instance schema ({doc}`../concepts/instances`).
 
 ## 10. Check it
 
@@ -296,7 +827,7 @@ the decision epochs, what an action means and what is paid should match it.
 ```python
 import numpy as np
 import fleetgym as fg
-from fleetgym.testing.strategies import random_masked_rollout
+from fleetgym.testing.random_play import random_masked_rollout
 from fleetgym.testing.validator import validate
 
 env = fg.make("my.yaml")
@@ -307,4 +838,5 @@ assert validate(env.event_log, env.problem_spec, env.base_instance, scenario=env
 `fleetgym validate` checks the spec alone first; the checks that need an instance (an objective
 that prices unserved requests, the instance's fields, the fleet against the decisions) run when it
 builds the environment, so give it an instance. If an error names a key
-(`decisions.routing: ...`), the {doc}`../reference/spec` lists that key's allowed values. Features that are designed but not built yet raise `NotInScopeError` naming them.
+(`decisions.routing: ...`), the {doc}`../reference/spec` lists that key's allowed values. Features
+that are designed but not built yet raise `NotInScopeError` naming them.

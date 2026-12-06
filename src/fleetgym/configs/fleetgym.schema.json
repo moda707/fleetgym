@@ -2780,7 +2780,7 @@
     },
     "VehicleTypeSpec": {
       "additionalProperties": false,
-      "description": "One vehicle type.\n\nAttributes\n----------\nname\n    Type name, unique in the fleet.\ncapacity\n    Vehicle capacity; ``from_instance`` reads the instance's capacity.\ncount\n    Number of vehicles; required for ``fixed`` and ``limited`` fleets, forbidden for\n    ``unlimited`` ones. ``from_instance`` reads the instance's vehicle count.\nfixed_cost\n    Cost charged once per vehicle used.",
+      "description": "One vehicle type.\n\nAttributes\n----------\nname\n    Type name, unique in the fleet.\ncapacity\n    Vehicle capacity; ``from_instance`` reads the instance's capacity.\ncount\n    Number of vehicles; required for ``fixed`` and ``limited`` fleets, forbidden for\n    ``unlimited`` ones. ``from_instance`` reads the instance's vehicle count.\nfixed_cost\n    Cost charged once per vehicle used. Not built in this version: a positive value raises\n    `NotInScopeError` when the environment is built (use the ``vehicles`` objective weight).",
       "properties": {
         "name": {
           "minLength": 1,

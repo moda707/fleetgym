@@ -99,7 +99,7 @@ One vehicle type.
 | `name` | text | required | Type name, unique in the fleet. |
 | `capacity` | number > 0 or `from_instance` or `{from_instance: <field>}` (optional) | none | Vehicle capacity; ``from_instance`` reads the instance's capacity. |
 | `count` | integer > 0 or `from_instance` or `{from_instance: <field>}` (optional) | none | Number of vehicles; required for ``fixed`` and ``limited`` fleets, forbidden for ``unlimited`` ones. ``from_instance`` reads the instance's vehicle count. |
-| `fixed_cost` | number >= 0.0 | `0.0` | Cost charged once per vehicle used. |
+| `fixed_cost` | number >= 0.0 | `0.0` | Cost charged once per vehicle used. Not built in this version: a positive value raises `NotInScopeError` when the environment is built (use the ``vehicles`` objective weight). |
 
 (keyed-constraints)=
 ## constraints
