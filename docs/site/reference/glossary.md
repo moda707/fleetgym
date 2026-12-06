@@ -19,6 +19,7 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | Historical days, test days, replaying data | `arrivals: {process: replay}` with the instance's `distributions.requests` table |
 | Infeasible requests are filtered out, resampled | `request_class: {sample: rows, infeasible: drop}`, `infeasible: redraw` |
 | Early requests / late requests | customers known at the start (`dynamics.initial_requests`) / requests released during the day |
+| Known locations, of which some have an order at the start | instance field `initial_customers` |
 | Early requests must be served | `dynamics.initial_requests: mandatory` |
 | Degree of dynamism | share of requests released during the day: set by the arrivals and the instance; `fleetgym.uncertainty.dynamism.degree_of_dynamism` measures it |
 | Decision epoch, decision point | a moment the agent decides: each decision's `when` (`on_release`, `vehicle_free`, `sequential`, `periodic`, ...); its kind is `requests`, `routing` or `recourse` |

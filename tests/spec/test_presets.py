@@ -17,6 +17,7 @@ GRID_SIZES = {
     "dastpak2023-evsppoi": 486,
     "florio2023-vrpsd": 4,
     "iklassov2023-svrp": 192,
+    "joelau2020-dvrpsc": 3,
     "kool2019-cvrp": 3,
     "errico2018-vrptwst": 340,
     "kool2023-euro-dvrptw": 1,

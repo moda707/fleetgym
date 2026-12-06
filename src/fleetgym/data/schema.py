@@ -332,6 +332,13 @@ CORE_SCHEMA = register_schema(
             "shift_end": {"unit": "time", "description": "End of the working day"},
             "reload_time": {"min": 0, "unit": "time", "description": "Time to reload at the depot"},
             "cutoff": {"min": 0, "unit": "time", "description": "No request arrives after it"},
+            "initial_customers": {
+                "type": "int",
+                "min": 0,
+                "unit": "count",
+                "description": "Only the first customers are known at the start (the others are "
+                "places where requests of the day may come from)",
+            },
             "edge_weight_type": {"type": "str", "description": "VRPLIB distance convention"},
             "service_breaks": {
                 "type": "intervals",

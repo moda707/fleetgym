@@ -86,11 +86,12 @@ def instance_to_dict(instance: Instance) -> dict[str, Any]:
         globals_["edge_weight_type"] = instance.edge_weight_type
     if instance.distance_matrix is not None:
         arcs["distance"] = instance.distance_matrix
+    schema = get_schema(instance.schema)
     for name, value in instance.extra.items():
         if name.startswith("_"):
             continue
         shape = np.shape(value)
-        if shape == ():
+        if shape == () or schema.level_of(name) == "global":  # a global field may be a list
             globals_[name] = value
         elif shape == (n,):
             nodes[name] = value

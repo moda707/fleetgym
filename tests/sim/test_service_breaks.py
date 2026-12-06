@@ -1,10 +1,12 @@
 """Service breaks: no service starts during a break; vehicles wait through it (M21)."""
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 import fleetgym as fg
-from fleetgym.data import Instance
+from fleetgym.data import Instance, read_instance, write_instance
 from fleetgym.errors import ConfigError, InstanceError, NotInScopeError
 from fleetgym.sim.info_state import after_breaks
 from fleetgym.spec import load_spec
@@ -79,3 +81,12 @@ def test_break_errors():
         line(((5.0, 20.0), (10.0, 30.0)))
     with pytest.raises(InstanceError, match="start before it ends"):
         line(((5.0, 5.0),))
+
+
+@pytest.mark.parametrize("breaks", [[[240.0, 300.0]], [[60.0, 70.0], [240.0, 300.0]]])
+def test_breaks_survive_the_instance_file(tmp_path, breaks):
+    base = Instance(name="b", source="t", demands=np.array([0.0, 1.0]), coords=np.zeros((2, 2)))
+    instance = replace(base, extra={"service_breaks": breaks})  # two breaks: (2, 2), as many nodes
+    read = read_instance(write_instance(instance, tmp_path / "b.json"))
+    np.testing.assert_array_equal(read.extra["service_breaks"], breaks)
+    assert read.content_hash() == instance.content_hash()

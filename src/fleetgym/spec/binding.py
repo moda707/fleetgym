@@ -46,6 +46,7 @@ __all__ = [
     "bind",
     "collection_instance",
     "instance_from_source",
+    "known_at_start",
     "source_files",
 ]
 
@@ -413,6 +414,19 @@ def _bind_vehicle_type(spec: ProblemSpec, index: int, refs: Mapping[str, Any]) -
     return BoundVehicleType(name=vt.name, capacity=capacity, count=count, fixed_cost=vt.fixed_cost)
 
 
+def known_at_start(spec: ProblemSpec, instance: Instance) -> int:
+    """The number of nodes known at the start with requests of the day: the first ones.
+
+    The depots, and the instance's customers (``initial_requests: none``: no customer; instance
+    field ``initial_customers``: that many).
+    """
+    assert spec.dynamics is not None
+    if spec.dynamics.initial_requests == "none":
+        return instance.n_depots
+    known = instance.extra.get("initial_customers")
+    return instance.n_nodes if known is None else instance.n_depots + int(known)
+
+
 def _check_compatibility(
     spec: ProblemSpec, instance: Instance, vehicle_types: tuple[BoundVehicleType, ...]
 ) -> None:
@@ -429,16 +443,23 @@ def _check_compatibility(
                 raise fail(f"fleet.types.{i}.capacity", "the capacity constraint needs a capacity")
     if "time_windows" in spec.constraints and instance.time_windows is None:
         raise fail("constraints.time_windows", "the instance has no time windows")
-    if (
-        spec.dynamics is not None
-        and spec.dynamics.initial_requests == "none"
-        and np.any(np.asarray(instance.extra.get("plan_vehicle", -1)) >= 0)
-    ):
-        raise fail(
-            "dynamics.initial_requests", "the instance plans customers that `none` leaves out"
-        )
     if instance.n_depots != 1:
         raise fail("fleet", f"{instance.n_depots} depots; this version supports one depot")
+    known = instance.extra.get("initial_customers")
+    if spec.dynamics is None:
+        if known is not None:
+            raise fail("dynamics", "`initial_customers` needs requests of the day (`dynamics`)")
+        return
+    path = "dynamics.initial_requests"
+    if known is not None and spec.dynamics.initial_requests == "none":
+        raise fail(path, "`none` contradicts the instance's `initial_customers`")
+    if known is not None and not 0 <= int(known) <= instance.n_customers:
+        raise fail(
+            path, f"`initial_customers` is {known}; there are {instance.n_customers} customers"
+        )
+    planned = np.atleast_1d(instance.extra.get("plan_vehicle", -1))
+    if np.any(planned[known_at_start(spec, instance) :] >= 0):
+        raise fail(path, "the instance plans customers that are not known at the start")
 
 
 def instance_from_source(spec: ProblemSpec, rng: np.random.Generator) -> Instance:

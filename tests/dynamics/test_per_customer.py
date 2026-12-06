@@ -181,5 +181,5 @@ def test_plans_cover_the_customers_only_when_requests_come_at_the_start():
     np.testing.assert_array_equal(
         np.flatnonzero(np.asarray(env.problem.instance.extra["plan_vehicle"]) >= 0), [1]
     )
-    with pytest.raises(ConfigError, match="leaves out"):
+    with pytest.raises(ConfigError, match="not known at the start"):
         bind(load_spec(data()), planned)

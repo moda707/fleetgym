@@ -430,6 +430,7 @@ arrival process and the request attributes can be given here or in each instance
 | Some requests cancel | `cancellations: {dist: bernoulli, p: 0.1}` |
 | The customers known at the start must be served | `initial_requests: mandatory` |
 | Only the requests of the day; the instance's customers are data | `initial_requests: none` |
+| Some customers are known at the start, the others are places where requests may come from | the instance field `initial_customers: K` (the first K customers are known) |
 
 **Constant rate, locations like the instance's customers, windows of one to two hours:**
 

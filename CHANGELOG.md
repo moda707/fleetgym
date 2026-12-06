@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
   `scripts/replicate_bent2004.py` compares its greedy algorithm with the paper's tables.
 - VRP with weather-dependent demands and travel costs of Iklassov et al. (M23): preset
   `iklassov2023-svrp` and example 21.
+- Dynamic VRP with planned routes of Joe and Lau (M23, structure only): preset `joelau2020-dvrpsc`
+  and example 22, with whole routes as actions.
+- Core instance field `initial_customers`: only the first customers are known at the start, the
+  others are places where requests may come from.
 - `affine_context` takes `terms: products` (products of the context values), `relative: true`
   (effects and noise as shares of the base) and one row of coefficients per node or arc.
 - `arrivals: {process: per_customer}` (ADR 0041): each customer calls with its own probability in
@@ -138,6 +142,7 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - `read_instance` reads VRPLIB files named `.txt` (the EURO-NeurIPS 2022 instances).
 - A batch of requests at the cutoff arrives (it was lost).
+- Instance files with `service_breaks` could be written but not read back.
 - Forks kept the true cancellation time of requests released exactly at the start of the day.
 - The instance's initial plans could reach requests of the day released at the start; plans with
   `initial_requests: none` are now an error.

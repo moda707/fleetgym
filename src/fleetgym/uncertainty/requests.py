@@ -1,7 +1,8 @@
 """Sampling the requests of a day (design §7, ADR 0014).
 
 Node slots of an episode: the depots, then the requests known at the start (the instance's
-customers when ``dynamics.initial_requests`` is ``instance``), then ``max_requests`` slots for
+customers, or the first ``initial_customers`` of them, unless ``dynamics.initial_requests`` is
+``none``), then ``max_requests`` slots for
 requests arriving during the day, in arrival order. Unused slots have release time ``inf``.
 
 Each attribute draws from its own named stream (``dynamics.arrivals``, ``dynamics.location``,
@@ -32,7 +33,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from fleetgym.errors import ConfigError, FleetGymError
-from fleetgym.spec.binding import BoundProblem
+from fleetgym.spec.binding import BoundProblem, known_at_start
 from fleetgym.spec.models import ProblemSpec
 from fleetgym.uncertainty.arrivals import ARRIVAL_CLASSES, ArrivalProcess
 from fleetgym.uncertainty.request_samplers import (
@@ -383,8 +384,7 @@ def sample_requests(
     k = times.size
     if not attrs:
         attrs = _attributes(problem, times, streams, travel_times)
-    depots = instance.n_depots
-    static = instance.n_nodes if dyn.initial_requests != "none" else depots
+    static = known_at_start(problem.spec, instance)
     n = static + dyn.max_requests
 
     release = np.full(n, np.inf)

@@ -34,6 +34,7 @@ replicated against a benchmark. `planned`: the config validates but cannot be ru
 | `errico2018-vrptwst` | Errico, Desaulniers, Gendreau, Rei and Rousseau (2018), Section 5.1 | 4 service-time families x 85 instances | example `17_vrptw_errico` |
 | `bent2004-dvrptw` | Bent and Van Hentenryck (2004), Section 6.1 | 3 Solomon RC instances x 4 classes of call probabilities | example `20_dvrptw_bent` |
 | `iklassov2023-svrp` | Iklassov et al. (2023), Sections 4 and 6 | 4 sizes x 4 signal ratios x 3 fill rates x 4 fleets | example `21_svrp_weather` |
+| `joelau2020-dvrpsc` | Joe and Lau (2020), structure only | degree of dynamism 0.3, 0.5, 0.7 | example `22_dvrp_joe_lau` (synthetic: the paper's data are not public) |
 | `kool2023-euro-dvrptw` | Kool et al. (2023), Sections 2-3 | the competition's 250 instances | example `19_dvrptw_euro` (downloaded from ORTEC, CC BY-NC) |
 | `dastpak2023-evsppoi` | Dastpak, Errico, Jabali and Malucelli (2023), Section 5.1 | kappa x EV x density x mix x utilization (486) | example `18_evspp_dastpak` |
 

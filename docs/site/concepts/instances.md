@@ -62,6 +62,10 @@ One JSON document per instance (`fleetgym.data.write_instance`, `read_instance`)
   `plan_choice`) the planned customers are accepted at the start and each vehicle starts on its
   plan; an infeasible plan raises `InstanceError`, and the validator checks the start against
   the plan. Other settings raise `NotInScopeError`.
+- `initial_customers` (global), with requests of the day: only the first that many customers are
+  known at the start; the others are places where requests may come from (`location: {dist: nodes}`,
+  `sample: rows`, `per_customer`, `replay`). Without it, every customer is known at the start
+  (or none, with `initial_requests: none`).
 - For `arrivals: {process: replay}`, `distributions.requests` is the day's table of requests, one
   entry per request in each column: `release` (release time) and `site` (a customer node), and
   optionally `demand`, `service_time`, `tw_open` and `tw_close` (else the site's own values):

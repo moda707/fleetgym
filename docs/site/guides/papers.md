@@ -363,6 +363,63 @@ Costs and reward
   Reward of a step: minus the weighted cost realized since the previous decision.
 ```
 
+## Dynamic VRP with stochastic customers and planned routes
+
+Preset `joelau2020-dvrpsc`.
+Reference: Waldy Joe and Hoong Chuin Lau, Deep Reinforcement Learning Approach to Solve Dynamic Vehicle Routing Problem with Stochastic Customers (sections Problem Description and Model, Experiments).
+
+Joe and Lau, the dynamic VRP with stochastic customers as a route-based MDP. Two vehicles start the day on planned routes; new orders come during the day from known locations. Each order is given to a vehicle at once and stays with it, and that vehicle's remaining route may be re-sequenced. Soft windows; no service during lunch. The paper's data (a logistics provider's deliveries) are not public: the example 22_dvrp_joe_lau makes synthetic days of the same structure.
+
+```yaml
+# not a spec
+extends: DVRP-v1
+network: {type: euclidean, rounding: none}
+constraints:
+  capacity: null
+  time_windows: {mode: soft, breaks: from_instance}  # the lunch hour is hard
+dynamics: {max_requests: 60, initial_requests: mandatory}  # the instance plans the known orders
+decisions:
+  requests: {decide: assign, by: agent, when: on_release}
+  commitment: vehicle  # an order stays on its vehicle; step_plan may re-sequence the route
+objective: {distance: null, time: 1.0, waiting: 1.0, lateness: 1.0, rejected: 1000.0}
+```
+
+Grid: `dod`: 0.3, 0.5, 0.7. Default: `{'dod': 0.7}`.
+
+Notes:
+
+- Structure only. The paper's data are proprietary: 48 locations, 2 vehicles and 22 orders a day on average are from the paper; the locations, travel times, windows, service times, lunch hour and arrival hours are synthetic. Costs cannot be compared with the paper's.
+- The paper does not give the penalty per minute of lateness; here it is 1.
+- The paper's action replaces the remaining route of the vehicle that gets the new order: submit it with `env.step_plan`, as the example does. With the plain `assign` action, the built-in rule inserts the order where it adds the least travel and does not re-sequence.
+- Every order must be delivered in the paper. Here an order can be rejected, at a cost of 1000.
+- The paper removes a share of the orders (the degree of dynamism) from a historical plan and lets them arrive by a Poisson process. Here the known orders are 22 (1 - DoD), rounded, and the arrivals are Poisson with mean 22 DoD.
+
+```text
+joelau2020-dvrpsc
+
+Problem
+  Network: euclidean (rounding = none, speed = 1.0, time_rounding = none).
+  Fleet: fixed (types from the instance); no shift limit, one route per vehicle.
+  Constraint time_windows: mode = soft, waiting = allowed, early = wait, depot = enforce, breaks = from the instance.
+  Constraint route_duration: mode = hard, max = depot_due_time.
+
+Information (what the agent knows, and when)
+  Requests arrive during the day: the instance's process, at most 60 a day; customers known at the start: mandatory.
+  A new request: location not given, demand not given, window width not given, service time not given; an attribute not given comes from the instance, else 0.
+  A request is invisible to the agent until it is released.
+
+Decisions (the MDP)
+  The agent decides (epochs by kind):
+    requests: when each request is released.
+  requests epoch: the agent picks the vehicle of the released request (or rejects it); the rule cheapest_insertion inserts it and drives the vehicles.
+  Customers known at the start: accepted at the start (they must be served).
+  Commitment: vehicle.
+
+Costs and reward
+  Objective (minimized): 1.0 x time + 1.0 x waiting + 1.0 x lateness + 1000.0 x rejected.
+  Reward of a step: minus the weighted cost realized since the previous decision.
+```
+
 ## CVRP with the instance distribution of Kool et al. (2019)
 
 Preset `kool2019-cvrp`.

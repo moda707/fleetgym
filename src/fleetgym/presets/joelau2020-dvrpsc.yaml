@@ -1,0 +1,34 @@
+# Joe and Lau, the dynamic VRP with stochastic customers as a route-based MDP. Two vehicles start the
+# day on planned routes; new orders come during the day from known locations. Each order is given to
+# a vehicle at once and stays with it, and that vehicle's remaining route may be re-sequenced. Soft
+# windows; no service during lunch. The paper's data (a logistics provider's deliveries) are not
+# public: the example 22_dvrp_joe_lau makes synthetic days of the same structure.
+preset: joelau2020-dvrpsc
+name: Dynamic VRP with stochastic customers and planned routes
+reference:
+  key: joe2020deep
+  title: Deep Reinforcement Learning Approach to Solve Dynamic Vehicle Routing Problem with Stochastic Customers
+  authors: Waldy Joe and Hoong Chuin Lau
+  venue: Proceedings of ICAPS 30 (2020)
+  sections: ["Problem Description and Model", "Experiments"]
+spec:
+  extends: DVRP-v1
+  network: {type: euclidean, rounding: none}
+  constraints:
+    capacity: null
+    time_windows: {mode: soft, breaks: from_instance}  # the lunch hour is hard
+  dynamics: {max_requests: 60, initial_requests: mandatory}  # the instance plans the known orders
+  decisions:
+    requests: {decide: assign, by: agent, when: on_release}
+    commitment: vehicle  # an order stays on its vehicle; step_plan may re-sequence the route
+  objective: {distance: null, time: 1.0, waiting: 1.0, lateness: 1.0, rejected: 1000.0}
+grid:
+  dod: [0.3, 0.5, 0.7]
+default: {dod: 0.7}
+instances: {folder: "dod{dod}"}
+notes:
+  - "Structure only. The paper's data are proprietary: 48 locations, 2 vehicles and 22 orders a day on average are from the paper; the locations, travel times, windows, service times, lunch hour and arrival hours are synthetic. Costs cannot be compared with the paper's."
+  - "The paper does not give the penalty per minute of lateness; here it is 1."
+  - "The paper's action replaces the remaining route of the vehicle that gets the new order: submit it with `env.step_plan`, as the example does. With the plain `assign` action, the built-in rule inserts the order where it adds the least travel and does not re-sequence."
+  - "Every order must be delivered in the paper. Here an order can be rejected, at a cost of 1000."
+  - "The paper removes a share of the orders (the degree of dynamism) from a historical plan and lets them arrive by a Poisson process. Here the known orders are 22 (1 - DoD), rounded, and the arrivals are Poisson with mean 22 DoD."
