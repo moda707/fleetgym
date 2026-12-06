@@ -215,15 +215,11 @@ def test_uncertain_spec_flat_form():
     assert unc.revealed == "on_arrival"
     assert unc.dist is not None and unc.dist.name == "poisson"
     dumped = unc.model_dump()
-    assert dumped == {**raw, "correlated_with": [], "forecast": "mean"}
+    assert dumped == {**raw, "forecast": "mean"}
     assert UncertainSpec.model_validate(dumped) == unc
     from_instance = UncertainSpec.model_validate({"revealed": "on_arrival"})
     assert from_instance.dist is None
-    assert from_instance.model_dump() == {
-        "revealed": "on_arrival",
-        "correlated_with": [],
-        "forecast": "mean",
-    }
+    assert from_instance.model_dump() == {"revealed": "on_arrival", "forecast": "mean"}
     with pytest.raises(ValidationError, match="revealed"):
         UncertainSpec.model_validate({"dist": "poisson", "mean": 1})
     with pytest.raises(ValidationError):
@@ -242,9 +238,9 @@ def test_unknown_and_reserved_uncertainty_sources():
     assert planned.reserved_features() == ("uncertainty.presence",)
 
 
-def test_correlated_with_is_reserved():
+def test_correlated_with_points_to_context_sources():
     unc = {"dist": "fixed", "value": 1, "revealed": "a_priori", "correlated_with": ["weather"]}
-    with pytest.raises(ValidationError, match="correlated_with"):
+    with pytest.raises(ValidationError, match="context source"):
         make(uncertainty={"demand": unc})
 
 

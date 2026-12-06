@@ -56,7 +56,7 @@ from fleetgym.plugins import Registry
 from fleetgym.sim.engine import Epoch
 from fleetgym.sim.info_state import DEPOT, InformationState
 from fleetgym.sim.state import RequestStatus
-from fleetgym.spec.models import DecisionsSpec, FrozenModel, NoParams, PluginEntry
+from fleetgym.spec.models import DecisionsSpec, FrozenModel, NoParams, PluginEntry, ProblemSpec
 from fleetgym.spec.registries import OBSERVATIONS
 
 __all__ = [
@@ -115,7 +115,9 @@ class ObservationBuilder(ABC):
         params: FrozenModel | None = None,
         *,
         candidates: int = 0,
+        context: int = 0,
     ) -> None:
+        self.context = context
         self.max_nodes = max_nodes
         self.max_vehicles = max_vehicles
         self.n_actions = n_actions
@@ -170,15 +172,28 @@ def register_observation(
 
 
 def make_observation(
-    decisions: DecisionsSpec, max_nodes: int, max_vehicles: int, n_actions: int
+    decisions: DecisionsSpec,
+    max_nodes: int,
+    max_vehicles: int,
+    n_actions: int,
+    *,
+    context: int = 0,
 ) -> ObservationBuilder:
-    """The builder chosen by ``decisions.observation``."""
+    """The builder chosen by ``decisions.observation``.
+
+    ``context`` is the number of values of the spec's global sources (``obs["context"]``).
+    """
     spec = decisions.observation
     routing = decisions.routing
     slots = routing.candidates + 1 if routing.candidates is not None else 0
     return OBSERVATION_CLASSES.get(spec.name)(
-        max_nodes, max_vehicles, n_actions, spec.params, candidates=slots
+        max_nodes, max_vehicles, n_actions, spec.params, candidates=slots, context=context
     )
+
+
+def context_size(spec: ProblemSpec) -> int:
+    """The number of values of a spec's global (context) sources."""
+    return sum(u.size or 1 for u in spec.context_sources.values())
 
 
 @OBSERVATION_CLASSES.register("padded_graph")
@@ -201,6 +216,7 @@ class PaddedGraphObservation(ObservationBuilder):
                 "action_mask": _flag((self.n_actions,)),
                 "epoch_kind": _flag((len(EPOCH_KINDS),)),
                 **self._candidate_space(),
+                **({"context": _box((self.context,))} if self.context else {}),
             }
         )
 
@@ -299,4 +315,5 @@ class PaddedGraphObservation(ObservationBuilder):
             "action_mask": action_mask.astype(np.int8),
             "epoch_kind": kind,
             **(self._candidates(info) if self.candidates else {}),
+            **({"context": info.context_vector().astype(np.float32)} if self.context else {}),
         }

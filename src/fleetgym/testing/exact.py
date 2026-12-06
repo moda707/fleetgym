@@ -16,6 +16,7 @@ import numpy as np
 
 from fleetgym.data.instance import Instance
 from fleetgym.envs.env import FleetGymEnv
+from fleetgym.errors import NotInScopeError
 from fleetgym.spec.binding import bind
 from fleetgym.spec.models import ProblemSpec
 from fleetgym.uncertainty.sampling import distributions, realize
@@ -35,7 +36,11 @@ def enumerate_scenarios(
     ------
     ValueError
         If a distribution's support is not finite, or there are more than ``max_scenarios``.
+    NotInScopeError
+        With context sources (``scope: global``): enumerating them is not built.
     """
+    if spec.context_sources:
+        raise NotInScopeError("exact expectation with context sources (`scope: global`)")
     problem = bind(spec, instance)
     n, depots = instance.n_nodes, instance.n_depots
     axes: list[tuple[str, int, np.ndarray, np.ndarray]] = []

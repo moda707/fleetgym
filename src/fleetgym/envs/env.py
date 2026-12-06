@@ -24,7 +24,7 @@ from fleetgym.eventlog import EventLog
 from fleetgym.interfaces.base import INTERFACE_CLASSES, ActionInterface
 from fleetgym.interfaces.composed import RequestsAndNextNode
 from fleetgym.interfaces.dispatch import DispatchInterface
-from fleetgym.interfaces.observations import ObservationBuilder, make_observation
+from fleetgym.interfaces.observations import ObservationBuilder, context_size, make_observation
 from fleetgym.interfaces.plan_choice import PlanChoice
 from fleetgym.interfaces.rewards import RewardModel
 from fleetgym.network.base import Network, build_network
@@ -306,7 +306,11 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
                 wait=spec.dynamics is not None and interface == "next_node",
             )
         self.observations: ObservationBuilder = make_observation(
-            spec.decisions, self.max_nodes, self.max_vehicles, self.interface.n_actions
+            spec.decisions,
+            self.max_nodes,
+            self.max_vehicles,
+            self.interface.n_actions,
+            context=context_size(spec),
         )
         self.action_space = self.interface.action_space  # pyright: ignore[reportAttributeAccessIssue]
         self.observation_space = self.observations.space  # pyright: ignore[reportAttributeAccessIssue]

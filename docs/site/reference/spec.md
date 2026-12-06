@@ -128,8 +128,9 @@ demand: {dist: poisson, mean: from_instance, revealed: on_arrival}
 | --- | --- | --- | --- |
 | `dist` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | The distribution of the parameter, or ``None``: each instance gives it in its ``distributions`` block (ADR 0023). |
 | `revealed` | `never` \| `a_priori` \| `on_request` \| `on_departure` \| `on_arrival` \| `on_completion` | required | When the realization becomes known to the agent. ``a_priori``: at the start of the episode. ``on_request``: when the request is released (at the start for customers known then). ``on_departure``: when a vehicle leaves for the customer. ``on_arrival``: when a vehicle arrives there (for ``travel_time``: when the arc has been driven, the only choice). ``on_completion``: when service ends (service times only). ``never``: not used by the built-in sources. Demand: ``a_priori``, ``on_request``, ``on_departure`` or ``on_arrival``; service time: those or ``on_completion``. |
-| `correlated_with` | list of text | (empty) | Names of latent factors (reserved; must be empty in this version). |
 | `forecast` | `none` \| `mean` | `mean` | What the agent sees before the realization: nothing, or the distribution's mean. |
+| `scope` | `global` \| `node` \| `arc` (optional) | none | What one draw covers: ``node`` (one value per node: the default for ``demand`` and ``service_time``), ``arc`` (one per arc: ``travel_time``) or ``global`` (one draw for the whole episode, of ``size`` values: a context such as the weather, which other sources use through ``{source: <name>}`` parameters or ``affine_context``). A source with a name of your own must be ``global``. |
+| `size` | integer > 0 (optional) | none | The number of values of a global source (default 1). |
 
 (dynamicsspec)=
 ## dynamics
@@ -281,6 +282,12 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 (catalogue-distributions)=
 ### Distributions
 
+- **`affine_context`**: base + coef . context + noise (a context source)
+  - `context`: text; default required. The name of a global uncertainty source (``scope: global``).
+  - `base`: number or `from_instance` or `{from_instance: <field>}`; default required. The value without context: a number, or a node field of the instance (`from_instance`).
+  - `coef`: number or list of number or `from_instance` or `{from_instance: <field>}`; default required. The effect of each context value: a number (``size: 1``), one number per context value, or a node field of the instance (one coefficient per node, ``size: 1``).
+  - `noise`: `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional); default none. A scalar distribution added to each value (none: no noise).
+  - `lower`: number (optional); default none. Values below it are set to it (none: no bound).
 - **`bernoulli`**: 1 with probability p, else 0
   - `p`: number >= 0.0 <= 1.0; default required. Probability of 1, in [0, 1].
 - **`categorical`**: Discrete values with probabilities
@@ -292,19 +299,19 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
   - `high`: number; default required. Highest value, larger than `low`.
   - `step`: number > 0.0; default required. Grid step; (high - low) must be a whole number of steps.
 - **`discrete_uniform`**: Integers center +- half width, equally likely
-  - `center`: number or `from_instance` or `{from_instance: <field>}`; default required. Center of the range (a number, or read from the instance: see `from_instance`).
+  - `center`: number or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. Center of the range (a number, or read from the instance: see `from_instance`).
   - `half_width`: integer >= 0; default required. Half width w, a non-negative integer.
   - `floor`: number (optional); default none. Lowest value allowed: the half width shrinks per element so no value falls below it (none: no floor).
 - **`empirical`**: Resampling of observed values
   - `values`: list of number or `from_instance` or `{from_instance: <field>}`; default required. Observed values to resample, or `from_instance`.
   - `weights`: list of number (optional); default none. Optional resampling weights, one per value, non-negative, not all zero (not with `values: from_instance`).
 - **`exponential`**: Exponential with mean
-  - `mean`: number > 0 or `from_instance` or `{from_instance: <field>}`; default required. Mean, positive; the rate is 1 / mean (a number, or read from the instance: see `from_instance`).
+  - `mean`: number > 0 or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. Mean, positive; the rate is 1 / mean (a number, or read from the instance: see `from_instance`).
 - **`fixed`**: Always the same value (deterministic case)
-  - `value`: number or `from_instance` or `{from_instance: <field>}`; default required. The value (a number, or read from the instance: see `from_instance`).
+  - `value`: number or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. The value (a number, or read from the instance: see `from_instance`).
 - **`gamma`**: Gamma with shape and mean
   - `shape`: number > 0.0; default required. Shape k, positive.
-  - `mean`: number > 0 or `from_instance` or `{from_instance: <field>}`; default required. Mean, positive; the scale is mean / shape (a number, or read from the instance: see `from_instance`).
+  - `mean`: number > 0 or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. Mean, positive; the scale is mean / shape (a number, or read from the instance: see `from_instance`).
 - **`gamma_per_distance`**: Arc travel time Gamma(shape * d, scale)
   - `shape`: number > 0.0; default required. Shape per unit of distance: an arc of length d has shape `shape * d`.
   - `scale`: number > 0.0; default required. Scale of the Gamma, positive.
@@ -317,29 +324,29 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 - **`nodes`**: An instance customer node (request locations only)
   - `weights`: list of number or `from_instance` or `{from_instance: <field>}` (optional); default none. Probability weight of each node (none: every customer equally likely), or `{from_instance: <field>}` (a node field; depots get weight 0). Non-negative, not all zero.
 - **`normal`**: Normal(mean, std)
-  - `mean`: number or `from_instance` or `{from_instance: <field>}`; default required. Mean (a number, or read from the instance: see `from_instance`).
-  - `std`: number > 0 or `from_instance` or `{from_instance: <field>}`; default required. Standard deviation, positive (a number, or read from the instance: see `from_instance`).
+  - `mean`: number or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. Mean (a number, or read from the instance: see `from_instance`).
+  - `std`: number > 0 or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. Standard deviation, positive (a number, or read from the instance: see `from_instance`).
 - **`normal_mixture`**: Isotropic normal clusters with weights
   - `centers`: list of list of number; default required. Cluster centers, points of one dimension (two-dimensional for request locations).
   - `std`: number > 0.0; default required. Standard deviation of every coordinate around its center, positive.
   - `weights`: list of number (optional); default none. Probability of each center (none: equal), non-negative, not all zero.
 - **`poisson`**: Poisson with mean
-  - `mean`: number >= 0 or `from_instance` or `{from_instance: <field>}`; default required. Mean (rate), non-negative (a number, or read from the instance: see `from_instance`).
+  - `mean`: number >= 0 or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. Mean (rate), non-negative (a number, or read from the instance: see `from_instance`).
 - **`scaled_categorical`**: Multiples of a scale with probabilities
-  - `scale`: number or `from_instance` or `{from_instance: <field>}`; default required. The base value multiplied by each factor (a number, or read from the instance: see `from_instance`).
+  - `scale`: number or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. The base value multiplied by each factor (a number, or read from the instance: see `from_instance`).
   - `factors`: list of number; default required. Multipliers of `scale`.
   - `probs`: list of number; default required. Their probabilities, one per factor, summing to 1.
 - **`truncated_normal`**: Normal(mean, std) truncated to [low, high]
-  - `mean`: number or `from_instance` or `{from_instance: <field>}`; default required. Mean of the untruncated normal (a number, or read from the instance: see `from_instance`).
-  - `std`: number > 0 or `from_instance` or `{from_instance: <field>}`; default required. Standard deviation of the untruncated normal, positive (a number, or read from the instance: see `from_instance`).
+  - `mean`: number or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. Mean of the untruncated normal (a number, or read from the instance: see `from_instance`).
+  - `std`: number > 0 or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. Standard deviation of the untruncated normal, positive (a number, or read from the instance: see `from_instance`).
   - `low`: number (optional); default none. Lower truncation bound (none: unbounded below). At least one of `low` and `high` is required.
   - `high`: number (optional); default none. Upper truncation bound (none: unbounded above); larger than `low`.
 - **`uniform`**: Continuous uniform on [low, high)
-  - `low`: number or `from_instance` or `{from_instance: <field>}`; default required. Lower bound, included (a number, or read from the instance: see `from_instance`).
-  - `high`: number or `from_instance` or `{from_instance: <field>}`; default required. Upper bound, excluded; larger than `low` (a number, or read from the instance: see `from_instance`).
+  - `low`: number or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. Lower bound, included (a number, or read from the instance: see `from_instance`).
+  - `high`: number or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. Upper bound, excluded; larger than `low` (a number, or read from the instance: see `from_instance`).
 - **`weibull`**: Weibull with shape and scale
   - `shape`: number > 0.0; default required. Shape k, positive.
-  - `scale`: number > 0 or `from_instance` or `{from_instance: <field>}`; default required. Scale lambda, positive (a number, or read from the instance: see `from_instance`).
+  - `scale`: number > 0 or `from_instance` or `{from_instance: <field>}` or `{source: <global source>}`; default required. Scale lambda, positive (a number, or read from the instance: see `from_instance`).
 
 (catalogue-arrival-processes)=
 ### Arrival processes

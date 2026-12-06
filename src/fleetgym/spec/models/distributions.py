@@ -17,20 +17,21 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import (
     Field,
     GetJsonSchemaHandler,
+    PositiveInt,
     ValidationError,
     model_serializer,
     model_validator,
 )
-from pydantic.json_schema import JsonSchemaValue
+from pydantic.json_schema import JsonSchemaValue, WithJsonSchema
 from pydantic_core import CoreSchema
 
 from fleetgym.spec.models.base import (
     FlatPluginModel,
     FrozenModel,
     InstanceRef,
-    NonNegativeOrRef,
-    NumberOrRef,
-    PositiveOrRef,
+    NonNegativeOrSource,
+    NumberOrSource,
+    PositiveOrSource,
     plugin_variants_schema,
     reraise_nested,
 )
@@ -71,7 +72,7 @@ class FixedParams(FrozenModel):
         The value (a number, or read from the instance: see `from_instance`).
     """
 
-    value: NumberOrRef
+    value: NumberOrSource
 
 
 class UniformParams(FrozenModel):
@@ -86,8 +87,8 @@ class UniformParams(FrozenModel):
         `from_instance`).
     """
 
-    low: NumberOrRef
-    high: NumberOrRef
+    low: NumberOrSource
+    high: NumberOrSource
 
     @model_validator(mode="after")
     def _ordered(self) -> UniformParams:
@@ -107,8 +108,8 @@ class NormalParams(FrozenModel):
         Standard deviation, positive (a number, or read from the instance: see `from_instance`).
     """
 
-    mean: NumberOrRef
-    std: PositiveOrRef
+    mean: NumberOrSource
+    std: PositiveOrSource
 
 
 class TruncatedNormalParams(FrozenModel):
@@ -131,8 +132,8 @@ class TruncatedNormalParams(FrozenModel):
         Upper truncation bound (none: unbounded above); larger than `low`.
     """
 
-    mean: NumberOrRef
-    std: PositiveOrRef
+    mean: NumberOrSource
+    std: PositiveOrSource
     low: float | None = None
     high: float | None = None
 
@@ -176,7 +177,7 @@ class GammaParams(FrozenModel):
     """
 
     shape: PositiveFloat
-    mean: PositiveOrRef
+    mean: PositiveOrSource
 
 
 class WeibullParams(FrozenModel):
@@ -191,7 +192,7 @@ class WeibullParams(FrozenModel):
     """
 
     shape: PositiveFloat
-    scale: PositiveOrRef
+    scale: PositiveOrSource
 
 
 class ExponentialParams(FrozenModel):
@@ -204,7 +205,7 @@ class ExponentialParams(FrozenModel):
         `from_instance`).
     """
 
-    mean: PositiveOrRef
+    mean: PositiveOrSource
 
 
 class PoissonParams(FrozenModel):
@@ -216,7 +217,7 @@ class PoissonParams(FrozenModel):
         Mean (rate), non-negative (a number, or read from the instance: see `from_instance`).
     """
 
-    mean: NonNegativeOrRef
+    mean: NonNegativeOrSource
 
 
 class BernoulliParams(FrozenModel):
@@ -282,7 +283,7 @@ class DiscreteUniformParams(FrozenModel):
         no floor).
     """
 
-    center: NumberOrRef
+    center: NumberOrSource
     half_width: int = Field(ge=0)
     floor: float | None = None
 
@@ -305,7 +306,7 @@ class ScaledCategoricalParams(FrozenModel):
         Their probabilities, one per factor, summing to 1.
     """
 
-    scale: NumberOrRef
+    scale: NumberOrSource
     factors: tuple[float, ...] = Field(min_length=1)
     probs: tuple[float, ...] = Field(min_length=1)
 
@@ -421,6 +422,41 @@ class DiscreteTriangularParams(FrozenModel):
         return self
 
 
+class AffineContextParams(FrozenModel):
+    """``base + coef . context + noise``, clipped below at ``lower`` (ADR 0031).
+
+    The value at each node is the node's ``base`` plus the dot product of ``coef`` with the
+    realized global source ``context`` (a vector of ``size`` values), plus a draw of ``noise``.
+    Demand, service time and travel time need ``lower`` (their values cannot be negative).
+
+    Attributes
+    ----------
+    context
+        The name of a global uncertainty source (``scope: global``).
+    base
+        The value without context: a number, or a node field of the instance (`from_instance`).
+    coef
+        The effect of each context value: a number (``size: 1``), one number per context value,
+        or a node field of the instance (one coefficient per node, ``size: 1``).
+    noise
+        A scalar distribution added to each value (none: no noise).
+    lower
+        Values below it are set to it (none: no bound).
+    """
+
+    context: str = Field(min_length=1)
+    base: float | InstanceRef
+    coef: float | tuple[float, ...] | InstanceRef
+    # The schema of a nested distribution would recurse into every distribution: an object here.
+    noise: Annotated[
+        DistSpec | None,
+        WithJsonSchema(
+            {"type": ["object", "null"], "description": "A scalar distribution {dist: <name>, ...}"}
+        ),
+    ] = None
+    lower: float | None = None
+
+
 class GammaPerDistanceParams(FrozenModel):
     """Travel time of an arc of length ``d``: Gamma with shape ``shape * d`` and scale ``scale``.
 
@@ -497,6 +533,7 @@ _BUILTINS: tuple[tuple[str, type[FrozenModel], str], ...] = (
     ("normal_mixture", NormalMixtureParams, "Isotropic normal clusters with weights"),
     ("discrete_triangular", DiscreteTriangularParams, "Triangular discretized on a grid"),
     ("gamma_per_distance", GammaPerDistanceParams, "Arc travel time Gamma(shape * d, scale)"),
+    ("affine_context", AffineContextParams, "base + coef . context + noise (a context source)"),
 )
 for _name, _model, _description in _BUILTINS:
     DISTRIBUTIONS.register(_name, PluginEntry(_model, description=_description))
@@ -533,7 +570,10 @@ class DistSpec(FlatPluginModel):
     registry = DISTRIBUTIONS
 
 
-_UNCERTAIN_KEYS = ("revealed", "correlated_with", "forecast")
+AffineContextParams.model_rebuild()
+
+
+_UNCERTAIN_KEYS = ("revealed", "forecast", "scope", "size")
 
 
 class UncertainSpec(FrozenModel):
@@ -557,20 +597,39 @@ class UncertainSpec(FrozenModel):
         ``on_completion``: when service ends (service times only). ``never``: not used by the
         built-in sources. Demand: ``a_priori``, ``on_request``, ``on_departure`` or
         ``on_arrival``; service time: those or ``on_completion``.
-    correlated_with
-        Names of latent factors (reserved; must be empty in this version).
     forecast
         What the agent sees before the realization: nothing, or the distribution's mean.
+    scope
+        What one draw covers: ``node`` (one value per node: the default for ``demand`` and
+        ``service_time``), ``arc`` (one per arc: ``travel_time``) or ``global`` (one draw for the
+        whole episode, of ``size`` values: a context such as the weather, which other sources
+        use through ``{source: <name>}`` parameters or ``affine_context``). A source with a name
+        of your own must be ``global``.
+    size
+        The number of values of a global source (default 1).
     """
 
     dist: DistSpec | None = None
     revealed: Revelation
-    correlated_with: tuple[str, ...] = ()
     forecast: Literal["none", "mean"] = "mean"
+    scope: Literal["global", "node", "arc"] | None = None
+    size: PositiveInt | None = None
+
+    @model_validator(mode="after")
+    def _size(self) -> UncertainSpec:
+        if self.size is not None and self.scope != "global":
+            raise ValueError("`size` applies to `scope: global` sources only")
+        return self
 
     @model_validator(mode="wrap")
     @classmethod
     def _flatten_in(cls, data: Any, handler: Callable[[Any], Any]) -> Any:
+        if isinstance(data, Mapping) and "correlated_with" in data:
+            raise ValueError(
+                "`correlated_with` was removed (ADR 0031): declare a context source with "
+                "`scope: global` and use it in the parameters (`{source: <name>}`, or the "
+                "`affine_context` distribution)"
+            )
         if isinstance(data, Mapping) and isinstance(data.get("dist"), str):
             dist_part = {k: v for k, v in data.items() if k not in _UNCERTAIN_KEYS}
             try:
@@ -585,8 +644,11 @@ class UncertainSpec(FrozenModel):
     def _flatten_out(self, handler: Callable[[Any], Any]) -> dict[str, Any]:
         out = dict(self.dist.model_dump(mode="json")) if self.dist is not None else {}
         out["revealed"] = str(self.revealed)
-        out["correlated_with"] = list(self.correlated_with)
         out["forecast"] = self.forecast
+        if self.scope is not None:
+            out["scope"] = self.scope
+        if self.size is not None:
+            out["size"] = self.size
         return out
 
     @classmethod
@@ -595,8 +657,9 @@ class UncertainSpec(FrozenModel):
     ) -> JsonSchemaValue:
         extra = {
             "revealed": {"enum": [r.value for r in Revelation]},
-            "correlated_with": {"type": "array", "items": {"type": "string"}},
             "forecast": {"enum": ["none", "mean"]},
+            "scope": {"enum": ["global", "node", "arc"]},
+            "size": {"type": "integer", "minimum": 1},
         }
         schema = plugin_variants_schema(DISTRIBUTIONS, "dist", handler, extra_properties=extra)
         for variant in schema["oneOf"]:

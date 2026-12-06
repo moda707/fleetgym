@@ -7,6 +7,7 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | --- | --- |
 | Static, deterministic problem | no `uncertainty`, no `dynamics` |
 | Stochastic demands (VRPSD) | `uncertainty: {demand: {revealed: on_arrival}}` and a `recourse` rule |
+| Correlated demands, shared factors, weather, observed covariates | a context source (`scope: global`) used by `affine_context` or a `{source: <name>}` parameter |
 | Stochastic service or travel times | `uncertainty.service_time`, `uncertainty.travel_time` |
 | Revealed / observed / learned on arrival | `revealed: on_arrival` (also `a_priori`, `on_request`, `on_departure`, `on_completion`) |
 | Dynamic requests, online customers, stochastic requests | `dynamics` (arrival process, request attributes, `cutoff`) |

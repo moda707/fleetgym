@@ -68,8 +68,10 @@ class InformationState:
         state: SimState,
         timing: TimingRules,
         forecasts: Mapping[str, NDArray[np.float64]] | None = None,
+        context: Mapping[str, NDArray[np.float64]] | None = None,
     ) -> None:
         self.problem = problem
+        self._context = dict(context or {})
         self.network = network
         self._state = state
         self.timing = timing
@@ -86,6 +88,17 @@ class InformationState:
         self.time_windows: NDArray[np.float64] | None = instance.time_windows
         self.travel_times = network.time_matrix()
         self.distances = network.distance_matrix()
+
+    def context(self, name: str) -> NDArray[np.float64]:
+        """The realized values of the global source ``name`` (revealed at the start, ADR 0031)."""
+        return np.asarray(self._context[name], dtype=float)
+
+    def context_vector(self) -> NDArray[np.float64]:
+        """Every global source's values, concatenated in declaration order (empty without)."""
+        names = self.problem.spec.context_sources
+        if not names:
+            return np.zeros(0)
+        return np.concatenate([self.context(name).ravel() for name in names])
 
     def _known(self, source: str, static: NDArray[np.float64]) -> NDArray[np.float64]:
         if source not in self._forecasts:

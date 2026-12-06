@@ -99,7 +99,12 @@ from fleetgym.spec.binding import BoundProblem
 from fleetgym.spec.models import Revelation
 from fleetgym.uncertainty.requests import arrival_window
 from fleetgym.uncertainty.revelation import AT_START, check_revelations
-from fleetgym.uncertainty.sampling import deterministic_values, distributions, realize
+from fleetgym.uncertainty.sampling import (
+    context_values,
+    deterministic_values,
+    distributions,
+    realize,
+)
 from fleetgym.uncertainty.scenario import Scenario
 
 __all__ = ["Epoch", "RecourseLoopError", "Simulator", "Transition"]
@@ -288,6 +293,7 @@ class Simulator:
         self.reward_service = "served_demand" in spec.objective.components()
         self.scenario = scenario
         self._truth, self._forecasts = self._values(scenario)
+        self._context = context_values(scenario) if scenario is not None else {}
         self.state: SimState = self._initial_state()
         self.constraint_states: list[Any] = []
         self._info = self._make_info()
@@ -461,11 +467,11 @@ class Simulator:
         scenario.check(
             spec_hash=problem.spec_hash,
             instance_hash=problem.instance_hash,
-            sources=spec.uncertainty.keys(),
+            sources=[*spec.local_uncertainty, *(f"context.{c}" for c in spec.context_sources)],
             n_nodes=n,
         )
-        dists = distributions(problem)
-        for name, uncertain in spec.uncertainty.items():
+        dists = distributions(problem, context_values(scenario))
+        for name, uncertain in spec.local_uncertainty.items():
             truth[name] = np.asarray(scenario[name], dtype=float)
             if name == "travel_time":  # per arc; the expected times are the network's
                 truth[name] = truth[name].reshape(n, n)
@@ -495,7 +501,7 @@ class Simulator:
                     vehicles.append(self._new_vehicle(len(vehicles), type_index, initial))
         revealed: dict[str, NDArray[np.bool_]] = {}
         known: dict[str, NDArray[np.float64]] = {}
-        for name, uncertain in self.problem.spec.uncertainty.items():
+        for name, uncertain in self.problem.spec.local_uncertainty.items():
             if name == "travel_time":  # per arc, row-major; revealed when driven
                 revealed[name] = np.zeros(n * n, dtype=bool)
                 known[name] = np.full(n * n, np.nan)
@@ -519,7 +525,7 @@ class Simulator:
 
     def _make_info(self) -> InformationState:
         return InformationState(
-            self.problem, self.network, self.state, self.timing, self._forecasts
+            self.problem, self.network, self.state, self.timing, self._forecasts, self._context
         )
 
     def _init_requests(self, scenario: Scenario | None) -> None:
@@ -994,6 +1000,7 @@ class Simulator:
                 raise ValueError(f"the new scenario changes revealed values of {name!r}")
         self.scenario = scenario
         self._truth, self._forecasts = self._values(scenario)
+        self._context = context_values(scenario) if scenario is not None else {}
         if self.travel_uncertain:
             self._reschedule_arrivals()
         if "demand" in self.state.revealed:
@@ -1030,7 +1037,7 @@ class Simulator:
 
     def _reveal(self, node: int, when: Revelation, vehicle: int | None, time: float) -> None:
         state = self.state
-        for name, uncertain in self.problem.spec.uncertainty.items():
+        for name, uncertain in self.problem.spec.local_uncertainty.items():
             if name == "travel_time":  # per arc: revealed on arrival (`_arrive_uncertain`)
                 continue
             if uncertain.revealed != when or state.revealed[name][node]:

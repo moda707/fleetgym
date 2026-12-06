@@ -86,6 +86,12 @@ def _information(spec: ProblemSpec) -> list[str]:
             else "the instance's distribution"
         )
         before = "its mean" if uncertain.forecast == "mean" else "nothing"
+        if uncertain.scope == "global":
+            lines.append(
+                f"  {source}: a context of {uncertain.size or 1} value(s) for the whole episode, "
+                f"{dist}; {_REVEALED[str(uncertain.revealed)]} (obs['context'])."
+            )
+            continue
         lines.append(
             f"  {source}: random, {dist}; {_REVEALED[str(uncertain.revealed)]}; "
             f"before that the agent sees {before}."

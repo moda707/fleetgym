@@ -56,6 +56,11 @@ _VARIABLE_LENGTH = (
 MATRIX_SOURCES = ("travel_time",)
 
 
+def _context(name: str) -> bool:
+    """A global (context) source: its own length (``context.<name>``, ADR 0031)."""
+    return name.startswith("context.")
+
+
 @dataclass(frozen=True, eq=False)
 class Scenario:
     """Realized values of an episode's uncertainty sources.
@@ -86,7 +91,7 @@ class Scenario:
                 raise ValueError(f"scenario values of {name!r} must be one-dimensional")
             arr.setflags(write=False)
             frozen[name] = arr
-            if name not in _VARIABLE_LENGTH and name not in MATRIX_SOURCES:
+            if name not in _VARIABLE_LENGTH and name not in MATRIX_SOURCES and not _context(name):
                 sizes.add(arr.size)
         if len(sizes) > 1:
             raise ValueError(f"scenario sources have different lengths: {sorted(sizes)}")
@@ -135,7 +140,12 @@ class Scenario:
                 raise ScenarioMismatchError(
                     f"scenario source {name!r} has {arr.size} values for {n_nodes}^2 arcs"
                 )
-            if name not in _VARIABLE_LENGTH and name not in MATRIX_SOURCES and arr.size != n_nodes:
+            if (
+                name not in _VARIABLE_LENGTH
+                and name not in MATRIX_SOURCES
+                and not _context(name)
+                and arr.size != n_nodes
+            ):
                 raise ScenarioMismatchError(
                     f"scenario source {name!r} has {arr.size} values for {n_nodes} nodes"
                 )

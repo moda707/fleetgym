@@ -40,6 +40,7 @@ from fleetgym.interfaces.observations import (
     NODE_FEATURES,
     VEHICLE_FEATURES,
     PaddedGraphObservation,
+    context_size,
     make_observation,
 )
 from fleetgym.sim.decisions import Dispatch
@@ -291,6 +292,7 @@ class FleetGymParallelEnv(_MultiBase, ParallelEnv[str, Obs, int]):
             self.env.max_nodes,
             self.env.max_vehicles,
             self.noop + 1,
+            context=context_size(self.env.problem_spec),
         )
         self._observation_space = self._builder.space
         self._action_space = gym.spaces.Discrete(self.noop + 1)

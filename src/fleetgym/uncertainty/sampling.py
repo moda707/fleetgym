@@ -10,6 +10,7 @@ A source draws one value per node; depot values are then set to their determinis
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -17,11 +18,14 @@ from numpy.typing import NDArray
 from fleetgym.errors import ConfigError
 from fleetgym.spec.binding import BoundProblem
 from fleetgym.spec.models import DistSpec
+from fleetgym.spec.models.problem import sampling_order
 from fleetgym.uncertainty.distributions import Distribution, build_distribution, gamma_arc_times
 from fleetgym.uncertainty.scenario import Scenario
 from fleetgym.uncertainty.streams import StreamFactory
 
 __all__ = [
+    "CONTEXT_PREFIX",
+    "context_values",
     "deterministic_values",
     "distribution_at",
     "distributions",
@@ -31,23 +35,77 @@ __all__ = [
 ]
 
 
-def distribution_at(problem: BoundProblem, path: str, dist: DistSpec) -> Distribution:
-    """The sampler of the distribution at spec path ``path``, with instance references resolved.
+#: Prefix of the scenario columns of global (context) sources.
+CONTEXT_PREFIX = "context."
 
-    Parameters that refer to the instance are resolved by binding (``problem.refs``); the others
-    are the distribution's own values, from the spec or from the instance's ``distributions``.
+
+def _resolved(problem: BoundProblem, path: str, value: Any, context: Mapping[str, Any]) -> Any:
+    """``value`` with instance and source references replaced by their values."""
+    if path in problem.refs:
+        return problem.refs[path]
+    if isinstance(value, Mapping) and set(value) == {"source"}:
+        name = str(value["source"])
+        if name not in context:
+            raise ConfigError(
+                f"{path}: the context source {name!r} has no value yet",
+                source=problem.spec.source,
+                key_path=path,
+            )
+        return float(np.asarray(context[name], dtype=float).ravel()[0])
+    if isinstance(value, Mapping) and "dist" in value:  # a nested distribution (noise)
+        return {k: _resolved(problem, f"{path}.{k}", v, context) for k, v in value.items()}
+    return value
+
+
+def distribution_at(
+    problem: BoundProblem,
+    path: str,
+    dist: DistSpec,
+    context: Mapping[str, NDArray[np.float64]] | None = None,
+) -> Distribution:
+    """The sampler of the distribution at spec path ``path``, with references resolved.
+
+    Parameters that refer to the instance are resolved by binding (``problem.refs``); a
+    ``{source: <name>}`` parameter takes the realized value of that global source in
+    ``context`` (and ``affine_context``'s ``context`` its vector); the others are the
+    distribution's own values, from the spec or from the instance's ``distributions``.
     """
+    values = context or {}
     fields = dist.params.model_dump()
-    params = {key: problem.refs.get(f"{path}.{key}", value) for key, value in fields.items()}
+    params = {key: _resolved(problem, f"{path}.{key}", v, values) for key, v in fields.items()}
+    if dist.name == "affine_context":
+        name = str(params["context"])
+        if name not in values:
+            raise ConfigError(
+                f"{path}.context: the context source {name!r} has no value yet",
+                source=problem.spec.source,
+                key_path=f"{path}.context",
+            )
+        params["context"] = np.asarray(values[name], dtype=float)
     params = {k: (np.asarray(v, dtype=float) if _numeric(v) else v) for k, v in params.items()}
     return build_distribution(dist.name, params)
 
 
-def distributions(problem: BoundProblem) -> dict[str, Distribution]:
-    """The sampler of every uncertainty source, with instance references resolved."""
+def context_values(scenario: Scenario) -> dict[str, NDArray[np.float64]]:
+    """The realized global sources of a scenario, by source name."""
     return {
-        name: distribution_at(problem, f"uncertainty.{name}", problem.distributions[name])
-        for name in problem.spec.uncertainty
+        name.removeprefix(CONTEXT_PREFIX): np.asarray(values, dtype=float)
+        for name, values in scenario.values.items()
+        if name.startswith(CONTEXT_PREFIX)
+    }
+
+
+def distributions(
+    problem: BoundProblem, context: Mapping[str, NDArray[np.float64]] | None = None
+) -> dict[str, Distribution]:
+    """The sampler of every per-node and per-arc source, with references resolved.
+
+    ``context`` gives the realized global sources (from the scenario); it is needed when a
+    distribution uses one.
+    """
+    return {
+        name: distribution_at(problem, f"uncertainty.{name}", problem.distributions[name], context)
+        for name in problem.spec.local_uncertainty
     }
 
 
@@ -101,15 +159,36 @@ def realize(problem: BoundProblem, source: str, draws: NDArray[np.float64]) -> N
     return values
 
 
+def _context(problem: BoundProblem, streams: StreamFactory) -> dict[str, NDArray[np.float64]]:
+    """Draw the global sources in dependency order, each from its own stream."""
+    out: dict[str, NDArray[np.float64]] = {}
+    spec = problem.spec
+    for name in sampling_order(spec.uncertainty):
+        uncertain = spec.uncertainty[name]
+        dist = problem.distributions[name]
+        sampler = distribution_at(problem, f"uncertainty.{name}", dist, out)
+        values = sampler.sample(streams.generator(f"uncertainty.{name}"), uncertain.size or 1)
+        if not np.all(np.isfinite(values)):
+            raise ConfigError(
+                f"the context source {name!r} drew non-finite values",
+                source=spec.source,
+                key_path=f"uncertainty.{name}",
+            )
+        out[name] = np.asarray(values, dtype=float)
+    return out
+
+
 def _draw(
     problem: BoundProblem,
-    dists: Mapping[str, Distribution],
     streams: StreamFactory,
     distances: NDArray[np.float64] | None,
+    context: Mapping[str, NDArray[np.float64]] | None = None,
 ) -> dict[str, NDArray[np.float64]]:
+    """Draw every source: the global ones (unless ``context`` gives them), then the others."""
     n = problem.instance.n_nodes
-    out = {}
-    for name, dist in dists.items():
+    realized = dict(context) if context is not None else _context(problem, streams)
+    out = {f"{CONTEXT_PREFIX}{name}": values for name, values in realized.items()}
+    for name, dist in distributions(problem, realized).items():
         rng = streams.generator(f"uncertainty.{name}")
         if name == "travel_time":
             if dist.name != "gamma_per_distance":
@@ -133,7 +212,7 @@ def sample_scenario(
 
     ``distances`` (the network's distance matrix) is needed when ``travel_time`` is uncertain.
     """
-    values = _draw(problem, distributions(problem), StreamFactory(seed), distances)
+    values = _draw(problem, StreamFactory(seed), distances)
     return Scenario(problem.spec_hash, problem.instance_hash, values, seed=seed)
 
 
@@ -148,9 +227,17 @@ def resample_unrevealed(
     """A scenario that keeps revealed values and redraws the others from ``seed``.
 
     This is what a non-anticipative planner may assume about the future (`FleetGymEnv.fork`).
+    Global (context) sources are revealed at the start: they are kept, and the other sources are
+    redrawn given them (ADR 0031).
     """
-    fresh = _draw(problem, distributions(problem), StreamFactory(seed), distances)
+    context = context_values(scenario)
+    fresh = _draw(problem, StreamFactory(seed), distances, context)
     values = {
-        name: np.where(revealed[name], scenario[name], fresh[name]) for name in scenario.sources
+        name: (
+            scenario[name]
+            if name.startswith(CONTEXT_PREFIX)
+            else np.where(revealed[name], scenario[name], fresh[name])
+        )
+        for name in scenario.sources
     }
     return Scenario(problem.spec_hash, problem.instance_hash, values, seed=None)

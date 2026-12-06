@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import Any
 
 import yaml
 from pydantic import Field, PrivateAttr, field_validator, model_validator
 
 from fleetgym._hashing import content_hash, short_hash
-from fleetgym.spec.models.base import FrozenJSON, FrozenMap, FrozenModel
-from fleetgym.spec.models.distributions import UncertainSpec
+from fleetgym.spec.models.base import FrozenJSON, FrozenMap, FrozenModel, SourceRef
+from fleetgym.spec.models.distributions import Revelation, UncertainSpec
 from fleetgym.spec.models.sections import (
     RESERVED_ROUTING_ACTIONS,
     AgentsSpec,
@@ -40,6 +41,122 @@ ENV_ID_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*-v\d+$")
 
 def _default_network() -> NetworkSpec:
     return NetworkSpec.model_validate({"type": "euclidean"})
+
+
+#: The scope of each built-in source (a source of your own is ``global``).
+NATURAL_SCOPES = {"demand": "node", "service_time": "node", "travel_time": "arc"}
+
+
+def uncertainty_scope_hint(name: str) -> str:
+    """Why a built-in source has its scope."""
+    return {
+        "demand": "one value per customer",
+        "service_time": "one value per customer",
+        "travel_time": "one value per arc",
+    }.get(name, "")
+
+
+def _references(dist: Any) -> list[tuple[str, str, Any]]:
+    """``(parameter, kind, value)`` of every context reference of a distribution (and its noise).
+
+    ``kind`` is ``source`` for a ``{source: <name>}`` parameter and ``context`` for
+    ``affine_context``'s context.
+    """
+    if dist is None:
+        return []
+    out: list[tuple[str, str, Any]] = []
+    for key, value in dist.params:
+        if isinstance(value, SourceRef):
+            out.append((key, "source", value.source))
+        elif key == "context" and dist.name == "affine_context":
+            out.append((key, "context", value))
+        elif key == "noise" and value is not None:
+            out += [(f"noise.{k}", kind, v) for k, kind, v in _references(value)]
+    return out
+
+
+def check_source_references(sources: Mapping[str, UncertainSpec]) -> None:
+    """Check context references: they name global sources, fit their sizes, and form no cycle.
+
+    Raises
+    ------
+    ValueError
+        Naming the key path of the first problem.
+    """
+    context = {k: u for k, u in sources.items() if u.scope == "global"}
+    graph: dict[str, list[str]] = {}
+    for name, uncertain in sources.items():
+        graph[name] = []
+        dist = uncertain.dist
+        for param, kind, target in _references(dist):
+            path = f"uncertainty.{name}.{param}"
+            if target not in context:
+                raise ValueError(
+                    f"{path}: {target!r} is not a global source; parameters may use sources with "
+                    "`scope: global` (references between per-node sources are not built in this "
+                    "version)"
+                )
+            size = context[target].size or 1
+            if kind == "source" and size != 1:
+                raise ValueError(
+                    f"{path}: {target!r} has {size} values; a `{{source: ...}}` parameter takes "
+                    "one value (use `affine_context` for a vector)"
+                )
+            if kind == "context":
+                assert dist is not None
+                coef = dist.params.coef  # pyright: ignore[reportAttributeAccessIssue]
+                if isinstance(coef, tuple) and len(coef) != size:
+                    raise ValueError(
+                        f"uncertainty.{name}.coef: {len(coef)} coefficients for {size} values of "
+                        f"{target!r}"
+                    )
+                if not isinstance(coef, tuple) and size != 1:
+                    raise ValueError(
+                        f"uncertainty.{name}.coef: {target!r} has {size} values; give one "
+                        "coefficient per value"
+                    )
+                lower = dist.params.lower  # pyright: ignore[reportAttributeAccessIssue]
+                if name in NATURAL_SCOPES and lower is None:
+                    raise ValueError(
+                        f"uncertainty.{name}.lower: {name} cannot be negative; give `lower` "
+                        "(for example 0)"
+                    )
+            graph[name].append(target)
+    state: dict[str, int] = {}
+
+    def visit(node: str, trail: list[str]) -> None:
+        if state.get(node) == 1:
+            cycle = [*trail[trail.index(node) :], node]
+            raise ValueError(
+                "context sources depend on each other in a cycle: "
+                + " -> ".join(f"uncertainty.{n}" for n in cycle)
+            )
+        if state.get(node) == 2:
+            return
+        state[node] = 1
+        for target in graph.get(node, []):
+            visit(target, [*trail, node])
+        state[node] = 2
+
+    for node in graph:
+        visit(node, [])
+
+
+def sampling_order(sources: Mapping[str, UncertainSpec]) -> list[str]:
+    """The global sources in an order where every source comes after those it uses."""
+    context = {k: u for k, u in sources.items() if u.scope == "global"}
+    order: list[str] = []
+
+    def add(name: str) -> None:
+        if name in order:
+            return
+        for _, _, target in _references(context[name].dist):
+            add(target)
+        order.append(name)
+
+    for name in context:
+        add(name)
+    return order
 
 
 class ProblemSpec(FrozenModel):
@@ -107,13 +224,37 @@ class ProblemSpec(FrozenModel):
     @field_validator("uncertainty")
     @classmethod
     def _known_sources(cls, value: Any) -> Any:
-        unknown = [k for k in value if k not in UNCERTAINTY_SOURCES]
+        unknown = [
+            k for k, u in value.items() if k not in UNCERTAINTY_SOURCES and u.scope != "global"
+        ]
         if unknown:
             raise ValueError(
-                f"unknown uncertainty source(s) {unknown}; "
-                f"known: {', '.join(UNCERTAINTY_SOURCES.names())}"
+                f"unknown uncertainty source(s) {unknown}; known: "
+                f"{', '.join(UNCERTAINTY_SOURCES.names())}; a source of your own (a context such "
+                "as the weather) needs `scope: global`"
             )
+        for name, uncertain in value.items():
+            natural = NATURAL_SCOPES.get(name)
+            if natural is not None and uncertain.scope not in (None, natural):
+                raise ValueError(
+                    f"`uncertainty.{name}` has `scope: {natural}` ({uncertainty_scope_hint(name)})"
+                )
         return value
+
+    @property
+    def local_uncertainty(self) -> dict[str, UncertainSpec]:
+        """The uncertainty sources with one value per node or arc (not ``scope: global``)."""
+        return {k: u for k, u in self.uncertainty.items() if u.scope != "global"}
+
+    @property
+    def context_sources(self) -> dict[str, UncertainSpec]:
+        """The global uncertainty sources (``scope: global``), in declaration order."""
+        return {k: u for k, u in self.uncertainty.items() if u.scope == "global"}
+
+    @model_validator(mode="after")
+    def _source_references(self) -> ProblemSpec:
+        check_source_references(self.uncertainty)
+        return self
 
     @property
     def is_ev_shortest_path(self) -> bool:
@@ -164,12 +305,14 @@ class ProblemSpec(FrozenModel):
             f"constraints.{n}" for n in self.constraints.names() if CONSTRAINTS.get(n).reserved
         ]
         found += [
-            f"uncertainty.{n}" for n in self.uncertainty if UNCERTAINTY_SOURCES.get(n).reserved
+            f"uncertainty.{n}"
+            for n in self.local_uncertainty
+            if UNCERTAINTY_SOURCES.get(n).reserved
         ]
         found += [
-            f"uncertainty.{n}.correlated_with"
-            for n, u in self.uncertainty.items()
-            if u.correlated_with
+            f"uncertainty.{n}.revealed"
+            for n, u in self.context_sources.items()
+            if u.revealed != Revelation.A_PRIORI
         ]
         found += [
             f"recourse.{n}"

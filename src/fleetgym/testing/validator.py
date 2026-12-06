@@ -302,7 +302,7 @@ def validate(
     )
     truth: dict[str, NDArray[np.float64]] = {}
     if scenario is not None:
-        for name in spec.uncertainty:
+        for name in spec.local_uncertainty:
             truth[name] = np.asarray(scenario[name], dtype=float)
         demands = truth.get("demand", demands)
         service_times = truth.get("service_time", service_times)

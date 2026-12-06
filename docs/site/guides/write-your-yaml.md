@@ -315,6 +315,35 @@ constraints:
 objective: {distance: 1.0, lateness: 1.0}
 ```
 
+**Demands that rise and fall together** (one shared factor, such as the weather, moves every
+customer's demand; the agent observes it at the start, in `obs["context"]`):
+
+```yaml
+# base: SVRP-v1
+uncertainty:
+  weather: {dist: normal, mean: 0, std: 1, scope: global, revealed: a_priori}
+  demand:
+    dist: affine_context
+    context: weather
+    base: from_instance
+    coef: 3.0
+    noise: {dist: normal, mean: 0, std: 2}
+    lower: 0
+    revealed: on_arrival
+```
+
+A source with a name of your own (`weather`) is a **context**: `scope: global`, drawn once per
+episode (`size` values), revealed at the start. Other sources use it through `affine_context`
+(`base + coef . context + noise`, clipped at `lower`) or through any parameter written
+`{source: <name>}`:
+
+```yaml
+# base: SVRP-v1
+uncertainty:
+  busy: {dist: uniform, low: 2, high: 8, scope: global, revealed: a_priori}
+  demand: {dist: poisson, mean: {source: busy}, revealed: on_arrival}
+```
+
 ```{note}
 Random service or travel times cannot yet be combined with a depot that closes, a hard route
 duration or a shift: what happens when a route runs late needs time-window recourse, which is not

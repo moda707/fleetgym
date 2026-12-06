@@ -163,7 +163,7 @@ def _models(annotation: Any) -> list[type[BaseModel]]:
     while stack:
         t = stack.pop()
         if isinstance(t, type) and issubclass(t, BaseModel):
-            internal = issubclass(t, FlatPluginModel) or t.__name__ == "InstanceRef"
+            internal = issubclass(t, FlatPluginModel) or t.__name__ in ("InstanceRef", "SourceRef")
             if not internal and t.__module__.startswith("fleetgym"):
                 out.append(t)
             continue
@@ -205,6 +205,8 @@ def render_type(annotation: Any) -> str:
         return " \\| ".join(f"`{member.value}`" for member in annotation)
     if isinstance(annotation, type) and annotation.__name__ == "InstanceRef":
         return "`from_instance` or `{from_instance: <field>}`"
+    if isinstance(annotation, type) and annotation.__name__ == "SourceRef":
+        return "`{source: <global source>}`"
     if isinstance(annotation, type):
         if issubclass(annotation, FlatPluginModel):
             registry = annotation.registry

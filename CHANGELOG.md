@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Context sources and correlated uncertainty (M20a, ADR 0031): sources of your own with
+  `scope: global` (a vector of `size` values, revealed at the start, in `obs["context"]`), used by
+  other sources through `{source: <name>}` parameters or the `affine_context` distribution
+  (`base + coef . context + noise`, `lower`); dependency-ordered sampling with cycle errors; forks
+  keep the context.
 - Instance generators (M19c, ADR 0034): `fleetgym.data.DeterministicGenerator`,
   `StochasticGenerator`, `DynamicGenerator` (combinable) and `InstanceGenerator`, with one hook
   per part of an instance, one random stream per instance and hook, schema validation and a
@@ -81,6 +86,8 @@ All notable changes to this project are documented here. The format follows
   curves; example `09_vrp_vcsd` trains both on its fixed-size state, with a validation set.
 
 ### Changed
+- `uncertainty.<source>.correlated_with` is removed; it raises an error pointing to context
+  sources. Spec hashes of stochastic families changed (ADR 0033).
 - One form for `decisions` (ADR 0036): every decision has `decide` (what), `by` (the agent or a
   rule) and `when`. Removed: the `interface:` shorthand, `routing: <rule>`, `request_epochs`, the
   global `epochs` and `period` (now `routing.when`, `routing.period`) and `routing.action` (now

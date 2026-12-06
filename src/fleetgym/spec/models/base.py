@@ -38,10 +38,14 @@ __all__ = [
     "FrozenModel",
     "InstanceRef",
     "NonNegativeOrRef",
+    "NonNegativeOrSource",
     "NumberOrRef",
+    "NumberOrSource",
     "PluginEntry",
     "PositiveOrRef",
+    "PositiveOrSource",
     "ReservedParams",
+    "SourceRef",
     "deep_freeze",
     "deep_thaw",
     "reraise_nested",
@@ -164,6 +168,27 @@ class InstanceRef(FrozenModel):
 NumberOrRef = float | InstanceRef
 PositiveOrRef = Annotated[float, Field(gt=0)] | InstanceRef
 NonNegativeOrRef = Annotated[float, Field(ge=0)] | InstanceRef
+
+
+class SourceRef(FrozenModel):
+    """The realized value of a global uncertainty source, as a parameter (ADR 0031).
+
+    YAML form: ``{source: <name>}``, for example ``mean: {source: weather}``: the parameter takes
+    the value the source ``weather`` (``scope: global``, ``size: 1``) drew in this episode.
+
+    Attributes
+    ----------
+    source
+        The name of a global uncertainty source.
+    """
+
+    source: str = Field(min_length=1)
+
+
+#: Distribution parameters: a number, an instance value or a global source's value.
+NumberOrSource = float | InstanceRef | SourceRef
+PositiveOrSource = Annotated[float, Field(gt=0)] | InstanceRef | SourceRef
+NonNegativeOrSource = Annotated[float, Field(ge=0)] | InstanceRef | SourceRef
 
 
 # --------------------------------------------------------------------------- plugin parameters

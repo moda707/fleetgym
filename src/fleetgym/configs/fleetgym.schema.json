@@ -353,6 +353,72 @@
       "anyOf": [
         {
           "additionalProperties": false,
+          "description": "base + coef . context + noise (a context source)",
+          "properties": {
+            "dist": {
+              "const": "affine_context"
+            },
+            "context": {
+              "minLength": 1,
+              "title": "Context",
+              "type": "string"
+            },
+            "base": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/InstanceRef"
+                }
+              ],
+              "title": "Base"
+            },
+            "coef": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/$defs/InstanceRef"
+                }
+              ],
+              "title": "Coef"
+            },
+            "noise": {
+              "default": null,
+              "description": "A scalar distribution {dist: <name>, ...}",
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "lower": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Lower"
+            }
+          },
+          "required": [
+            "dist"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "1 with probability p, else 0",
           "properties": {
             "dist": {
@@ -443,6 +509,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Center"
@@ -527,6 +596,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Mean"
@@ -551,6 +623,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Value"
@@ -581,6 +656,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Mean"
@@ -728,6 +806,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Mean"
@@ -740,6 +821,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Std"
@@ -809,6 +893,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Mean"
@@ -833,6 +920,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Scale"
@@ -873,6 +963,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Mean"
@@ -885,6 +978,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Std"
@@ -933,6 +1029,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Low"
@@ -944,6 +1043,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "High"
@@ -974,6 +1076,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Scale"
@@ -1802,8 +1907,114 @@
         }
       ]
     },
+    "SourceRef": {
+      "additionalProperties": false,
+      "description": "The realized value of a global uncertainty source, as a parameter (ADR 0031).\n\nYAML form: ``{source: <name>}``, for example ``mean: {source: weather}``: the parameter takes\nthe value the source ``weather`` (``scope: global``, ``size: 1``) drew in this episode.\n\nAttributes\n----------\nsource\n    The name of a global uncertainty source.",
+      "properties": {
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "title": "SourceRef",
+      "type": "object"
+    },
     "UncertainSpec": {
       "anyOf": [
+        {
+          "additionalProperties": false,
+          "description": "base + coef . context + noise (a context source)",
+          "properties": {
+            "dist": {
+              "const": "affine_context"
+            },
+            "context": {
+              "minLength": 1,
+              "title": "Context",
+              "type": "string"
+            },
+            "base": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "$ref": "#/$defs/InstanceRef"
+                }
+              ],
+              "title": "Base"
+            },
+            "coef": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/$defs/InstanceRef"
+                }
+              ],
+              "title": "Coef"
+            },
+            "noise": {
+              "default": null,
+              "description": "A scalar distribution {dist: <name>, ...}",
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "lower": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Lower"
+            },
+            "revealed": {
+              "enum": [
+                "never",
+                "a_priori",
+                "on_request",
+                "on_departure",
+                "on_arrival",
+                "on_completion"
+              ]
+            },
+            "forecast": {
+              "enum": [
+                "none",
+                "mean"
+              ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "dist"
+          ],
+          "type": "object"
+        },
         {
           "additionalProperties": false,
           "description": "1 with probability p, else 0",
@@ -1827,17 +2038,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -1878,17 +2094,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -1930,17 +2151,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -1962,6 +2188,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Center"
@@ -1993,17 +2222,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2057,17 +2291,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2090,6 +2329,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Mean"
@@ -2104,17 +2346,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2136,6 +2383,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Value"
@@ -2150,17 +2400,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2188,6 +2443,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Mean"
@@ -2202,17 +2460,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2247,17 +2510,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2316,17 +2584,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2360,17 +2633,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2413,17 +2691,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2445,6 +2728,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Mean"
@@ -2457,6 +2743,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Std"
@@ -2471,17 +2760,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2537,17 +2831,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2570,6 +2869,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Mean"
@@ -2584,17 +2886,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2616,6 +2923,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Scale"
@@ -2646,17 +2956,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2678,6 +2993,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Mean"
@@ -2690,6 +3008,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Std"
@@ -2728,17 +3049,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2760,6 +3086,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Low"
@@ -2771,6 +3100,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "High"
@@ -2785,17 +3117,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2823,6 +3160,9 @@
                 },
                 {
                   "$ref": "#/$defs/InstanceRef"
+                },
+                {
+                  "$ref": "#/$defs/SourceRef"
                 }
               ],
               "title": "Scale"
@@ -2837,17 +3177,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "required": [
@@ -2869,17 +3214,22 @@
                 "on_completion"
               ]
             },
-            "correlated_with": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
             "forecast": {
               "enum": [
                 "none",
                 "mean"
               ]
+            },
+            "scope": {
+              "enum": [
+                "global",
+                "node",
+                "arc"
+              ]
+            },
+            "size": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           "type": "object"

@@ -50,7 +50,7 @@ AT_START = frozenset({Revelation.A_PRIORI, Revelation.ON_REQUEST})
 
 def check_revelations(spec: ProblemSpec) -> None:
     """Raise `ConfigError` for a source or revelation this version does not simulate."""
-    for name, uncertain in spec.uncertainty.items():
+    for name, uncertain in spec.local_uncertainty.items():
         allowed = ALLOWED_REVELATIONS.get(name)
         if allowed is None:
             raise ConfigError(
