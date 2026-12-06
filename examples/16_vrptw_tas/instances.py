@@ -9,11 +9,10 @@ Solomon files are downloaded from SINTEF and checked against their checksums.
 
 from __future__ import annotations
 
-import dataclasses
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from fleetgym.data import Instance, InstanceSet, write_instance_set
+from fleetgym.data import Instance, InstanceSet, StochasticGenerator
 from fleetgym.spec.binding import collection_instance
 from fleetgym.spec.models import CollectionSource
 
@@ -28,19 +27,45 @@ def solomon(name: str) -> Instance:
     return collection_instance(CollectionSource(collection="solomon/100", name=name))
 
 
+class TasInstances(StochasticGenerator):
+    """Solomon's instances with the capacity, shift and travel times of one coefficient of variation.
+
+    A transform (ADR 0034): it reads each Solomon instance and keeps everything but the fleet, the
+    route duration and the travel-time distribution.
+    """
+
+    source_label = "examples/16 (Taş et al. 2012, Section 5)"
+
+    def __init__(self, cv: str, names: Sequence[str] = ()) -> None:
+        self.cv = cv
+        self.names = list(names)
+
+    def read(self, index: int) -> Instance:
+        """Solomon's instance ``names[index]``."""
+        return solomon(self.names[index])
+
+    def instance_name(self, index: int, source: Instance | None) -> str:
+        """``<name>-cv<cv>``."""
+        assert source is not None
+        return f"{source.name}-cv{self.cv}"
+
+    def fleet(self, parts, rng):
+        """Vehicles of capacity Q = 200 (as many as needed)."""
+        return {"vehicle_types": [{"capacity": CAPACITY}]}
+
+    def fields(self, parts, rng):
+        """Solomon's fields and the shift w = 480 as the route duration."""
+        return {**super().fields(parts, rng), "max_route_duration": SHIFT}
+
+    def distributions(self, instance, rng):
+        """Gamma travel time per unit distance, ``(alpha, lambda)`` of the CV."""
+        alpha, lam = CV[self.cv]
+        return {"travel_time": {"dist": "gamma_per_distance", "shape": alpha, "scale": lam}}
+
+
 def tas_instance(base: Instance, cv: str) -> Instance:
     """``base`` with the capacity, shift and travel-time distribution of one coefficient of variation."""
-    alpha, lam = CV[cv]
-    return dataclasses.replace(
-        base,
-        name=f"{base.name}-cv{cv}",
-        source="examples/16 (Taş et al. 2012, Section 5)",
-        capacity=None,
-        n_vehicles=None,
-        vehicle_types=({"capacity": CAPACITY},),
-        extra={**base.extra, "max_route_duration": SHIFT},
-        distributions={"travel_time": {"dist": "gamma_per_distance", "shape": alpha, "scale": lam}},
-    )
+    return TasInstances(cv).apply(base)
 
 
 def write_tas(
@@ -49,15 +74,14 @@ def write_tas(
     """Write one set per instance and coefficient of variation, ``<root>/<name>-cv<cv>``."""
     sets = {}
     for name in names:
-        base = solomon(name)
         for cv in cvs:
             point = f"{name}-cv{cv}"
-            sets[point] = write_instance_set(
-                [tas_instance(base, cv)],
-                Path(root) / point,
+            sets[point] = TasInstances(cv, [name]).generate(
+                1,
+                seed=0,
+                folder=Path(root) / point,
                 name=f"Taş et al. {point}",
                 reference="Taş, Dellaert, van Woensel and de Kok (2012), Section 5",
-                produced_by="examples/16_vrptw_tas/instances.py",
                 overwrite=True,
             )
     return sets

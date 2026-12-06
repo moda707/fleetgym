@@ -13,49 +13,63 @@ import numpy as np
 
 import fleetgym as fg
 from fleetgym.baselines import CheapestInsertion, NearestNeighbor, run_episode
-from fleetgym.data import Instance, write_instance_set
+from fleetgym.data import DynamicGenerator
 from fleetgym.uncertainty.dynamism import degree_of_dynamism
+
+# %% [markdown]
+# The generator is a `DynamicGenerator`: the sites of the area (no customer known in advance),
+# the fleet and the day, plus the `dynamics` hook: the arrival process, the distributions of a
+# request's location, demand and window, and cancellations. FleetGym samples the requests of
+# each episode from them.
 
 
 # %%
-def make_instances(n_instances: int, seed: int = 0) -> list[Instance]:
+class Day(DynamicGenerator):
     """A 480-minute day, 4 vehicles of capacity 100; requests arrive faster in the late morning."""
-    rng = np.random.default_rng(seed)
-    out = []
-    for k in range(n_instances):
-        coords = np.vstack([[50.0, 50.0], rng.uniform(0, 100, size=(20, 2))])
-        out.append(
-            Instance(
-                name=f"day-{k}",
-                source="examples/03",
-                demands=np.zeros(21),  # no customers known in advance: only the area's sites
-                coords=coords,
-                time_windows=np.tile([0.0, 480.0], (21, 1)),
-                service_times=np.concatenate([[0.0], np.full(20, 10.0)]),
-                vehicle_types=({"capacity": 100.0, "count": 4},),
-                extra={"cutoff": 360.0},
-                distributions={
-                    "arrivals": {
-                        "process": "nhpp",
-                        "profile": {"breaks": [0, 120, 300, 480], "rates": [0.2, 0.5, 0.1]},
-                    },
-                    "request.location": {"dist": "kde", "data": "customer_coords"},
-                    "request.demand": {
-                        "dist": "categorical",
-                        "values": [5, 10, 20],
-                        "probs": [0.5, 0.3, 0.2],
-                    },
-                    "request.time_window_width": {"dist": "uniform", "low": 60, "high": 180},
-                    "cancellation": {"dist": "bernoulli", "p": 0.02},
-                },
-            )
-        )
-    return out
+
+    def nodes(self, parts, rng):
+        """The depot and 20 sites of the area."""
+        return {"coords": np.vstack([[50.0, 50.0], rng.uniform(0, 100, size=(20, 2))])}
+
+    def demands(self, parts, rng):
+        """No customers known in advance: only the area's sites."""
+        return np.zeros(21)
+
+    def fleet(self, parts, rng):
+        """Four vehicles of capacity 100."""
+        return {"vehicle_types": [{"capacity": 100.0, "count": 4}]}
+
+    def time_windows(self, parts, rng):
+        """The working day [0, 480]."""
+        return np.tile([0.0, 480.0], (21, 1))
+
+    def service_times(self, parts, rng):
+        """Ten minutes per stop."""
+        return np.concatenate([[0.0], np.full(20, 10.0)])
+
+    def fields(self, parts, rng):
+        """No request after minute 360."""
+        return {"cutoff": 360.0}
+
+    def dynamics(self, instance, rng):
+        """The requests of the day."""
+        return {
+            "arrivals": {
+                "process": "nhpp",
+                "profile": {"breaks": [0, 120, 300, 480], "rates": [0.2, 0.5, 0.1]},
+            },
+            "request.location": {"dist": "kde", "data": "customer_coords"},
+            "request.demand": {
+                "dist": "categorical",
+                "values": [5, 10, 20],
+                "probs": [0.5, 0.3, 0.2],
+            },
+            "request.time_window_width": {"dist": "uniform", "low": 60, "high": 180},
+            "cancellation": {"dist": "bernoulli", "p": 0.02},
+        }
 
 
-data = write_instance_set(
-    make_instances(3), Path("instances") / "dvrp", name="dvrp", overwrite=True
-)
+data = Day().generate(3, seed=0, folder=Path("instances") / "dvrp", overwrite=True)
 source = {"type": "files", "paths": [str(data.root)]}
 
 # %% [markdown]

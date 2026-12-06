@@ -18,13 +18,12 @@ preset ignores it). The Solomon files are downloaded from SINTEF and checked aga
 
 from __future__ import annotations
 
-import dataclasses
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import numpy as np
 
-from fleetgym.data import Instance, InstanceSet, write_instance_set
+from fleetgym.data import Instance, InstanceSet, StochasticGenerator
 from fleetgym.spec.binding import collection_instance
 from fleetgym.spec.models import CollectionSource
 
@@ -46,20 +45,43 @@ def solomon(name: str, customers: int) -> Instance:
     )
 
 
-def errico_instance(base: Instance, family: str) -> Instance:
-    """``base`` without demands, with the service-time distribution of ``family``."""
-    group = "c" if base.name.lower().startswith("c") else "r"
-    low, mode, high = FAMILIES[family][group]
-    n = base.n_customers
-    return dataclasses.replace(
-        base,
-        name=f"{base.name}-{n}-{family}",
-        source="examples/17 (Errico et al. 2018, Section 5.1)",
-        demands=np.zeros(base.n_nodes),
-        capacity=None,
-        n_vehicles=None,
-        vehicle_types=({"count": n},),  # never binding: at most one route per customer
-        distributions={
+class ErricoInstances(StochasticGenerator):
+    """Solomon's first customers without demands, with the service times of one family.
+
+    A transform (ADR 0034): it reads each reduced Solomon instance and replaces its demands, fleet
+    and service-time distribution.
+    """
+
+    source_label = "examples/17 (Errico et al. 2018, Section 5.1)"
+
+    def __init__(self, family: str, points: Sequence[str] = ()) -> None:
+        self.family = family
+        self.points = list(points)
+
+    def read(self, index: int) -> Instance:
+        """The first customers of Solomon's instance (``r101-25``: 25 customers of R101)."""
+        name, size = self.points[index].rsplit("-", 1)
+        return solomon(name, int(size))
+
+    def instance_name(self, index: int, source: Instance | None) -> str:
+        """``<name>-<customers>-<family>``."""
+        assert source is not None
+        return f"{source.name}-{source.n_customers}-{self.family}"
+
+    def demands(self, parts, rng):
+        """No demands (the paper has no capacity)."""
+        return np.zeros(parts["source"].n_nodes)
+
+    def fleet(self, parts, rng):
+        """One vehicle per customer."""
+        # never binding: at most one route per customer
+        return {"vehicle_types": [{"count": parts["source"].n_customers}]}
+
+    def distributions(self, instance, rng):
+        """The family's discrete triangular service time (R and RC, or C)."""
+        group = "c" if instance.name.lower().startswith("c") else "r"
+        low, mode, high = FAMILIES[self.family][group]
+        return {
             "service_time": {
                 "dist": "discrete_triangular",
                 "low": low,
@@ -67,8 +89,12 @@ def errico_instance(base: Instance, family: str) -> Instance:
                 "high": high,
                 "step": STEP,
             }
-        },
-    )
+        }
+
+
+def errico_instance(base: Instance, family: str) -> Instance:
+    """``base`` without demands, with the service-time distribution of ``family``."""
+    return ErricoInstances(family).apply(base)
 
 
 def paper_instances() -> list[str]:
@@ -85,16 +111,14 @@ def write_errico(
     """Write one set per family and instance (``r101-25``), ``<root>/<family>-<instance>``."""
     sets = {}
     for point in instances:
-        name, size = point.rsplit("-", 1)
-        base = solomon(name, int(size))
         for family in families:
             folder = f"{family}-{point}"
-            sets[folder] = write_instance_set(
-                [errico_instance(base, family)],
-                Path(root) / folder,
+            sets[folder] = ErricoInstances(family, [point]).generate(
+                1,
+                seed=0,
+                folder=Path(root) / folder,
                 name=f"Errico et al. {folder}",
                 reference="Errico, Desaulniers, Gendreau, Rei and Rousseau (2018), Section 5.1",
-                produced_by="examples/17_vrptw_errico/instances.py",
                 overwrite=True,
             )
     return sets

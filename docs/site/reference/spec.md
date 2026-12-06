@@ -141,7 +141,7 @@ The model declares that requests arrive and how they are handled; the numbers ma
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
 | `arrivals` | `{process: <name>, ...}`, see [arrival process](#catalogue-arrival-processes) (optional) | none | The arrival process, ``{process: poisson, rate: ...}`` or ``{process: nhpp, profile: ...}`` (none: the instance's ``distributions.arrivals``). |
-| `request_class` | `{sample: <name>, ...}`, see [request sampler](#) | `{sample: attributes}` | Distributions of a request's attributes (or the instance's ``distributions.request.*``). |
+| `request_class` | `{sample: <name>, ...}`, see [request sampler](#catalogue-request-samplers) | `{sample: attributes}` | How a request's attributes are drawn: ``sample`` names the request sampler (``attributes``, the default: one distribution per attribute, or the instance's ``distributions.request.*``; ``rows``: whole customer records), the other keys are its parameters. |
 | `cutoff` | number >= 0.0 (optional) | none | Time after which no requests arrive. |
 | `cancellations` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | A 0/1 distribution (for example ``{dist: bernoulli, p: 0.1}``): whether a request cancels; it cancels at a time uniform between its release and its deadline. None: no cancellations (or the instance's ``distributions.cancellation``). |
 | `max_requests` | integer > 0 | required | Upper bound on the number of requests released during the day (the customers known at the start do not count); observations are padded to it. It does not cut the arrival process: a day with more arrivals is handled by ``overflow``. |
@@ -353,6 +353,18 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 - **`poisson`**: Homogeneous Poisson process
   - `rate`: number > 0.0; default required. Expected requests per time unit, positive.
 - **`replay`**: The instance's table of requests (`distributions.requests`), replayed exactly: release times, sites and attributes; no randomness
+
+(catalogue-request-samplers)=
+### Request samplers
+
+- **`attributes`**: Each attribute from its own distribution (location, demand, window width, service time)
+  - `location`: `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional); default none. Where a request is: a point (`kde`, `uniform` on a square, `normal_mixture`; Euclidean networks) or an instance node (`nodes`; any network).
+  - `demand`: `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional); default none. Its demand: a scalar distribution (0 when not given).
+  - `time_window_width`: `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional); default none. Its window opens at release and closes this long after (capped at the depot's closing time); none: it closes with the depot. Used with the `time_windows` constraint.
+  - `service_time`: `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional); default none. Its service time: a scalar distribution (0 when not given).
+- **`rows`**: Whole customer records of the instance
+  - `filter`: `none` \| `feasible`; default `none`. ``none``: keep every draw. ``feasible``: redraw a request no vehicle could serve, leaving the depot at release: it cannot start service within its window and return before the depot closes (or the shift ends), or its demand exceeds every vehicle's capacity. After 1,000 consecutive redraws `InstanceError` is raised.
+  - `time_window`: `from_row` or mapping with `width`; default `from_row`. ``from_row``: the customer's own window (absolute times). ``{width: <dist>}``: the window opens at release and stays open a drawn width (capped at the depot's closing time).
 
 (catalogue-failure-types)=
 ### Failure types (recourse)

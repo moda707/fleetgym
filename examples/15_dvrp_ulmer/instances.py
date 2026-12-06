@@ -22,7 +22,7 @@ from typing import Any
 
 import numpy as np
 
-from fleetgym.data import Instance, InstanceSet, write_instance_set
+from fleetgym.data import DynamicGenerator, Instance, InstanceSet
 
 T = 360.0
 SIDE = {"small": 15.0, "large": 20.0}
@@ -55,51 +55,66 @@ def _points(dist: dict[str, Any], rng: np.random.Generator, size: int) -> np.nda
     return centers[which] + rng.normal(0.0, dist["std"], size=(size, 2))
 
 
-def ulmer_instance(
-    rng: np.random.Generator, area: str, lam: str, locations: str, name: str
-) -> Instance:
-    """One realization of the early-request customers of a setting."""
-    rate = LAMBDA[lam]
-    where = location_distribution(area, locations)
-    n_early = int(rng.poisson(100 - rate))
-    depot = [SIDE[area] / 2, SIDE[area] / 2]
-    n = n_early + 1
-    return Instance(
-        name=name,
-        source="examples/15 (Ulmer et al. 2016, Section 6.1)",
-        coords=np.vstack([depot, _points(where, rng, n_early)]),
-        demands=np.zeros(n),  # uncapacitated
-        time_windows=np.tile([0.0, T], (n, 1)),  # back at the depot by T
-        vehicle_types=({"count": 1},),
-        distributions={
-            # lambda requests per T - 1 minutes, in [1, T]
+class UlmerDays(DynamicGenerator):
+    """Days of one setting: early-request customers, and the late requests' distributions.
+
+    A dynamic generator (ADR 0034): each instance is one realization of the early customers;
+    FleetGym samples the late requests per episode from the distributions the instance carries.
+    """
+
+    source_label = "examples/15 (Ulmer et al. 2016, Section 6.1)"
+
+    def __init__(self, area: str, lam: str, locations: str) -> None:
+        self.area, self.lam, self.locations = area, lam, locations
+
+    def instance_name(self, index: int, source: Instance | None) -> str:
+        """``<area>-<lambda>-<locations>-<index>``."""
+        return f"{self.area}-{self.lam}-{self.locations}-{index}"
+
+    def nodes(self, parts, rng):
+        """A central depot and Poisson(100 - lambda) early customers at the setting's locations."""
+        where = location_distribution(self.area, self.locations)
+        n_early = int(rng.poisson(100 - LAMBDA[self.lam]))
+        depot = [SIDE[self.area] / 2, SIDE[self.area] / 2]
+        return {"coords": np.vstack([depot, _points(where, rng, n_early)])}
+
+    def demands(self, parts, rng):
+        """No demands (uncapacitated)."""
+        return np.zeros(len(parts["coords"]))
+
+    def fleet(self, parts, rng):
+        """One vehicle."""
+        return {"vehicle_types": [{"count": 1}]}
+
+    def time_windows(self, parts, rng):
+        """Back at the depot by T."""
+        return np.tile([0.0, T], (len(parts["coords"]), 1))
+
+    def dynamics(self, instance, rng):
+        """Lambda late requests per T - 1 minutes in [1, T], at the setting's locations."""
+        rate = LAMBDA[self.lam]
+        return {
             "arrivals": {
                 "process": "nhpp",
                 "profile": {"breaks": [0.0, 1.0, T], "rates": [0.0, rate / (T - 1)]},
             },
-            "request.location": where,
-        },
-    )
+            "request.location": location_distribution(self.area, self.locations),
+        }
 
 
 def write_ulmer(root: str | Path, n_instances: int, seed: int = 0) -> dict[str, InstanceSet]:
     """Write ``n_instances`` realizations per setting, as sets ``<root>/<area>-<lam>-<locations>``."""
-    rng = np.random.default_rng(seed)
     sets = {}
     for area in SIDE:
         for lam in LAMBDA:
             for locations in ("uniform", *CLUSTERS):
                 point = f"{area}-{lam}-{locations}"
-                days = [
-                    ulmer_instance(rng, area, lam, locations, f"{point}-{k}")
-                    for k in range(n_instances)
-                ]
-                sets[point] = write_instance_set(
-                    days,
-                    Path(root) / point,
+                sets[point] = UlmerDays(area, lam, locations).generate(
+                    n_instances,
+                    seed=seed,
+                    folder=Path(root) / point,
                     name=f"VRPSSR {point}",
                     reference="Ulmer, Goodson, Mattfeld and Hennig (2016), Section 6.1",
-                    produced_by=f"examples/15_dvrp_ulmer/instances.py, seed {seed}",
                     overwrite=True,
                 )
     print(f"wrote {len(sets)} sets of {n_instances} days")

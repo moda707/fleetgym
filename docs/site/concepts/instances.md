@@ -8,9 +8,10 @@ FleetGym separates three things (ADR 0023):
 | **Instance** | every number of one problem | the limit is 221.47; 3 vehicles of capacity 50; these customers; their demand distribution | a file in the FleetGym format, or a benchmark file |
 | **Preset** | a published setting: a model, the paper's grid, where its instances come from | Dastpak et al.'s 15 VRP-VCSD instances | `fleetgym/presets/*.yaml` |
 
-**FleetGym ships no instances and no instance generators.** Producing instances (and training data)
-is your task; the examples show how, each with a function that writes the instances its model
-expects. Benchmarks (CVRPLIB, Solomon) are downloaded and verified against checksums.
+**FleetGym ships no instance data and chooses no numbers.** Your instances come from your data,
+from benchmarks (CVRPLIB, Solomon: downloaded and verified against checksums), or from a generator
+you write by subclassing `fleetgym.data.DeterministicGenerator`, `StochasticGenerator` or
+`DynamicGenerator` ({doc}`../guides/generate-instances`). Every example has one.
 
 ## Instance schemas
 

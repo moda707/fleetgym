@@ -712,7 +712,10 @@ class DynamicsSpec(FrozenModel):
         The arrival process, ``{process: poisson, rate: ...}`` or ``{process: nhpp, profile:
         ...}`` (none: the instance's ``distributions.arrivals``).
     request_class
-        Distributions of a request's attributes (or the instance's ``distributions.request.*``).
+        How a request's attributes are drawn: ``sample`` names the request sampler (``attributes``,
+        the default: one distribution per attribute, or the instance's
+        ``distributions.request.*``; ``rows``: whole customer records), the other keys are its
+        parameters.
     cutoff
         Time after which no requests arrive.
     max_requests

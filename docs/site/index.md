@@ -58,6 +58,7 @@ environments
 :caption: Guides
 
 guides/write-your-yaml
+guides/generate-instances
 guides/papers
 guides/build-your-own-variant
 guides/stochastic-and-dynamic

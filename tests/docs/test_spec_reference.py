@@ -35,3 +35,9 @@ def test_the_papers_page_is_current():
     assert module.PAGE.read_text(encoding="utf-8") == module.build(), (
         "regenerate with: python scripts/build_papers_page.py"
     )
+
+
+def test_every_link_has_a_target():
+    """A registry missing from the catalogue renders as an empty link (`(#)`)."""
+    text, _ = _generator().build()
+    assert "](#)" not in text, "add the registry to CATALOGUE in scripts/build_spec_reference.py"

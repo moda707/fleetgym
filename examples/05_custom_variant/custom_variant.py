@@ -46,14 +46,15 @@ from fleetgym.testing.validator import validate  # noqa: E402
 print((HERE / "rural-parcels.schema.yaml").read_text())
 
 # %% [markdown]
-# `instances.py` draws instances in that schema, including the distribution of the uncertain
-# demand (it names the instance's own `demand` field as its mode), and writes them as an instance
-# set: files plus a manifest with checksums and the seed that produced them.
+# `instances.py` draws instances in that schema with a generator class (`Villages`, a
+# `StochasticGenerator`): one hook per part of the instance, including the distribution of the
+# uncertain demand (it names the instance's own `demand` field as its mode). `generate` writes an
+# instance set: files plus a manifest with checksums, the generator and the seed.
 
 # %%
 import instances  # noqa: E402
 
-print(inspect.getsource(instances.village_instance))
+print(inspect.getsource(instances.Villages))
 data = instances.write_villages(HERE / "instances" / "rural", n_instances=10, seed=0)
 print(len(data), "instances; schema", data.schema)
 first = read_instance(data.paths[0])

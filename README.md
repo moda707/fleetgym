@@ -20,8 +20,9 @@ with a focus on stochastic and dynamic variants where information arrives during
 - **Paper presets.** Published settings with their grids: Solomon, CVRPLIB (Florio et al.), Kool et
   al., Dastpak et al. (VRP-VCSD, Goodson's VRPSD), Vera and Abad, Ulmer et al. (dynamic requests),
   Taş et al. (stochastic travel times), Errico et al. (stochastic service times, hard windows),
-  Dastpak et al. (an EV's shortest path over busy charging stations, `EVSPP-v1`). FleetGym ships no instances:
-  benchmarks are downloaded with checksums, and each example writes the instances its preset needs.
+  Dastpak et al. (an EV's shortest path over busy charging stations, `EVSPP-v1`). FleetGym ships no instance data:
+  benchmarks are downloaded with checksums, and instances are made by generator classes you
+  subclass (`fleetgym.data.generation`); each example has one for the instances its preset needs.
 - **A discrete-event simulator** with exact `get_state` / `set_state` / `clone` (including RNG state)
   and an event log of everything that happened.
 - **An independent validator** that re-checks any episode from its event log, so a simulator bug

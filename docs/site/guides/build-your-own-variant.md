@@ -48,13 +48,15 @@ If your variant needs numbers the core schema does not have, extend it:
 :language: yaml
 ```
 
-Then write the code that makes your instances (FleetGym ships no generators). It builds `Instance`
-objects in your schema, including the distribution of each uncertain value, and writes them as an
-instance set (files plus a manifest with checksums and the seed):
+Then write the generator that makes your instances: a subclass of one of the classes in
+`fleetgym.data.generation` ({doc}`generate-instances`). Each hook returns one part of the
+instance in your schema, including the distribution of each uncertain value, and `generate`
+writes them as an instance set (files plus a manifest with checksums, the generator's class, its
+parameters and the seed):
 
 ```{literalinclude} ../../../examples/05_custom_variant/instances.py
 :language: python
-:start-at: "def village_instance"
+:start-at: "class Villages"
 ```
 
 ## Step 3: a custom distribution

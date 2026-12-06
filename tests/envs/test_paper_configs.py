@@ -139,13 +139,10 @@ ULMER = example_module("15_dvrp_ulmer")
 
 
 def test_ulmer_instances_follow_section_6_1():
-    rng = np.random.default_rng(3)
-    early = [
-        ULMER.ulmer_instance(rng, "small", "moderate", "uniform", "t").n_customers
-        for _ in range(400)
-    ]
+    days = ULMER.UlmerDays("small", "moderate", "uniform").instances(400, seed=3)
+    early = [day.n_customers for day in days]
     assert np.mean(early) == pytest.approx(50, rel=0.03)  # Poisson(100 - lambda)
-    day = ULMER.ulmer_instance(rng, "large", "high", "three_clusters", "t")
+    day = ULMER.UlmerDays("large", "high", "three_clusters").apply(seed=3)
     assert day.coords is not None
     np.testing.assert_array_equal(day.coords[0], [10.0, 10.0])  # central depot
     np.testing.assert_array_equal(day.time_windows[0], [0.0, 360.0])
@@ -179,10 +176,7 @@ def test_ulmer_preset_runs_on_the_examples_instances(tmp_path):
         times = env.simulator.network.time_matrix()
         assert np.array_equal(times, np.round(times))  # whole minutes
     # large area, low lambda, uniform: about 75 early customers rarely fit by T (2017 rule)
-    days = [
-        ULMER.ulmer_instance(np.random.default_rng(k), "large", "low", "uniform", "t")
-        for k in range(5)
-    ]
+    days = ULMER.UlmerDays("large", "low", "uniform").instances(5, seed=0)
     spec = fg.load_preset("ulmer2016-vrpssr").spec(
         tmp_path, area="large", lam="low", locations="uniform"
     )

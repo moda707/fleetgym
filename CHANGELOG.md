@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Instance generators (M19c, ADR 0034): `fleetgym.data.DeterministicGenerator`,
+  `StochasticGenerator`, `DynamicGenerator` (combinable) and `InstanceGenerator`, with one hook
+  per part of an instance, one random stream per instance and hook, schema validation and a
+  manifest that records the generator, its parameters and the seed. Guide *Generate instances*.
+  Examples 01, 02, 03, 05, 15, 16 and 17 use them (Taş and Errico instances unchanged).
 - Initial plans in instances (M19b): the core node fields `plan_vehicle` and `plan_order` start
   each vehicle on its plan in planned settings (checked; `InstanceError` if infeasible), logged
   as `plan` rows that the validator checks against the instance.

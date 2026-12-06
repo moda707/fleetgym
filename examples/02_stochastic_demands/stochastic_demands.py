@@ -13,34 +13,39 @@ import numpy as np
 
 import fleetgym as fg
 from fleetgym.baselines import NearestNeighbor, Rollout, run_episode
-from fleetgym.data import Instance, write_instance_set
+from fleetgym.data import StochasticGenerator
+
+# %% [markdown]
+# The generator is a `StochasticGenerator`: the hooks of a deterministic instance, plus the
+# instance's `distributions` block (here each demand is Poisson around the instance's expected
+# demand; `"demand"` names the instance's field).
 
 
 # %%
-def make_instances(n_instances: int, n_customers: int = 20, seed: int = 0) -> list[Instance]:
+class PoissonSquare(StochasticGenerator):
     """Uniform customers; expected demands 1..9; the actual demand is Poisson around them."""
-    rng = np.random.default_rng(seed)
-    out = []
-    for k in range(n_instances):
-        coords = np.vstack([[50.0, 50.0], rng.uniform(0, 100, size=(n_customers, 2))])
-        expected = np.concatenate([[0.0], rng.integers(1, 10, size=n_customers)])
-        out.append(
-            Instance(
-                name=f"poisson-{k}",
-                source="examples/02",
-                demands=expected,
-                coords=coords,
-                vehicle_types=({"capacity": 50.0},),
-                # the distribution belongs to the instance; "demand" names the instance's field
-                distributions={"demand": {"dist": "poisson", "mean": "demand"}},
-            )
-        )
-    return out
+
+    def __init__(self, customers: int = 20, capacity: float = 50.0) -> None:
+        self.customers, self.capacity = customers, capacity
+
+    def nodes(self, parts, rng):
+        """The depot, then the customers."""
+        return {"coords": np.vstack([[50.0, 50.0], rng.uniform(0, 100, (self.customers, 2))])}
+
+    def demands(self, parts, rng):
+        """Expected demands: 0 at the depot, 1..9 at the customers."""
+        return np.concatenate([[0.0], rng.integers(1, 10, size=self.customers)])
+
+    def fleet(self, parts, rng):
+        """As many vehicles of this capacity as needed."""
+        return {"vehicle_types": [{"capacity": self.capacity}]}
+
+    def distributions(self, instance, rng):
+        """Each demand is Poisson with the instance's demand as its mean."""
+        return {"demand": {"dist": "poisson", "mean": "demand"}}
 
 
-data = write_instance_set(
-    make_instances(5), Path("instances") / "svrp", name="svrp", overwrite=True
-)
+data = PoissonSquare().generate(5, seed=0, folder=Path("instances") / "svrp", overwrite=True)
 spec = fg.load_spec(
     {"extends": "SVRP-v1", "instance_source": {"type": "files", "paths": [str(data.root)]}}
 )

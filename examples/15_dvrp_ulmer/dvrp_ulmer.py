@@ -48,7 +48,7 @@ import fleetgym as fg  # noqa: E402
 from fleetgym.baselines import NearestNeighbor, RandomPolicy, run_episode  # noqa: E402
 from fleetgym.testing.validator import validate  # noqa: E402
 
-print(inspect.getsource(instances.ulmer_instance))
+print(inspect.getsource(instances.UlmerDays))
 sets = instances.write_ulmer("instances", n_instances=10, seed=0)
 
 # %% [markdown]
