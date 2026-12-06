@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Per-arc travel-time distributions (M22c, ADR 0040): `travel_time` accepts any scalar
+  distribution, with arc-field parameters; masks and plans use each arc's mean (the user's
+  option (a)); forks redraw arcs in progress given the elapsed time.
 - Uncertain values with requests of the day (M22b, ADR 0039): random demands and service times
   combine with dynamic requests when the agent routes; a request's drawn demand is the expected
   one; forks redraw future requests and every unrevealed value given them.

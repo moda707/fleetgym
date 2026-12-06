@@ -546,7 +546,11 @@ class _NoParams(FrozenModel):
 for _name, _description in (
     ("demand", "Customer demand"),
     ("service_time", "Service duration at a customer"),
-    ("travel_time", "Travel time of an arc (gamma_per_distance), revealed on arrival"),
+    (
+        "travel_time",
+        "Travel time of each arc, revealed on arrival: gamma_per_distance, or any scalar "
+        "distribution per arc (its mean is the expected time)",
+    ),
 ):
     UNCERTAINTY_SOURCES.register(_name, PluginEntry(_NoParams, description=_description))
 for _name, _description in (

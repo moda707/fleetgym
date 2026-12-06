@@ -271,6 +271,7 @@ Common distributions (all, with their parameters, in the
 | `gamma`, `lognormal`, `weibull`, `exponential` | see catalogue | Service and travel times |
 | `discrete_triangular` | `low`, `mode`, `high`, `step` | Service times on a grid |
 | `gamma_per_distance` | `shape`, `scale` | Travel times growing with arc length |
+| any scalar distribution for `travel_time` | parameters may be arc fields (`{from_instance: travel_time}`) | One distribution per arc, for example around a time matrix |
 | `fixed` | `value` | A constant (the deterministic case) |
 
 **Poisson demands, the instance's demand as the mean, revealed on arrival:**
@@ -310,6 +311,21 @@ uncertainty:
 uncertainty:
   service_time: {dist: gamma, shape: 2.0, mean: 5.0, revealed: on_completion}
   travel_time: {dist: gamma_per_distance, shape: 1.0, scale: 1.0, revealed: on_arrival}
+```
+
+**Travel times around the instance's time matrix** (any scalar distribution per arc; masks and
+plans use each arc's mean, the instance's `travel_time` here):
+
+```yaml
+# base: VRPTW-v1
+# not run: needs instances with a `travel_time` arc field
+uncertainty:
+  travel_time: {dist: gamma, shape: 4, mean: {from_instance: travel_time}, revealed: on_arrival}
+constraints:
+  capacity: {}
+  time_windows: {mode: soft}
+  route_duration: null
+objective: {distance: 1.0, lateness: 1.0}
 ```
 
 **Random service and travel times with soft time windows** (the instance's service time as the

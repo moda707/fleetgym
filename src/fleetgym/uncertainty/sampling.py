@@ -25,10 +25,13 @@ from fleetgym.uncertainty.streams import StreamFactory
 
 __all__ = [
     "CONTEXT_PREFIX",
+    "arc_values",
     "context_values",
     "deterministic_values",
     "distribution_at",
     "distributions",
+    "expected_arc_times",
+    "per_arc",
     "realize",
     "resample_unrevealed",
     "sample_scenario",
@@ -159,6 +162,35 @@ def realize(problem: BoundProblem, source: str, draws: NDArray[np.float64]) -> N
     return values
 
 
+def per_arc(dist: Distribution) -> Distribution:
+    """``dist`` with arc-field parameters (``(n, n)`` arrays) flattened row-major (ADR 0040)."""
+    dist.params = {
+        k: (v.ravel() if isinstance(v, np.ndarray) and v.ndim == 2 else v)
+        for k, v in dist.params.items()
+    }
+    return dist
+
+
+def arc_values(problem: BoundProblem, draws: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Per-arc draws (row-major) with a zero diagonal, checked finite and non-negative."""
+    n = problem.instance.n_nodes
+    values = np.array(draws, dtype=float).reshape(n, n)
+    np.fill_diagonal(values, 0.0)
+    if np.any(~np.isfinite(values) | (values < 0)):
+        raise ConfigError(
+            "travel_time drew a negative or non-finite time; use a distribution with that support",
+            source=problem.spec.source,
+            key_path="uncertainty.travel_time",
+        )
+    return values.ravel()
+
+
+def expected_arc_times(problem: BoundProblem, dist: Distribution) -> NDArray[np.float64]:
+    """Each arc's mean travel time (``(n, n)``, zero diagonal): what masks use (option (a))."""
+    n = problem.instance.n_nodes
+    return arc_values(problem, per_arc(dist).mean(n * n)).reshape(n, n)
+
+
 def _context(problem: BoundProblem, streams: StreamFactory) -> dict[str, NDArray[np.float64]]:
     """Draw the global sources in dependency order, each from its own stream."""
     out: dict[str, NDArray[np.float64]] = {}
@@ -191,15 +223,12 @@ def _draw(
     for name, dist in distributions(problem, realized).items():
         rng = streams.generator(f"uncertainty.{name}")
         if name == "travel_time":
-            if dist.name != "gamma_per_distance":
-                raise ConfigError(
-                    f"travel_time needs the gamma_per_distance distribution, not {dist.name!r}",
-                    source=problem.spec.source,
-                    key_path="uncertainty.travel_time",
-                )
-            if distances is None:
-                raise ValueError("travel_time needs the network's distances")
-            out[name] = gamma_arc_times(dist.params, distances, rng).ravel()
+            if dist.name == "gamma_per_distance":
+                if distances is None:
+                    raise ValueError("travel_time needs the network's distances")
+                out[name] = gamma_arc_times(dist.params, distances, rng).ravel()
+            else:
+                out[name] = arc_values(problem, per_arc(dist).sample(rng, n * n))
         else:
             out[name] = realize(problem, name, dist.sample(rng, n))
     return out

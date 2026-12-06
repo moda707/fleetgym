@@ -234,8 +234,9 @@ def test_travel_time_scope_is_checked():
             "travel_time": {"dist": "gamma", "shape": 2, "mean": 1, "revealed": "on_arrival"}
         }
     )
-    with pytest.raises(ConfigError, match="gamma_per_distance"):
-        fg.make(other, instance=inst).reset(seed=0)
+    env = fg.make(other, instance=inst)  # a general arc distribution (ADR 0040)
+    random_masked_rollout(env, np.random.default_rng(0), seed=0)
+    assert validate(env.event_log, other, inst, scenario=env.scenario).ok
 
 
 # ------------------------------------------------------------------ Errico-like setting

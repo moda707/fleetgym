@@ -100,7 +100,12 @@ class InformationState:
         self._all_known = np.ones(n, dtype=bool)
         self._all_known.setflags(write=False)
         self.time_windows: NDArray[np.float64] | None = instance.time_windows
-        self.travel_times = network.time_matrix()
+        # Expected times: the network's, or each arc's mean under a general arc distribution.
+        self.travel_times = (
+            np.asarray(self._forecasts["travel_time"], dtype=float)
+            if "travel_time" in self._forecasts
+            else network.time_matrix()
+        )
         self.distances = network.distance_matrix()
 
     def context(self, name: str) -> NDArray[np.float64]:

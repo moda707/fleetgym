@@ -3396,7 +3396,7 @@
         },
         "travel_time": {
           "$ref": "#/$defs/UncertainSpec",
-          "description": "Travel time of an arc (gamma_per_distance), revealed on arrival"
+          "description": "Travel time of each arc, revealed on arrival: gamma_per_distance, or any scalar distribution per arc (its mean is the expected time)"
         }
       },
       "additionalProperties": false

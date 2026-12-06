@@ -279,7 +279,7 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 - **`presence`** (reserved: not implemented in this version): Whether a known customer requests service (stochastic customers, after v0.1)
 - **`service_time`**: Service duration at a customer
 - **`station_wait`** (reserved: not implemented in this version): Waiting time at a charging station (EV module)
-- **`travel_time`**: Travel time of an arc (gamma_per_distance), revealed on arrival
+- **`travel_time`**: Travel time of each arc, revealed on arrival: gamma_per_distance, or any scalar distribution per arc (its mean is the expected time)
 
 (catalogue-distributions)=
 ### Distributions

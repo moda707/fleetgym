@@ -103,6 +103,8 @@ from fleetgym.uncertainty.sampling import (
     context_values,
     deterministic_values,
     distributions,
+    expected_arc_times,
+    per_arc,
     realize,
 )
 from fleetgym.uncertainty.scenario import Scenario
@@ -485,20 +487,22 @@ class Simulator:
         spec = self.problem.spec
         path = "uncertainty.travel_time"
         dist = self.problem.distributions["travel_time"]
-        if dist.name != "gamma_per_distance":
-            raise ConfigError(
-                f"travel_time needs the gamma_per_distance distribution, not {dist.name!r}",
-                source=spec.source,
-                key_path=path,
-            )
         if spec.uncertainty["travel_time"].revealed != Revelation.ON_ARRIVAL:
             raise ConfigError(
                 "a travel time is revealed when the vehicle arrives (`revealed: on_arrival`)",
                 source=spec.source,
                 key_path=f"{path}.revealed",
             )
-        params = dist.params.model_dump()
         network = spec.network.params.model_dump()
+        if network.get("time_rounding", "none") != "none":
+            raise ConfigError(
+                "stochastic travel times cannot be rounded (`network.time_rounding: none`)",
+                source=spec.source,
+                key_path="network.time_rounding",
+            )
+        if dist.name != "gamma_per_distance":
+            return  # each arc's mean is its expected time (ADR 0040)
+        params = dist.params.model_dump()
         mean_per_distance = float(params["shape"]) * float(params["scale"])
         if abs(mean_per_distance * float(network["speed"]) - 1.0) > 1e-9:
             raise ConfigError(
@@ -507,12 +511,6 @@ class Simulator:
                 "= 1 / speed (masks and observations use the expected times)",
                 source=spec.source,
                 key_path=path,
-            )
-        if network.get("time_rounding", "none") != "none":
-            raise ConfigError(
-                "stochastic travel times cannot be rounded (`network.time_rounding: none`)",
-                source=spec.source,
-                key_path="network.time_rounding",
             )
         if spec.dynamics is not None:
             raise NotInScopeError("stochastic travel times with dynamic requests (M22b)")
@@ -546,8 +544,10 @@ class Simulator:
         dists = distributions(problem, context_values(scenario))
         for name, uncertain in spec.local_uncertainty.items():
             truth[name] = np.asarray(scenario[name], dtype=float)
-            if name == "travel_time":  # per arc; the expected times are the network's
-                truth[name] = truth[name].reshape(n, n)
+            if name == "travel_time":  # per arc; masks use the expected times (ADR 0040)
+                truth[name] = truth[name].reshape(n, n).copy()  # forks redraw arcs in progress
+                if dists[name].name != "gamma_per_distance":  # its mean is the network's time
+                    forecasts[name] = expected_arc_times(problem, dists[name])
                 continue
             if uncertain.forecast == "mean":
                 forecasts[name] = realize(problem, name, dists[name].mean(n))
@@ -1311,28 +1311,52 @@ class Simulator:
         from scipy import stats
 
         queue = self.state.queue
-        params = self.problem.distributions["travel_time"].params.model_dump()
+        spec_dist = self.problem.distributions["travel_time"]
+        params = spec_dist.params.model_dump()
+        n = self.problem.instance.n_nodes
         for v in self.state.vehicles:
             if v.in_transit is None:
                 continue
             origin, old = v.in_transit
-            depart = v.time - float(self._info.travel_times[origin, v.node])
+            depart = v.time - old
             elapsed = max(0.0, self.state.time - depart)
-            dist = stats.gamma(
-                float(params["shape"]) * float(self._info.distances[origin, v.node]),
-                scale=float(params["scale"]),
-            )
             draw = float(self._truth["travel_time"][origin, v.node])
-            floor = float(dist.cdf(elapsed))
-            new = float(dist.ppf(floor + float(dist.cdf(draw)) * (1.0 - floor)))
-            if not np.isfinite(new):  # a draw at the far tail: keep the old time's ordering
-                new = max(draw, elapsed)
+            if spec_dist.name == "gamma_per_distance":
+                dist = stats.gamma(
+                    float(params["shape"]) * float(self._info.distances[origin, v.node]),
+                    scale=float(params["scale"]),
+                )
+                floor = float(dist.cdf(elapsed))
+                new = float(dist.ppf(floor + float(dist.cdf(draw)) * (1.0 - floor)))
+                if not np.isfinite(new):  # a draw at the far tail: keep the old time's ordering
+                    new = max(draw, elapsed)
+            else:  # rejection: the arc's law given that it takes longer than ``elapsed``
+                new = self._redraw_longer(origin * n + v.node, draw, elapsed)
             self._truth["travel_time"][origin, v.node] = new
             v.in_transit = (origin, new)
             for i, e in enumerate(queue.heap):
                 if e.kind == EventKind.VEHICLE_ARRIVAL and e.vehicle == v.index:
                     queue.heap[i] = dataclasses.replace(e, time=e.time - old + new)
             heapq.heapify(queue.heap)
+
+    def _redraw_longer(self, arc: int, draw: float, elapsed: float) -> float:
+        """A draw of ``arc``'s travel time given that it exceeds ``elapsed`` (ADR 0040).
+
+        Keeps ``draw`` (the fork's own draw) if it is longer; otherwise draws again from a stream
+        keyed by the scenario and the arc, so forks are reproducible.
+        """
+        if draw > elapsed:
+            return draw
+        assert self.scenario is not None
+        n = self.problem.instance.n_nodes
+        dist = per_arc(distributions(self.problem, self._context)["travel_time"])
+        key = int.from_bytes(self.scenario.id.encode()[-8:], "little") % 2**32
+        rng = np.random.default_rng([key, arc])
+        for _ in range(10_000):
+            value = float(dist.sample(rng, n * n)[arc])
+            if value > elapsed:
+                return value
+        return elapsed  # practically unreachable: the arc never takes that long
 
     def _arrive_uncertain(self, v: VehicleState, event: Event) -> None:
         """Reveal the travel time of the arc just driven and charge it."""
