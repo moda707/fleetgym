@@ -25,6 +25,7 @@ class Rules:
     shift_end: float | None
     rounding: str
     speed: float
+    breaks: tuple[tuple[float, float], ...] = ()
 
     @classmethod
     def from_spec(cls, spec: ProblemSpec, instance: Instance) -> Rules:
@@ -51,6 +52,9 @@ class Rules:
             shift_end=float(spec.fleet.shift[1]) if spec.fleet.shift else None,
             rounding=net["rounding"],
             speed=float(net["speed"]),
+            breaks=tuple((float(a), float(b)) for a, b in instance.extra.get("service_breaks", []))
+            if tw_params.get("breaks") == "from_instance"
+            else (),
         )
 
 
@@ -82,6 +86,9 @@ def route_feasible(instance: Instance, rules: Rules, route: Sequence[int]) -> bo
                 return False
             if rules.waiting_allowed:
                 start = max(t, float(tw[node, 0]))
+                for low, high in rules.breaks:  # no service starts during a break (M21)
+                    if low <= start < high:
+                        start = high
             if not rules.soft and start > tw[node, 1] + 1e-9:
                 return False
         load += float(instance.demands[node])

@@ -41,7 +41,7 @@ from fleetgym.plugins import PluginError
 from fleetgym.sim.decisions import Accept, Assign, Decision, OutsourceRequest, Reject, SetPlan
 from fleetgym.sim.engine import Epoch, Simulator, Transition, instance_plans
 from fleetgym.sim.events import Event, EventKind
-from fleetgym.sim.info_state import DEPOT
+from fleetgym.sim.info_state import DEPOT, after_breaks
 from fleetgym.sim.plan_generators import PlanGenerator, make_plan_generator
 from fleetgym.sim.routing_rules import (
     Anchor,
@@ -132,6 +132,7 @@ class PlannedRoutingSimulator(Simulator):
             capacity_on=self.capacity_on,
             max_duration=duration,
             shift_end=self.shift_end,
+            breaks=self.timing.breaks,
         )
         rule = spec.decisions.routing_rule
         self.routing_rule: RoutingRule | None = (
@@ -611,7 +612,7 @@ class PlannedRoutingSimulator(Simulator):
         start = arrival
         tw = self.rules.time_windows
         if tw is not None:
-            start = max(start, float(tw[node, 0]))
+            start = after_breaks(max(start, float(tw[node, 0])), self.timing.breaks)
         return start + float(self._truth["service_time"][node])
 
     def _release(self, node: int, time: float, *, initial: bool = False) -> None:

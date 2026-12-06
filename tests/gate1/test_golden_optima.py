@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from hypothesis import HealthCheck, assume, given, settings
+from hypothesis import strategies as st
 
 from fleetgym.envs import FleetGymEnv
 from fleetgym.spec import load_spec
@@ -84,6 +87,38 @@ def test_vrptw_lexicographic_optimum(instance):
     expected = min(brute_force(instance, rules))
     leaves = env_search(FleetGymEnv(spec, instance=instance))
     assert all(leaf.get("unserved", 0.0) == 0 for leaf in leaves)
+    found = min((leaf.get("vehicles", 0.0), leaf.get("distance", 0.0)) for leaf in leaves)
+    assert found[0] == expected[0]
+    assert found[1] == pytest.approx(expected[1], abs=1e-9)
+
+
+@settings(
+    max_examples=25,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much],
+)
+@given(instance=instances(max_customers=5, time_windows=True), data=st.data())
+def test_vrptw_optimum_with_a_service_break(instance, data):
+    """M21: no service starts in a break; the masks and the brute force agree."""
+    assert instance.time_windows is not None
+    horizon = float(instance.time_windows[0, 1])
+    start = data.draw(st.floats(0.0, horizon * 0.8))
+    length = data.draw(st.floats(1.0, max(1.0, horizon * 0.3)))
+    breaks = [[start, start + length]]
+    instance = replace(instance, extra={**instance.extra, "service_breaks": breaks})
+    constraints = {**VRPTW["constraints"], "time_windows": {"breaks": "from_instance"}}
+    spec = load_spec(
+        {
+            **VRPTW,
+            "constraints": constraints,
+            "objective": {"lexicographic": ["vehicles", "distance"]},
+        }
+    )
+    rules = Rules.from_spec(spec, instance)
+    assert rules.breaks == ((start, start + length),)
+    assume(individually_feasible(instance, rules))
+    expected = min(brute_force(instance, rules))
+    leaves = env_search(FleetGymEnv(spec, instance=instance))
     found = min((leaf.get("vehicles", 0.0), leaf.get("distance", 0.0)) for leaf in leaves)
     assert found[0] == expected[0]
     assert found[1] == pytest.approx(expected[1], abs=1e-9)

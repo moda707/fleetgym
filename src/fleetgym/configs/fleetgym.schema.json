@@ -305,6 +305,15 @@
               ],
               "title": "Depot",
               "type": "string"
+            },
+            "breaks": {
+              "default": "none",
+              "enum": [
+                "none",
+                "from_instance"
+              ],
+              "title": "Breaks",
+              "type": "string"
             }
           },
           "title": "TimeWindowsParams",

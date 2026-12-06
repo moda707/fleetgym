@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Service breaks (M21, ADR 0037): the core global field `service_breaks` (a list of
+  `[start, end)` intervals; schemas gain the `intervals` field type) and
+  `time_windows: {breaks: from_instance}`: no service starts in a break; vehicles wait through it.
 - Context sources and correlated uncertainty (M20a, ADR 0031): sources of your own with
   `scope: global` (a vector of `size` values, revealed at the start, in `obs["context"]`), used by
   other sources through `{source: <name>}` parameters or the `affine_context` distribution

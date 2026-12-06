@@ -370,12 +370,17 @@ class TimeWindowsParams(FrozenModel):
         ``enforce``: routes end before the depot's window closes (hard windows). ``ignore``: the
         depot has no time window, routes may end at any time (Errico et al. 2018). Customer
         windows apply either way.
+    breaks
+        ``none``: no breaks. ``from_instance``: the instance's ``service_breaks`` (a list of
+        ``[start, end)`` intervals, such as a lunch hour): no service starts during a break; a
+        vehicle that would start one waits until the break ends (with ``waiting: allowed``).
     """
 
     mode: Literal["hard", "soft"] = "hard"
     waiting: Literal["allowed", "forbidden"] = "allowed"
     early: Literal["wait", "serve"] = "wait"
     depot: Literal["enforce", "ignore"] = "enforce"
+    breaks: Literal["none", "from_instance"] = "none"
 
     @model_validator(mode="after")
     def _early(self) -> TimeWindowsParams:

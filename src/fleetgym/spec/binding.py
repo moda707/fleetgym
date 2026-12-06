@@ -58,6 +58,7 @@ DEFAULT_INSTANCE_KEYS: tuple[tuple[str, str], ...] = (
     ("constraints.route_duration.max", "max_route_duration"),
     ("fleet.reload_time", "reload_time"),
     ("constraints.outsourcing.value", "outsourcing_costs"),
+    ("constraints.time_windows.breaks", "service_breaks"),
     ("dynamics.request_class.location.data", "customer_coords"),
 )
 

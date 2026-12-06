@@ -54,6 +54,9 @@ One JSON document per instance (`fleetgym.data.write_instance`, `read_instance`)
 - `distributions` gives the distribution of each uncertain value (and, for dynamic requests, the
   arrival process `arrivals` and the request attributes `request.location`, `request.demand`, ...).
   A parameter that is a field name (`"center": "demand"`) refers to that field of the instance.
+- `service_breaks` (global) lists `[start, end)` intervals in which no service starts, such as a
+  lunch hour: `"service_breaks": [[240, 300]]`. The spec uses them with
+  `time_windows: {breaks: from_instance}`.
 - `plan_vehicle` and `plan_order` give initial plans: each customer's vehicle (-1: not planned)
   and its position in that vehicle's route. With planned routes (`routing.decide: insertion` or
   `plan_choice`) the planned customers are accepted at the start and each vehicle starts on its

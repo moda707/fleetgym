@@ -271,7 +271,10 @@ class Simulator:
         serve_early = tw_params.get("early") == "serve"
         waiting = tw_params.get("waiting", "allowed") == "allowed" and not serve_early
         self.timing = TimingRules(
-            use_time_windows=tw is not None, waiting_allowed=waiting, serve_early=serve_early
+            use_time_windows=tw is not None,
+            waiting_allowed=waiting,
+            serve_early=serve_early,
+            breaks=self._breaks(tw_params, waiting),
         )
         self.travel_uncertain = "travel_time" in spec.uncertainty
         self.constraints: list[Constraint] = []
@@ -410,6 +413,25 @@ class Simulator:
             raise NotInScopeError(
                 "vehicle fixed costs arrive with heterogeneous fleets (after v0.1)"
             )
+
+    def _breaks(self, tw_params: dict[str, Any], waiting: bool) -> tuple[tuple[float, float], ...]:
+        """The service breaks of the instance, when the time windows use them (M21)."""
+        if tw_params.get("breaks", "none") == "none":
+            return ()
+        spec, instance = self.problem.spec, self.problem.instance
+        if "service_breaks" not in instance.extra:
+            raise ConfigError(
+                f"`time_windows.breaks: from_instance` needs the instance's `service_breaks`; "
+                f"instance {instance.name!r} has none",
+                source=spec.source,
+                key_path="constraints.time_windows.breaks",
+            )
+        if not waiting:
+            raise NotInScopeError(
+                "service breaks need vehicles that wait (`waiting: allowed`, `early: wait`)"
+            )
+        pairs = np.asarray(instance.extra["service_breaks"], dtype=float).reshape(-1, 2)
+        return tuple((float(a), float(b)) for a, b in pairs)
 
     def _check_travel_time(self, hard_time: bool) -> None:
         """Stochastic travel times: the supported setting (proposal 0002, ADR 0025)."""

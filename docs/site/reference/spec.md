@@ -15,6 +15,7 @@ Keys left out take their default.
 | `constraints.route_duration.max` | `max_route_duration` |
 | `fleet.reload_time` | `reload_time` |
 | `constraints.outsourcing.value` | `outsourcing_costs` |
+| `constraints.time_windows.breaks` | `service_breaks` |
 | `dynamics.request_class.location.data` | `customer_coords` |
 
 ## Top level
@@ -267,6 +268,7 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
   - `waiting`: `allowed` \| `forbidden`; default `allowed`. Whether a vehicle arriving early may wait for the window to open.
   - `early`: `wait` \| `serve`; default `wait`. Soft windows only. ``wait``: service starts when the window opens (with ``waiting: allowed``). ``serve``: service starts on arrival, and the time before the window opens is charged as ``earliness`` (Taş et al. 2012: no waiting, early and late service penalized).
   - `depot`: `enforce` \| `ignore`; default `enforce`. ``enforce``: routes end before the depot's window closes (hard windows). ``ignore``: the depot has no time window, routes may end at any time (Errico et al. 2018). Customer windows apply either way.
+  - `breaks`: `none` \| `from_instance`; default `none`. ``none``: no breaks. ``from_instance``: the instance's ``service_breaks`` (a list of ``[start, end)`` intervals, such as a lunch hour): no service starts during a break; a vehicle that would start one waits until the break ends (with ``waiting: allowed``).
 
 (catalogue-uncertainty-sources)=
 ### Uncertainty sources

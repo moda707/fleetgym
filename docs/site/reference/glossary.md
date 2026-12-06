@@ -37,6 +37,7 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | Fleet size fixed / limited / unlimited | `fleet.sizing` |
 | Working day, shift | `fleet.shift` |
 | Duration limit, maximum route length | `constraints.route_duration` |
+| Lunch break, no service in a period | `time_windows: {breaks: from_instance}` with the instance's `service_breaks` |
 | Hard / soft time windows | `constraints.time_windows.mode` |
 | Lateness, earliness, overtime penalties | objective components `lateness`, `earliness`, `overtime` |
 | Number of vehicles first, then distance | `objective: {lexicographic: [vehicles, distance]}` |

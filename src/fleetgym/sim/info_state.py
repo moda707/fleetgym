@@ -9,8 +9,9 @@ forecast (the distribution's mean with ``forecast: mean``, 0 with ``forecast: no
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -19,7 +20,7 @@ from fleetgym.network.base import Network
 from fleetgym.sim.state import RequestStatus, SimState, VehicleState, VehicleStatus
 from fleetgym.spec.binding import BoundProblem
 
-__all__ = ["DEPOT", "InformationState", "TimingRules"]
+__all__ = ["DEPOT", "InformationState", "TimingRules", "after_breaks"]
 
 DEPOT = 0
 
@@ -37,11 +38,24 @@ class TimingRules:
     serve_early
         Soft windows with ``early: serve``: service starts on arrival, even before the window
         opens (the earliness is charged).
+    breaks
+        Sorted, non-overlapping ``[start, end)`` intervals in which no service starts.
     """
 
     use_time_windows: bool
     waiting_allowed: bool
     serve_early: bool = False
+    breaks: tuple[tuple[float, float], ...] = ()
+
+
+def after_breaks(start: Any, breaks: Sequence[tuple[float, float]]) -> Any:
+    """``start`` moved to the end of the break it falls in (scalars or arrays; breaks sorted)."""
+    if not breaks:
+        return start
+    out = np.asarray(start, dtype=float)
+    for low, high in breaks:
+        out = np.where((out >= low) & (out < high), high, out)
+    return float(out) if np.ndim(out) == 0 else out
 
 
 class InformationState:
@@ -187,7 +201,8 @@ class InformationState:
             and self.time_windows is not None
             and self.timing.waiting_allowed
         ):
-            start = np.maximum(arrival, self.time_windows[nodes, 0])
+            opens = np.maximum(arrival, self.time_windows[nodes, 0])
+            start = after_breaks(opens, self.timing.breaks)
             return np.where(nodes == DEPOT, arrival, start)
         return arrival
 

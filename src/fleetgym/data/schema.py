@@ -51,7 +51,7 @@ __all__ = [
 
 Level = Literal["global", "node", "arc", "vehicle_type"]
 LEVELS: tuple[Level, ...] = ("global", "node", "arc", "vehicle_type")
-FieldType = Literal["float", "int", "bool", "str"]
+FieldType = Literal["float", "int", "bool", "str", "intervals"]
 Unit = Literal["time", "distance", "load", "money", "count", "none"]
 
 
@@ -62,7 +62,8 @@ class FieldSpec:
     Attributes
     ----------
     type
-        ``float``, ``int``, ``bool`` or ``str``.
+        ``float``, ``int``, ``bool``, ``str``, or ``intervals`` (a global field: a list of
+        ``[start, end)`` pairs, sorted and not overlapping).
     required
         Instances of the schema must have the field.
     min, max
@@ -95,6 +96,17 @@ class FieldSpec:
                 wrong = sorted({str(v) for v in flat} - set(self.choices))
                 if wrong:
                     return [f"{where}: {wrong[0]!r} is not one of {', '.join(self.choices)}"]
+            return []
+        if self.type == "intervals":
+            pairs = np.asarray(values, dtype=float)
+            if pairs.ndim != 2 or (pairs.size and pairs.shape[1] != 2):
+                return [f"{where}: expected a list of [start, end] pairs"]
+            if not np.all(np.isfinite(pairs)):
+                return [f"{where}: values must be finite"]
+            if np.any(pairs[:, 0] >= pairs[:, 1]):
+                return [f"{where}: each interval must start before it ends"]
+            if np.any(pairs[1:, 0] < pairs[:-1, 1]):
+                return [f"{where}: intervals must be sorted and must not overlap"]
             return []
         if self.type == "bool":
             if not all(isinstance(v, bool | np.bool_) for v in flat):
@@ -189,8 +201,10 @@ def _fields(raw: Mapping[str, Any], where: str) -> dict[str, FieldSpec]:
         if unknown:
             raise InstanceError(f"{where}.{name}: unknown properties {sorted(unknown)}")
         kind = spec.get("type", "float")
-        if kind not in ("float", "int", "bool", "str"):
-            raise InstanceError(f"{where}.{name}.type: {kind!r} is not float, int, bool or str")
+        if kind not in ("float", "int", "bool", "str", "intervals"):
+            raise InstanceError(
+                f"{where}.{name}.type: {kind!r} is not float, int, bool, str or intervals"
+            )
         unit = spec.get("unit", "none")
         if unit not in ("time", "distance", "load", "money", "count", "none"):
             raise InstanceError(f"{where}.{name}.unit: unknown unit {unit!r}")
@@ -319,6 +333,11 @@ CORE_SCHEMA = register_schema(
             "reload_time": {"min": 0, "unit": "time", "description": "Time to reload at the depot"},
             "cutoff": {"min": 0, "unit": "time", "description": "No request arrives after it"},
             "edge_weight_type": {"type": "str", "description": "VRPLIB distance convention"},
+            "service_breaks": {
+                "type": "intervals",
+                "unit": "time",
+                "description": "No service starts in these [start, end) intervals (a lunch hour)",
+            },
         },
         "node": {
             "kind": {

@@ -158,6 +158,7 @@ environment raises `NotInScopeError`. Use the `vehicles` objective weight instea
 | A vehicle may not wait for a window to open | `time_windows: {waiting: forbidden}` |
 | Early service allowed but penalized (no waiting) | `time_windows: {mode: soft, early: serve}` and `earliness` in the objective |
 | The depot has no closing time | `time_windows: {depot: ignore}` |
+| No service starts during a lunch hour (or other breaks) | `time_windows: {breaks: from_instance}` and the instance's `service_breaks` |
 | A route may last at most T | `route_duration: {max: T}` (or `max: depot_due_time`) |
 | Overtime allowed but penalized | `route_duration: {mode: soft}` and `overtime` in the objective |
 | A constraint the family sets does not apply | `<name>: null` (for example `route_duration: null`) |
@@ -201,6 +202,17 @@ objective: {distance: 1.0, lateness: 1.0, earliness: 0.5}
 constraints:
   capacity: {}
   time_windows: {mode: hard, depot: ignore}
+```
+
+**No service during the lunch hour** (the instance gives the breaks, for example
+`"service_breaks": [[240, 300]]`; a vehicle that would start a service then waits until 300):
+
+```yaml
+# base: VRPTW-v1
+# not run: needs instances with `service_breaks`
+constraints:
+  capacity: {}
+  time_windows: {mode: hard, breaks: from_instance}
 ```
 
 **No time windows, routes of at most 300:**

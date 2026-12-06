@@ -273,6 +273,8 @@ class Instance:
                 problems.append(f"field {name!r} is not declared by schema {self.schema!r}")
                 continue
             shape = {"global": (), "node": (n,), "arc": (n, n)}[level]
+            if spec.type == "intervals":  # a list of [start, end) pairs
+                shape = np.shape(value) if np.ndim(value) == 2 else (-1, 2)
             if np.shape(value) != shape:
                 problems.append(
                     f"{level} field {name!r} has shape {np.shape(value)}, expected {shape}"

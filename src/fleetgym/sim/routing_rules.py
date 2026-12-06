@@ -23,6 +23,7 @@ from numpy.typing import NDArray
 
 from fleetgym.errors import ConfigError
 from fleetgym.plugins import Registry
+from fleetgym.sim.info_state import after_breaks
 from fleetgym.spec.models import FrozenModel, NoParams, PluginEntry, RoutingRuleRef
 from fleetgym.spec.registries import ROUTING_RULES
 
@@ -83,6 +84,7 @@ class RouteRules:
     capacity_on: bool
     max_duration: float | None
     shift_end: float | None
+    breaks: tuple[tuple[float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -107,7 +109,7 @@ def plan_feasible(rules: RouteRules, anchor: Anchor, plan: Sequence[int]) -> boo
             start = t
         t += float(rules.travel_times[here, j])
         if tw is not None:
-            t = max(t, float(tw[j, 0]))
+            t = after_breaks(max(t, float(tw[j, 0])), rules.breaks)
             if rules.hard_windows and t > float(tw[j, 1]) + _TOL:
                 return False
         t += float(rules.service_times[j])

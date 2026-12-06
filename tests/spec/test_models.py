@@ -263,6 +263,7 @@ def test_constraints_are_keyed_plugins():
         "waiting": "allowed",
         "early": "wait",
         "depot": "enforce",
+        "breaks": "none",
     }
     assert spec.to_dict()["constraints"]["route_duration"] == {
         "mode": "hard",

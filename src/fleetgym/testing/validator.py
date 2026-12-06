@@ -319,6 +319,16 @@ def validate(
     waiting_allowed = (
         tw_params.model_dump()["waiting"] == "allowed" if tw_params is not None else True
     )
+    breaks: list[tuple[float, float]] = (
+        [
+            (float(a), float(b))
+            for a, b in np.asarray(instance.extra["service_breaks"], dtype=float).reshape(-1, 2)
+        ]
+        if tw_params is not None
+        and tw_params.model_dump().get("breaks") == "from_instance"
+        and "service_breaks" in instance.extra
+        else []
+    )
     capacity_on = "capacity" in spec.constraints
     duration_max = (
         float(problem.value("constraints.route_duration.max"))
@@ -616,6 +626,9 @@ def validate(
                     charge("earliness", max(0.0, float(tw[target, 0]) - row["time"]))
                 elif waiting_allowed:
                     start = max(start, float(tw[target, 0]))
+                    for low, high in breaks:  # no service starts during a break
+                        if low <= start < high:
+                            start = high
                 elif row["time"] < tw[target, 0] - tol:
                     fail(
                         "time_window",

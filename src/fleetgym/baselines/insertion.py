@@ -44,6 +44,7 @@ def route_rules(sim: Simulator) -> RouteRules:
             else None
         ),
         shift_end=sim.shift_end,
+        breaks=sim.timing.breaks,
     )
 
 

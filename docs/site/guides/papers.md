@@ -189,7 +189,7 @@ errico2018-vrptwst
 Problem
   Network: euclidean (rounding = none, speed = 1.0, time_rounding = none).
   Fleet: limited (types from the instance); no shift limit, one route per vehicle.
-  Constraint time_windows: mode = hard, waiting = allowed, early = wait, depot = ignore.
+  Constraint time_windows: mode = hard, waiting = allowed, early = wait, depot = ignore, breaks = none.
 
 Information (what the agent knows, and when)
   service_time: random, the instance's distribution; known when service ends; before that the agent sees its mean.
@@ -312,7 +312,7 @@ Problem
   Network: euclidean (rounding = from the instance, speed = 1.0, time_rounding = none).
   Fleet: unlimited (types from the instance); no shift limit, one route per vehicle.
   Constraint capacity: on.
-  Constraint time_windows: mode = hard, waiting = allowed, early = wait, depot = enforce.
+  Constraint time_windows: mode = hard, waiting = allowed, early = wait, depot = enforce, breaks = none.
   Constraint route_duration: mode = hard, max = depot_due_time.
 
 Information (what the agent knows, and when)
@@ -364,7 +364,7 @@ Problem
   Network: euclidean (rounding = none, speed = 1.0, time_rounding = none).
   Fleet: unlimited (types from the instance); no shift limit, one route per vehicle.
   Constraint capacity: on.
-  Constraint time_windows: mode = soft, waiting = allowed, early = serve, depot = enforce.
+  Constraint time_windows: mode = soft, waiting = allowed, early = serve, depot = enforce, breaks = none.
   Constraint route_duration: mode = soft, max = depot_due_time.
 
 Information (what the agent knows, and when)
@@ -419,7 +419,7 @@ ulmer2016-vrpssr
 Problem
   Network: euclidean (rounding = none, speed = 0.4166666666666667, time_rounding = ceil).
   Fleet: fixed (types from the instance); no shift limit, one route per vehicle.
-  Constraint time_windows: mode = hard, waiting = allowed, early = wait, depot = enforce.
+  Constraint time_windows: mode = hard, waiting = allowed, early = wait, depot = enforce, breaks = none.
   Constraint route_duration: mode = hard, max = depot_due_time.
 
 Information (what the agent knows, and when)
