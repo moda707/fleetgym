@@ -43,7 +43,7 @@ def test_extends_by_relative_path(tmp_path: Path):
     write_yaml(tmp_path / "a" / "parent.yaml", BASE)
     child = write_yaml(
         tmp_path / "b" / "child.yaml",
-        {"extends": "../a/parent.yaml", "decisions": {"epochs": "sequential"}},
+        {"extends": "../a/parent.yaml", "decisions": {"routing": {"when": "sequential"}}},
     )
     spec = load_spec(child, registry=ConfigRegistry([]))
     assert spec.decisions.epochs == "sequential"
@@ -86,7 +86,7 @@ def test_errors_in_inherited_values_point_to_the_parent(tmp_path: Path):
         tmp_path / "p.yaml", spec_dict(fleet={"types": [{"name": "t", "capacity": "lots"}]})
     )
     child = write_yaml(
-        tmp_path / "c.yaml", {"extends": "p.yaml", "decisions": {"epochs": "sequential"}}
+        tmp_path / "c.yaml", {"extends": "p.yaml", "decisions": {"routing": {"when": "sequential"}}}
     )
     with pytest.raises(ConfigError) as exc:
         load_spec(child, registry=ConfigRegistry([]))
@@ -97,12 +97,17 @@ def test_errors_in_inherited_values_point_to_the_parent(tmp_path: Path):
 def test_all_errors_are_reported_at_once(tmp_path: Path):
     path = write_yaml(
         tmp_path / "x.yaml",
-        spec_dict(decisions={"interface": "nope"}, agents={"mode": "many"}, objective={"bogus": 1}),
+        spec_dict(
+            decisions={"requests": None, "routing": {"decide": "nope"}},
+            agents={"mode": "many"},
+            objective={"bogus": 1},
+        ),
     )
     with pytest.raises(ConfigError) as exc:
         load_spec(path, registry=ConfigRegistry([]))
     keys = {exc.value.key_path} | {k for _, k, _ in exc.value.details}
-    assert {"decisions", "agents.mode", "objective"} <= keys
+    assert {"agents.mode", "objective"} <= keys
+    assert any(str(k).startswith("decisions") for k in keys)
     assert str(exc.value).count("\n  - ") == len(exc.value.details)
 
 
@@ -127,7 +132,7 @@ def test_load_from_mapping_and_from_spec():
     spec = load_spec(spec_dict())
     assert spec.source == "<dict>"
     assert load_spec(spec) is spec
-    changed = load_spec(spec, overrides=["decisions.epochs=sequential"])
+    changed = load_spec(spec, overrides=["decisions.routing.when=sequential"])
     assert changed.decisions.epochs == "sequential"
 
 

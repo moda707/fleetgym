@@ -1,6 +1,6 @@
 """Plan generators: candidate plans for `plan_choice` (ADR 0028, 0029, 0032).
 
-At a request epoch with ``routing.action: plan_choice``, the generator named in
+At a request epoch with ``routing.decide: plan_choice``, the generator named in
 ``routing.generator`` proposes up to K fleet plans that include the request; the agent picks one
 (action ``i`` for candidate ``i - 1``) or keeps the current plans and rejects the request (action
 0). Each candidate is checked like a submitted plan (`PlannedRoutingSimulator.check_plan`); a

@@ -6,27 +6,31 @@ epochs**.
 
 ## Epochs and actions
 
-Every decision epoch has a **kind**: `routing` (a vehicle chooses its next move), `request` (a
-released request is decided) or `recourse` (a capacity failure is resolved). The observation says
-which (`obs["epoch_kind"]`, one-hot), and one action space serves all kinds; the mask disables the
-actions of the other kinds. What an action means follows from `decisions` ({doc}`../guides/write-your-yaml`, step 7):
+A **decision epoch** is a moment the agent must decide. Its **kind** is the decision it is for:
+`requests` (a released request is decided), `routing` (a vehicle chooses its next move, or the
+fleet's plan or dispatch is chosen) or `recourse` (a capacity failure is resolved, with
+`remainder: ask`). Each decision's `when` says when its epochs fall
+({doc}`../guides/write-your-yaml`, step 7). The observation says which kind the current epoch is
+(`obs["epoch_kind"]`, one-hot in the order `routing`, `requests`, `recourse`; `info["epoch_kind"]`
+names it), and one action space serves all kinds; the mask disables the actions of the other
+kinds. What an action means follows from `decisions`:
 
 | `decisions` | The agent chooses | Action space |
 | --- | --- | --- |
-| `next_node` (default) | the next node of the vehicle that must decide | `Discrete(max_nodes)` (`+1` wait with dynamic requests) |
-| `accept_reject` + a routing rule | reject, accept or outsource the request that just arrived | `Discrete(3)` |
-| `assign` + a routing rule | the vehicle for the request that just arrived, or reject | `Discrete(V + 1)` |
-| `requests` and `routing: next_node` both by the agent | at request epochs the request decision, at routing epochs the next node | `Discrete` of the larger part |
-| `plan_choice` with K candidates | keep the current plans (reject) or adopt one of K proposed plans | `Discrete(K + 1)` |
-| `dispatch` | which pending requests leave now | `MultiBinary(max_nodes)` (masks in pairs) |
+| `routing: {decide: next_node, by: agent}` (the default) | the next node of the vehicle that must decide | `Discrete(max_nodes)` (`+1` wait with dynamic requests) |
+| `requests: {decide: accept_reject, by: agent}`, routing by a rule | reject, accept or outsource the request that just arrived | `Discrete(3)` |
+| `requests: {decide: assign, by: agent}`, routing by a rule | the vehicle for the request that just arrived, or reject | `Discrete(V + 1)` |
+| `requests` and `routing: {decide: next_node}` both by the agent | at `requests` epochs the request decision, at `routing` epochs the next node | `Discrete` of the larger part |
+| `routing: {decide: plan_choice, candidates: K}` | keep the current plans (reject) or adopt one of K proposed plans | `Discrete(K + 1)` |
+| `routing: {decide: dispatch}` | which pending requests leave now | `MultiBinary(max_nodes)` (masks in pairs) |
 
 OR planners can also submit a whole plan with `env.step_plan(SetPlan(routes))` (planned routing
 and dispatch).
 
-With `epochs: sequential` one vehicle builds its whole route before the next starts (the classical
-construction setting of neural combinatorial optimization). With `epochs: on_event` all vehicles move
-concurrently and decide when they become free. With `epochs: periodic` decisions fall every
-`period` time units.
+With `routing.when: sequential` one vehicle builds its whole route before the next starts (the
+classical construction setting of neural combinatorial optimization). With `when: vehicle_free`
+all vehicles move concurrently and decide when they become free. With `when: periodic` decisions
+fall every `period` time units.
 
 ## What the agent sees
 

@@ -19,7 +19,7 @@ def write(tmp_path: Path, objective: dict) -> Path:
         "uncertainty": {
             "demand": {"dist": "poisson", "mean": "from_instance", "revealed": "on_arrival"}
         },
-        "decisions": {"interface": "next_node", "epochs": "on_event"},
+        "decisions": {"requests": None, "routing": {"decide": "next_node", "when": "vehicle_free"}},
         "objective": objective,
     }
     path = tmp_path / "spec.yaml"

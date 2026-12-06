@@ -19,7 +19,8 @@ id: SVRP-Fleet-v1
 extends: SVRP-v1                        # stochastic demands, detour-to-depot recourse
 meta: {name: Stochastic demands with a fixed fleet, status: experimental}
 fleet: {sizing: fixed, multi_trip: true}               # the instances give the vehicles
-decisions: {interface: next_node, epochs: on_event}    # vehicles act concurrently
+decisions:
+  routing: {decide: next_node, by: agent, when: vehicle_free}   # vehicles act concurrently
 constraints:
   capacity: {}
   route_duration: {mode: soft}                         # limit from the instance; excess = overtime

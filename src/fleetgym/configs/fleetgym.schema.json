@@ -273,132 +273,40 @@
       "type": "object"
     },
     "DecisionsSpec": {
-      "anyOf": [
-        {
-          "additionalProperties": false,
-          "description": "When decisions are taken, what they are, and who takes them (ADR 0028).\n\nYAML forms::\n\n    decisions: {epochs: on_event, interface: accept_reject, routing: cheapest_insertion}\n    decisions:\n      epochs: on_event\n      requests: {decide: accept_reject, by: agent, when: on_release}\n      routing: {by: {rule: cheapest_insertion}}\n\nThe first (``interface:``, with ``routing: <rule>`` and ``request_epochs``) is a shorthand\nfor the second, expanded before validation, so both have one hash.\n\nAttributes\n----------\nepochs\n    ``on_event``: when a vehicle becomes idle or a request arrives (time-ordered).\n    ``sequential``: one vehicle builds its whole route before the next starts (static\n    problems only). ``periodic``: every ``period`` time units. ``hybrid``: reserved.\nperiod\n    Time between periodic epochs; required with ``epochs: periodic`` and only then.\nrequests\n    Decisions on released requests; absent: every released request is accepted (the routing\n    decides whether it is served).\nrouting\n    Who routes the vehicles, and the agent's routing action.\ncommitment\n    What a decision fixes: ``next_stop`` (the next destination; planned routes may move\n    requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted\n    for: required by ``decide: assign`` with agent routing, optional with planned routing),\n    ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV\n    module's en-route changes).\nobservation\n    Observation builder (``padded_graph`` by default; custom builders: ADR 0032).",
-          "properties": {
-            "epochs": {
-              "default": "on_event",
-              "enum": [
-                "on_event",
-                "sequential",
-                "periodic",
-                "hybrid"
-              ],
-              "title": "Epochs",
-              "type": "string"
+      "additionalProperties": false,
+      "description": "Who decides what, and when (ADR 0028, 0036).\n\nEach decision says what is decided (``decide``), who decides (``by``: ``agent`` or a rule)\nand when (``when``)::\n\n    decisions:\n      requests: {decide: accept_reject, by: agent, when: on_release}\n      routing: {decide: insertion, by: {rule: cheapest_insertion}}\n\nA decision epoch is any moment a decision of the agent falls due; its kind (``requests``,\n``routing`` or ``recourse``, for ``recourse: {remainder: ask}``) is in the observation.\n\nAttributes\n----------\nrequests\n    Decisions on released requests; absent: every released request is accepted (the routing\n    decides whether it is served).\nrouting\n    Who routes the vehicles, what the agent decides and when (default: the agent picks the\n    next node of each vehicle when it is free).\ncommitment\n    What a decision fixes: ``next_stop`` (the next destination; planned routes may move\n    requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted\n    for: required by ``decide: assign`` with agent routing, optional with planned routing),\n    ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV\n    module's en-route changes).\nobservation\n    Observation builder (``padded_graph`` by default; custom builders: ADR 0032).",
+      "properties": {
+        "requests": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RequestDecisions"
             },
-            "period": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0.0,
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "title": "Period"
-            },
-            "requests": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/RequestDecisions"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null
-            },
-            "routing": {
-              "$ref": "#/$defs/RoutingDecisions"
-            },
-            "commitment": {
-              "default": "next_stop",
-              "enum": [
-                "next_stop",
-                "vehicle",
-                "route",
-                "diversion"
-              ],
-              "title": "Commitment",
-              "type": "string"
-            },
-            "observation": {
-              "$ref": "#/$defs/ObservationSpec"
+            {
+              "type": "null"
             }
-          },
-          "title": "DecisionsSpec",
-          "type": "object"
+          ],
+          "default": null
         },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "epochs": {
-              "default": "on_event",
-              "enum": [
-                "on_event",
-                "sequential",
-                "periodic",
-                "hybrid"
-              ],
-              "title": "Epochs",
-              "type": "string"
-            },
-            "period": {
-              "anyOf": [
-                {
-                  "exclusiveMinimum": 0.0,
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "title": "Period"
-            },
-            "commitment": {
-              "default": "next_stop",
-              "enum": [
-                "next_stop",
-                "vehicle",
-                "route",
-                "diversion"
-              ],
-              "title": "Commitment",
-              "type": "string"
-            },
-            "observation": {
-              "$ref": "#/$defs/ObservationSpec"
-            },
-            "interface": {
-              "enum": [
-                "accept_reject",
-                "assign",
-                "ev_route",
-                "next_node"
-              ]
-            },
-            "routing": {
-              "enum": [
-                "cheapest_insertion"
-              ]
-            },
-            "request_epochs": {
-              "enum": [
-                "on_release",
-                "on_vehicle_arrival"
-              ]
-            }
-          },
-          "type": "object"
+        "routing": {
+          "$ref": "#/$defs/RoutingDecisions"
+        },
+        "commitment": {
+          "default": "next_stop",
+          "enum": [
+            "next_stop",
+            "vehicle",
+            "route",
+            "diversion"
+          ],
+          "title": "Commitment",
+          "type": "string"
+        },
+        "observation": {
+          "$ref": "#/$defs/ObservationSpec"
         }
-      ],
-      "description": "When decisions are taken, what they are, and who takes them (ADR 0028).\n\nYAML forms::\n\n    decisions: {epochs: on_event, interface: accept_reject, routing: cheapest_insertion}\n    decisions:\n      epochs: on_event\n      requests: {decide: accept_reject, by: agent, when: on_release}\n      routing: {by: {rule: cheapest_insertion}}\n\nThe first (``interface:``, with ``routing: <rule>`` and ``request_epochs``) is a shorthand\nfor the second, expanded before validation, so both have one hash.\n\nAttributes\n----------\nepochs\n    ``on_event``: when a vehicle becomes idle or a request arrives (time-ordered).\n    ``sequential``: one vehicle builds its whole route before the next starts (static\n    problems only). ``periodic``: every ``period`` time units. ``hybrid``: reserved.\nperiod\n    Time between periodic epochs; required with ``epochs: periodic`` and only then.\nrequests\n    Decisions on released requests; absent: every released request is accepted (the routing\n    decides whether it is served).\nrouting\n    Who routes the vehicles, and the agent's routing action.\ncommitment\n    What a decision fixes: ``next_stop`` (the next destination; planned routes may move\n    requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted\n    for: required by ``decide: assign`` with agent routing, optional with planned routing),\n    ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV\n    module's en-route changes).\nobservation\n    Observation builder (``padded_graph`` by default; custom builders: ADR 0032)."
+      },
+      "title": "DecisionsSpec",
+      "type": "object"
     },
     "DistSpec": {
       "anyOf": [
@@ -1616,7 +1524,7 @@
     },
     "RequestDecisions": {
       "additionalProperties": false,
-      "description": "What happens to a released request (ADR 0028).\n\nAttributes\n----------\ndecide\n    ``accept_reject``: accept, reject (or outsource) it. ``assign``: choose its vehicle (or\n    reject it). ``accept_all`` is written by leaving ``requests`` out.\nby\n    ``agent``, or a registered request rule ``{rule: <name>, **params}``.\nwhen\n    ``on_release``: at once. ``on_vehicle_arrival``: at the next arrival of a vehicle at a node,\n    all requests released since then one by one in release order (Ulmer et al.); while a vehicle\n    waits with nothing planned, at once. ``at_epoch``: at the next periodic epoch.",
+      "description": "What happens to a released request (ADR 0028, 0036).\n\nAttributes\n----------\ndecide\n    What is decided: ``accept_reject`` (accept, reject, or outsource with the ``outsourcing``\n    constraint) or ``assign`` (the request's vehicle, or reject). Leaving ``requests`` out\n    accepts every request.\nby\n    Who decides: ``agent``, or a registered request rule ``{rule: <name>, **params}``.\nwhen\n    When: ``on_release`` (as soon as the request is released), ``on_vehicle_arrival`` (at the\n    next arrival of a vehicle at a node, the requests released since then one by one in\n    release order, Ulmer et al.; while a vehicle waits with nothing planned, at once) or\n    ``periodic`` (every ``period``; reserved: not built in this version).\nperiod\n    Time between decisions; with ``when: periodic`` only.",
       "properties": {
         "decide": {
           "enum": [
@@ -1644,10 +1552,23 @@
           "enum": [
             "on_release",
             "on_vehicle_arrival",
-            "at_epoch"
+            "periodic"
           ],
           "title": "When",
           "type": "string"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Period"
         }
       },
       "title": "RequestDecisions",
@@ -1658,8 +1579,20 @@
     },
     "RoutingDecisions": {
       "additionalProperties": false,
-      "description": "How vehicles are routed (ADR 0028).\n\nAttributes\n----------\nby\n    ``agent``, or a registered routing rule ``{rule: cheapest_insertion, **params}``.\naction\n    With ``by: agent``: ``next_node`` (the vehicle's next node), ``plan_choice`` (one of the\n    candidate plans a generator proposes, ADR 0029), ``dispatch`` (which pending requests\n    leave now, at periodic epochs; ``builder`` routes them), ``ev_route`` (the EV module's\n    next station and target battery level). Absent with a rule.\ncandidates\n    ``plan_choice`` only: K, the most candidate plans offered at a request epoch.\ngenerator\n    ``plan_choice`` only: the plan generator (default ``cheapest_insertions``).\nbuilder\n    ``dispatch`` only: the routing rule that builds routes from the dispatched requests\n    (default ``cheapest_insertion``).",
+      "description": "How vehicles are routed (ADR 0028, 0036).\n\nAttributes\n----------\ndecide\n    What is decided. With ``by: agent``: ``next_node`` (the next node of a vehicle),\n    ``plan_choice`` (one of the candidate plans a generator proposes for a new request, ADR\n    0029), ``dispatch`` (which pending requests leave now; ``builder`` routes them) or\n    ``ev_route`` (the EV module's next station and target battery level). With a rule:\n    ``insertion`` (the rule inserts each accepted request into a vehicle's planned route).\n    Default: ``next_node`` with the agent, ``insertion`` with a rule.\nby\n    Who decides: ``agent``, or a registered routing rule ``{rule: cheapest_insertion,\n    **params}``.\nwhen\n    When the agent decides: ``vehicle_free`` (each time a vehicle is free to move; vehicles\n    move at the same time; the default for ``next_node``), ``sequential`` (one vehicle builds\n    its whole route, then the next starts; static problems, ``next_node``) or ``periodic``\n    (every ``period``; ``dispatch``). Not given with a rule (it acts whenever needed) nor with\n    ``plan_choice`` (the plan is chosen with the request decision, at ``requests.when``).\nperiod\n    Time between decisions; with ``when: periodic`` only.\ncandidates\n    ``plan_choice`` only: K, the most candidate plans offered for a request.\ngenerator\n    ``plan_choice`` only: the plan generator (default ``cheapest_insertions``).\nbuilder\n    ``dispatch`` only: the routing rule that builds routes from the dispatched requests\n    (default ``cheapest_insertion``).",
       "properties": {
+        "decide": {
+          "default": "next_node",
+          "enum": [
+            "next_node",
+            "plan_choice",
+            "dispatch",
+            "ev_route",
+            "insertion"
+          ],
+          "title": "Decide",
+          "type": "string"
+        },
         "by": {
           "anyOf": [
             {
@@ -1673,14 +1606,13 @@
           "default": "agent",
           "title": "By"
         },
-        "action": {
+        "when": {
           "anyOf": [
             {
               "enum": [
-                "next_node",
-                "plan_choice",
-                "dispatch",
-                "ev_route"
+                "vehicle_free",
+                "sequential",
+                "periodic"
               ],
               "type": "string"
             },
@@ -1688,8 +1620,21 @@
               "type": "null"
             }
           ],
+          "default": "vehicle_free",
+          "title": "When"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "default": null,
-          "title": "Action"
+          "title": "Period"
         },
         "candidates": {
           "anyOf": [

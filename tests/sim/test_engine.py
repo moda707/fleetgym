@@ -116,7 +116,7 @@ def test_on_event_vehicles_interleave_in_time_and_assignment_is_exclusive():
             "sizing": "fixed",
             "types": [{"name": "v", "capacity": "from_instance", "count": 2}],
         },
-        decisions={"epochs": "on_event"},
+        decisions={"routing": {"when": "vehicle_free"}},
         objective={"distance": 1.0, "unserved": 100.0},
     )
     _, info = env.reset(seed=0)
@@ -229,7 +229,7 @@ def test_simulator_rejects_invalid_decisions():
 @pytest.mark.parametrize(
     ("changes", "error", "match"),
     [
-        ({"decisions": {"epochs": "on_event"}}, ConfigError, "sequential"),
+        ({"decisions": {"routing": {"when": "vehicle_free"}}}, ConfigError, "sequential"),
         (
             {"fleet": {"types": [{"name": "a", "capacity": 1}, {"name": "b", "capacity": 2}]}},
             ConfigError,
@@ -271,12 +271,16 @@ def test_simulator_rejects_invalid_decisions():
         (
             {
                 "dynamics": {"arrivals": {"process": "poisson", "rate": 1}, "max_requests": 3},
-                "decisions": {"epochs": "on_event"},
+                "decisions": {"routing": {"when": "vehicle_free"}},
             },
             ConfigError,
             "arrivals need an end",
         ),
-        ({"decisions": {"epochs": "periodic", "period": 5}}, NotInScopeError, "M6"),
+        (
+            {"decisions": {"routing": {"when": "periodic", "period": 5}}},
+            ConfigError,
+            "needs `when: vehicle_free | sequential`",
+        ),
         (
             {"constraints": {"outsourcing": {"cost": "per_customer", "value": 1}}},
             NotInScopeError,

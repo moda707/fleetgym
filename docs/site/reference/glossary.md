@@ -13,15 +13,15 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | Early requests / late requests | customers known at the start (`dynamics.initial_requests`) / requests released during the day |
 | Early requests must be served | `dynamics.initial_requests: mandatory` |
 | Degree of dynamism | share of requests released during the day: set by the arrivals and the instance; `fleetgym.uncertainty.dynamism.degree_of_dynamism` measures it |
-| Decision epoch, decision point | `decisions.epochs` (`on_event`, `sequential`, `periodic`) |
+| Decision epoch, decision point | a moment the agent decides: each decision's `when` (`on_release`, `vehicle_free`, `sequential`, `periodic`, ...); its kind is `requests`, `routing` or `recourse` |
 | Accept / reject a request (order acceptance) | `decisions.requests: {decide: accept_reject}` |
 | Assign a request to a vehicle | `decisions.requests: {decide: assign}` |
-| Next customer, routing decision | `decisions.routing: {action: next_node}` |
-| Route-based MDP, choose a route plan | `decisions.routing: {action: plan_choice}`, or `env.step_plan(SetPlan(...))` |
-| Waves, dispatching, batching at fixed times | `decisions: {epochs: periodic, routing: {action: dispatch}}` |
+| Next customer, routing decision | `decisions.routing: {decide: next_node, by: agent}` |
+| Route-based MDP, choose a route plan | `decisions.routing: {decide: plan_choice, by: agent}`, or `env.step_plan(SetPlan(...))` |
+| Waves, dispatching, batching at fixed times | `decisions.routing: {decide: dispatch, by: agent, when: periodic, period: P}` |
 | Must-go (dispatch) | requests that cannot wait for the next epoch: forced by the dispatch mask |
 | Commitment (next stop, vehicle, route) | `decisions.commitment: next_stop \| vehicle \| route` |
-| Insertion heuristic, cheapest insertion | routing rule `cheapest_insertion` (`routing: {by: {rule: cheapest_insertion}}`) |
+| Insertion heuristic, cheapest insertion | routing rule `cheapest_insertion` (`routing: {decide: insertion, by: {rule: cheapest_insertion}}`) |
 | Recourse, route failure | `recourse: {capacity_failure: ...}` |
 | Restock / return to the depot and come back | `remainder: come_back` |
 | Split delivery | `remainder: open` |

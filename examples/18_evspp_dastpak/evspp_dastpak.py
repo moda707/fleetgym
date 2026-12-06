@@ -21,7 +21,7 @@
 # | stations: densities 2, 6, 10 per 100 x 100 km; technology mixes of Table 3 | the instances, nested as in Section 5.3 |
 # | M/M/1/kappa queues, mu by technology, lambda of Table 4 | instance fields `arrival_rate`, `service_rate`, `queue_capacity`; `ev.shortest_path.queues` |
 # | occupancy indicators in real time, queue length seen on arrival | observation `nodes` (indicator, time since it changed), `ev` (queue seen) |
-# | decisions: next node and target battery level; diversion while driving | interface `ev_route`, `decisions.commitment: diversion` |
+# | decisions: next node and target battery level; diversion while driving | `decisions.routing.decide: ev_route`, `decisions.commitment: diversion` |
 # | minimize the trip duration | `objective: {drive: 1, wait: 1, charge: 1}` |
 #
 # Choices the paper leaves open, made by the user: the EV leaves fully charged, queues start in

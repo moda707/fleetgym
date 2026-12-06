@@ -28,7 +28,7 @@ def setting(decide: str, **requests) -> ProblemSpec:
         "DVRP-v1",
         decisions={
             "requests": {"decide": decide, **requests},
-            "routing": {"by": "agent", "action": "next_node"},
+            "routing": {"by": "agent", "decide": "next_node"},
             "commitment": "vehicle" if decide == "assign" else "next_stop",
         },
         objective=OBJECTIVE,
@@ -41,7 +41,7 @@ COMMITMENT = setting("assign")
 
 def run_to_request(env: FleetGymEnv, policy) -> None:
     """Step with ``policy(env)`` until a request epoch."""
-    while env.epoch is not None and env.epoch.kind != "request":
+    while env.epoch is not None and env.epoch.kind != "requests":
         env.step(policy(env))
 
 
@@ -63,7 +63,7 @@ def test_commitment_must_match_the_request_decision(decide, commitment):
             "DVRP-v1",
             decisions={
                 "requests": {"decide": decide},
-                "routing": {"by": "agent", "action": "next_node"},
+                "routing": {"by": "agent", "decide": "next_node"},
                 "commitment": commitment,
             },
             objective=OBJECTIVE,
@@ -76,14 +76,14 @@ def test_requests_are_decided_before_any_vehicle_moves():
     sim = env.simulator
     while env.epoch is not None:
         if sim.state.request_queue:
-            assert env.epoch.kind == "request" and env.epoch.node == sim.state.request_queue[0]
+            assert env.epoch.kind == "requests" and env.epoch.node == sim.state.request_queue[0]
         env.step(first_valid(env))
 
 
 def test_reject_closes_and_accept_opens_a_request():
     env = fg.make(FLEXIBLE)
     env.reset(seed=0)
-    assert env.epoch is not None and env.epoch.kind == "request"
+    assert env.epoch is not None and env.epoch.kind == "requests"
     mask = env.action_masks()
     assert mask[REJECT] and mask[ACCEPT] and not mask[2] and mask.size > 3
     rejected = env.epoch.node
@@ -100,7 +100,7 @@ def test_reject_closes_and_accept_opens_a_request():
 def test_only_the_assigned_vehicle_may_serve():
     env = fg.make(COMMITMENT)
     env.reset(seed=0)
-    assert env.epoch is not None and env.epoch.kind == "request"
+    assert env.epoch is not None and env.epoch.kind == "requests"
     node = env.epoch.node
     env.step(1)  # assign to vehicle 1
     assert env.simulator.state.assigned_to[node] == 1

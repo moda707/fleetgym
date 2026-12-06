@@ -48,7 +48,10 @@ def rules():
 
 
 def spec(rule):
-    decisions = {"epochs": "on_event", "interface": "accept_reject", "routing": rule}
+    decisions = {
+        "requests": {"decide": "accept_reject", "by": "agent"},
+        "routing": {"decide": "insertion", "by": {"rule": rule}},
+    }
     return {**DYN, "decisions": decisions}
 
 

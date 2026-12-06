@@ -19,7 +19,7 @@ MODEL = {
     "constraints": {"capacity": {}},
     "uncertainty": {"demand": {"revealed": "on_arrival"}},
     "recourse": {"capacity_failure": "return_to_depot"},
-    "decisions": {"interface": "next_node", "epochs": "sequential"},
+    "decisions": {"requests": None, "routing": {"decide": "next_node", "when": "sequential"}},
     "objective": {"distance": 1.0},
 }
 GOODSON_MODERATE = {

@@ -114,13 +114,23 @@ def _information(spec: ProblemSpec) -> list[str]:
 
 def _decisions(spec: ProblemSpec) -> list[str]:
     d = spec.decisions
-    epochs = {
-        "on_event": "whenever a vehicle is free or a request arrives",
-        "sequential": "one vehicle at a time: it builds its whole route, then the next starts",
-        "periodic": f"every {d.period} time units",
-        "hybrid": "reserved",
-    }[d.epochs]
-    lines = ["Decisions (the MDP)", f"  Decision epochs: {epochs}."]
+    lines = ["Decisions (the MDP)", "  The agent decides (epochs by kind):"]
+    if d.requests is not None and d.requests.by == "agent":
+        when = {
+            "on_release": "when each request is released",
+            "on_vehicle_arrival": "at the next arrival of a vehicle, the requests released since",
+            "periodic": f"every {d.requests.period} time units",
+        }[d.requests.when]
+        lines.append(f"    requests: {when}.")
+    if d.routing.by == "agent" and d.routing.when is not None:
+        when = {
+            "vehicle_free": "whenever a vehicle is free (vehicles move at the same time)",
+            "sequential": "one vehicle at a time: it builds its whole route, then the next starts",
+            "periodic": f"every {d.routing.period} time units",
+        }[d.routing.when]
+        lines.append(f"    routing: {when}.")
+    if any(rule.name == "agent_decides" for rule in spec.recourse.rules.values()):
+        lines.append("    recourse: at each capacity failure.")
     depot = (
         "the depot reloads and the route goes on, or ends the route at the depot"
         if spec.fleet.multi_trip
@@ -133,20 +143,20 @@ def _decisions(spec: ProblemSpec) -> list[str]:
         "next_node": f"routing epoch: the agent picks the vehicle's next node ({depot}"
         + (", or waits for the next event" if spec.dynamics else "")
         + ").",
-        "accept_reject": f"request epoch: the agent rejects (0) or accepts (1){outsource} "
+        "accept_reject": f"requests epoch: the agent rejects (0) or accepts (1){outsource} "
         f"the released request; the rule {_rule(d)} inserts accepted ones and drives the "
         "vehicles.",
-        "assign": "request epoch: the agent picks the vehicle of the released request (or "
+        "assign": "requests epoch: the agent picks the vehicle of the released request (or "
         f"rejects it); the rule {_rule(d)} inserts it and drives the vehicles.",
-        "accept_reject+next_node": "request epoch: the agent accepts or rejects each released "
+        "accept_reject+next_node": "requests epoch: the agent accepts or rejects each released "
         "request; routing epoch: it picks each vehicle's next node.",
-        "assign+next_node": "request epoch: the agent assigns each released request to a vehicle "
+        "assign+next_node": "requests epoch: the agent assigns each released request to a vehicle "
         "(only that vehicle may serve it) or rejects it; routing epoch: it picks each vehicle's "
         "next node.",
-        "plan_choice": "request epoch: a plan generator proposes up to "
+        "plan_choice": "requests epoch: a plan generator proposes up to "
         f"{d.routing.candidates} plans with the request; the agent keeps the current plans "
         "(rejecting the request, action 0) or adopts one (action i).",
-        "dispatch": "dispatch epoch: the agent marks which pending requests leave now (requests "
+        "dispatch": "routing epoch: the agent marks which pending requests leave now (requests "
         "that cannot wait are forced); a routing rule builds new routes for them.",
         "ev_route": "the EV picks its next station and target battery level.",
     }

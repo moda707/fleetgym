@@ -48,7 +48,7 @@ def spec(*, vehicles: int = 2, duration: float | None = None, end_early: bool = 
             "demand": {"dist": "poisson", "mean": "from_instance", "revealed": "on_arrival"}
         },
         "recourse": {"capacity_failure": "split"},
-        "decisions": {"interface": "next_node", "epochs": "on_event"},
+        "decisions": {"requests": None, "routing": {"decide": "next_node", "when": "vehicle_free"}},
         "objective": {"served_demand": -1.0},
     }
     raw.update(extra)

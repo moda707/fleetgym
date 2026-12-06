@@ -38,7 +38,7 @@ spec = fg.load_spec(
         "extends": "CVRP-v1",
         "instance_source": {"type": "files", "paths": [str(data.root)]},
         "fleet": {"sizing": "fixed"},
-        "decisions": {"interface": "next_node", "epochs": "on_event"},
+        "decisions": {"routing": {"decide": "next_node", "by": "agent", "when": "vehicle_free"}},
         "objective": {"distance": 1.0, "unserved": 100.0},
         "agents": {"mode": "multi", "api": "parallel", "reward": "global", "conflict": "priority"},
     }

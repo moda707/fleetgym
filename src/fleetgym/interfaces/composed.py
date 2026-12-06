@@ -64,7 +64,7 @@ class RequestsAndNextNode(ActionInterface):
     def mask(self, sim: Simulator, epoch: Epoch) -> NDArray[np.bool_]:
         """The current epoch kind's mask, padded with ``False``."""
         mask = np.zeros(self.n_actions, dtype=bool)
-        if epoch.kind != "request":
+        if epoch.kind != "requests":
             mask[: self.routing.n_actions] = self.routing.mask(sim, epoch)
             return mask
         if self.decide == "accept_reject":
@@ -78,7 +78,7 @@ class RequestsAndNextNode(ActionInterface):
     def decode(self, action: Any, sim: Simulator, epoch: Epoch) -> Decision:
         """A request decision at request epochs, a `NextNode` decision otherwise."""
         choice = int(action)
-        if epoch.kind != "request":
+        if epoch.kind != "requests":
             if not 0 <= choice < self.routing.n_actions:
                 raise InfeasibleActionError(f"action {choice} is not a routing action")
             return self.routing.decode(choice, sim, epoch)
@@ -101,7 +101,7 @@ class RequestsAndNextNode(ActionInterface):
         choice = int(action)
         if 0 <= choice < mask.size and mask[choice]:
             return choice
-        if epoch.kind == "request":
+        if epoch.kind == "requests":
             return REJECT if self.decide == "accept_reject" else self.max_vehicles
         routing_mask = mask[: self.routing.n_actions]
         inside = choice if choice < self.routing.n_actions else self.routing.n_actions
@@ -110,7 +110,7 @@ class RequestsAndNextNode(ActionInterface):
     def explain(self, action: Any, mask: NDArray[np.bool_], sim: Simulator, epoch: Epoch) -> str:
         """Why ``action`` is not valid at this epoch."""
         choice = int(action)
-        if epoch.kind == "request":
+        if epoch.kind == "requests":
             return (
                 f"at a request epoch the valid actions are {np.flatnonzero(mask).tolist()} "
                 f"({self.decide}+next_node: see `fleetgym.interfaces.composed`)"

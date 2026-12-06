@@ -19,7 +19,8 @@ constraints:
   route_duration: {mode: hard}
 recourse:
   capacity_failure: {serve: what_fits, remainder: open}
-decisions: {interface: next_node, epochs: on_event}
+decisions:
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 objective: {served_demand: -1.0}
 ```
 
@@ -42,7 +43,8 @@ Information (what the agent knows, and when)
   demand: random, the instance's distribution; known when a vehicle arrives; before that the agent sees its mean.
 
 Decisions (the MDP)
-  Decision epochs: whenever a vehicle is free or a request arrives.
+  The agent decides (epochs by kind):
+    routing: whenever a vehicle is free (vehicles move at the same time).
   routing epoch: the agent picks the vehicle's next node (the depot reloads and the route goes on, or ends the route at the depot).
   On capacity_failure: split (defaults).
   Commitment: next_stop.
@@ -69,7 +71,8 @@ constraints:
   route_duration: {mode: hard}
 recourse:
   capacity_failure: {serve: what_fits, remainder: open}
-decisions: {interface: next_node, epochs: on_event}
+decisions:
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 objective: {served_demand: -1.0}
 ```
 
@@ -93,7 +96,8 @@ Information (what the agent knows, and when)
   demand: random, the instance's distribution; known when a vehicle arrives; before that the agent sees its mean.
 
 Decisions (the MDP)
-  Decision epochs: whenever a vehicle is free or a request arrives.
+  The agent decides (epochs by kind):
+    routing: whenever a vehicle is free (vehicles move at the same time).
   routing epoch: the agent picks the vehicle's next node (the depot reloads and the route goes on, or ends the route at the depot).
   On capacity_failure: split (defaults).
   Commitment: next_stop.
@@ -137,7 +141,8 @@ Information (what the agent knows, and when)
   Everything is known at the start (deterministic and static).
 
 Decisions (the MDP)
-  Decision epochs: whenever a vehicle is free or a request arrives.
+  The agent decides (epochs by kind):
+    routing: whenever a vehicle is free (vehicles move at the same time).
   the EV picks its next station and target battery level.
   Commitment: diversion.
 
@@ -164,7 +169,8 @@ constraints:
   time_windows: {mode: hard, waiting: allowed, depot: ignore}
 uncertainty:
   service_time: {revealed: on_completion}  # discrete_triangular from the instance
-decisions: {interface: next_node, epochs: on_event}
+decisions:
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 objective: {lexicographic: null, distance: 1.0, unserved: 1000.0}
 ```
 
@@ -189,7 +195,8 @@ Information (what the agent knows, and when)
   service_time: random, the instance's distribution; known when service ends; before that the agent sees its mean.
 
 Decisions (the MDP)
-  Decision epochs: whenever a vehicle is free or a request arrives.
+  The agent decides (epochs by kind):
+    routing: whenever a vehicle is free (vehicles move at the same time).
   routing epoch: the agent picks the vehicle's next node (the depot ends the route).
   Commitment: next_stop.
 
@@ -232,7 +239,8 @@ Information (what the agent knows, and when)
   demand: random, poisson (mean = from the instance); known when a vehicle arrives; before that the agent sees its mean.
 
 Decisions (the MDP)
-  Decision epochs: one vehicle at a time: it builds its whole route, then the next starts.
+  The agent decides (epochs by kind):
+    routing: one vehicle at a time: it builds its whole route, then the next starts.
   routing epoch: the agent picks the vehicle's next node (the depot ends the route).
   On capacity_failure: return_to_depot (partial_service = True, on_exact_depletion = continue).
   Commitment: next_stop.
@@ -273,7 +281,8 @@ Information (what the agent knows, and when)
   Everything is known at the start (deterministic and static).
 
 Decisions (the MDP)
-  Decision epochs: one vehicle at a time: it builds its whole route, then the next starts.
+  The agent decides (epochs by kind):
+    routing: one vehicle at a time: it builds its whole route, then the next starts.
   routing epoch: the agent picks the vehicle's next node (the depot ends the route).
   Commitment: next_stop.
 
@@ -310,7 +319,8 @@ Information (what the agent knows, and when)
   Everything is known at the start (deterministic and static).
 
 Decisions (the MDP)
-  Decision epochs: one vehicle at a time: it builds its whole route, then the next starts.
+  The agent decides (epochs by kind):
+    routing: one vehicle at a time: it builds its whole route, then the next starts.
   routing epoch: the agent picks the vehicle's next node (the depot ends the route).
   Commitment: next_stop.
 
@@ -361,7 +371,8 @@ Information (what the agent knows, and when)
   travel_time: random, the instance's distribution; known when a vehicle arrives; before that the agent sees its mean.
 
 Decisions (the MDP)
-  Decision epochs: one vehicle at a time: it builds its whole route, then the next starts.
+  The agent decides (epochs by kind):
+    routing: one vehicle at a time: it builds its whole route, then the next starts.
   routing epoch: the agent picks the vehicle's next node (the depot ends the route).
   Commitment: next_stop.
 
@@ -388,7 +399,8 @@ constraints: {capacity: null}  # uncapacitated; the depot's window [0, T] from t
 # Early customers that do not fit by T are all served anyway, and no late request is confirmed
 # (Ulmer, Mattfeld and Koester 2017, Section 3.1).
 dynamics: {max_requests: 150, initial_requests: mandatory, initial_infeasible: serve_all}
-decisions: {request_epochs: on_vehicle_arrival}
+decisions:
+  requests: {decide: accept_reject, by: agent, when: on_vehicle_arrival}
 objective: {distance: null, rejected: 1.0}  # maximize served late requests
 ```
 
@@ -416,8 +428,9 @@ Information (what the agent knows, and when)
   A request is invisible to the agent until it is released.
 
 Decisions (the MDP)
-  Decision epochs: whenever a vehicle is free or a request arrives.
-  request epoch: the agent rejects (0) or accepts (1) (outsourcing is masked) the released request; the rule cheapest_insertion inserts accepted ones and drives the vehicles.
+  The agent decides (epochs by kind):
+    requests: at the next arrival of a vehicle, the requests released since.
+  requests epoch: the agent rejects (0) or accepts (1) (outsourcing is masked) the released request; the rule cheapest_insertion inserts accepted ones and drives the vehicles.
   Customers known at the start: accepted at the start (they must be served).
   Commitment: next_stop.
 
@@ -438,7 +451,8 @@ Vera and Abad (2019), Sections 3.1 and 4, Table 1: a fixed fleet of vehicles wit
 extends: CVRP-v1
 network: {type: euclidean, rounding: none}
 fleet: {sizing: fixed, multi_trip: true, end_route: when_nothing_reachable}
-decisions: {interface: next_node, epochs: on_event}
+decisions:
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 objective: {distance: 1.0, unserved: 100.0}
 agents: {mode: multi, api: aec, reward: global}
 ```
@@ -462,7 +476,8 @@ Information (what the agent knows, and when)
   Everything is known at the start (deterministic and static).
 
 Decisions (the MDP)
-  Decision epochs: whenever a vehicle is free or a request arrives.
+  The agent decides (epochs by kind):
+    routing: whenever a vehicle is free (vehicles move at the same time).
   routing epoch: the agent picks the vehicle's next node (the depot reloads and the route goes on, or ends the route at the depot).
   Commitment: next_stop.
   One agent per vehicle (PettingZoo aec).

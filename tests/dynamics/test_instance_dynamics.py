@@ -16,7 +16,7 @@ MODEL = {
     "network": {"type": "euclidean", "rounding": "none"},
     "constraints": {"capacity": {}},
     "dynamics": {"max_requests": 30, "overflow": "reject", "initial_requests": "none"},
-    "decisions": {"interface": "next_node", "epochs": "on_event"},
+    "decisions": {"requests": None, "routing": {"decide": "next_node", "when": "vehicle_free"}},
     "objective": {"distance": 1.0, "unserved": 50.0, "rejected": 50.0},
 }
 

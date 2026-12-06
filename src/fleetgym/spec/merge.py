@@ -95,15 +95,22 @@ def merge_configs(parent: Mapping[str, Any], child: Mapping[str, Any]) -> dict[s
 
 
 def _decisions_base(parent: Mapping[str, Any], child: Mapping[str, Any]) -> dict[str, Any]:
-    """The parent's decisions without the keys of the form the child does not use."""
+    """The parent's decisions, without each decision whose ``decide`` the child changes.
+
+    ``decide`` is the discriminator of ``requests`` and ``routing`` (ADR 0036): a child that
+    decides something else replaces the parent's decision instead of merging into it, so keys of
+    the parent's setting (``when``, ``candidates``, ``builder``, ...) do not leak into the child's.
+    A child ``by`` that switches between the agent and a rule does the same for ``routing``.
+    """
     out = dict(parent)
-    if "requests" in child or isinstance(child.get("routing"), Mapping):  # full form
-        for key in ("interface", "request_epochs"):
-            out.pop(key, None)
-        if isinstance(out.get("routing"), str):
-            out.pop("routing")
-    elif "interface" in child:  # shorthand
-        out.pop("requests", None)
-        if isinstance(out.get("routing"), Mapping):
-            out.pop("routing")
+    for key in ("requests", "routing"):
+        mine, theirs = child.get(key), out.get(key)
+        if not (isinstance(mine, Mapping) and isinstance(theirs, Mapping)):
+            continue
+        changed = "decide" in mine and mine["decide"] != theirs.get("decide")
+        switched = "by" in mine and (mine["by"] == "agent") != (
+            theirs.get("by", "agent") == "agent"
+        )
+        if changed or (key == "routing" and switched):
+            out.pop(key)
     return out

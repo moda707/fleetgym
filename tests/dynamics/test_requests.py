@@ -34,9 +34,8 @@ def dynamic(**changes):
             "cancellations": {"dist": "bernoulli", "p": 0.5},
         },
         "decisions": {
-            "epochs": "on_event",
-            "interface": "accept_reject",
-            "routing": "cheapest_insertion",
+            "requests": {"decide": "accept_reject", "by": "agent"},
+            "routing": {"decide": "insertion", "by": {"rule": "cheapest_insertion"}},
         },
         "objective": {"distance": 1.0, "rejected": 10.0},
     }

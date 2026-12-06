@@ -103,9 +103,8 @@ MODEL = {
     "constraints": {"time_windows": {}},
     "dynamics": {"max_requests": 150, "initial_requests": "mandatory"},
     "decisions": {
-        "interface": "accept_reject",
-        "routing": "cheapest_insertion",
-        "request_epochs": "on_vehicle_arrival",
+        "requests": {"decide": "accept_reject", "by": "agent", "when": "on_vehicle_arrival"},
+        "routing": {"decide": "insertion", "by": {"rule": "cheapest_insertion"}},
     },
     "objective": {"rejected": 1.0},
 }
@@ -176,11 +175,17 @@ def test_requests_are_decided_at_vehicle_arrivals_in_release_order(seed):
 
 
 def test_on_release_is_the_default_and_decides_at_once():
-    spec = load_spec({**MODEL, "decisions": {**MODEL["decisions"], "request_epochs": "on_release"}})
+    requests = {"decide": "accept_reject", "by": "agent", "when": "on_release"}
+    spec = load_spec({**MODEL, "decisions": {**MODEL["decisions"], "requests": requests}})
     assert (
         load_spec(
             {k: v for k, v in MODEL.items() if k != "decisions"}
-            | {"decisions": {"interface": "accept_reject", "routing": "cheapest_insertion"}}
+            | {
+                "decisions": {
+                    "requests": {"decide": "accept_reject", "by": "agent"},
+                    "routing": {"decide": "insertion", "by": {"rule": "cheapest_insertion"}},
+                }
+            }
         ).decisions.request_epochs
         == "on_release"
     )
@@ -189,11 +194,6 @@ def test_on_release_is_the_default_and_decides_at_once():
     for row in env.event_log.rows:
         if row["kind"] in ("accept", "reject") and row.get("node") in release:
             assert row["time"] == release[row["node"]]
-
-
-def test_request_epochs_need_a_request_interface():
-    with pytest.raises(ConfigError, match="request interfaces"):
-        load_spec({"decisions": {"interface": "next_node", "request_epochs": "on_vehicle_arrival"}})
 
 
 def test_literal_location_parameters_come_from_the_instance():

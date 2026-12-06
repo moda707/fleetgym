@@ -15,7 +15,7 @@ MODEL = {
     "fleet": {"sizing": "fixed"},
     "network": {"type": "euclidean", "rounding": "none"},
     "constraints": {"capacity": {}},
-    "decisions": {"interface": "next_node", "epochs": "on_event"},
+    "decisions": {"requests": None, "routing": {"decide": "next_node", "when": "vehicle_free"}},
     "objective": {"distance": 1.0, "unserved": 100.0},
 }
 
@@ -61,7 +61,10 @@ def test_sizing_rules_are_checked_against_the_instance():
             **MODEL,
             "fleet": {"sizing": "unlimited"},
             "objective": {"distance": 1.0},
-            "decisions": {"interface": "next_node", "epochs": "sequential"},
+            "decisions": {
+                "requests": None,
+                "routing": {"decide": "next_node", "when": "sequential"},
+            },
         }
     )
     with pytest.raises(ConfigError, match="needs exactly one"):

@@ -456,24 +456,41 @@ recourse:
 objective: {distance: 1.0, outsourcing: 1.0}
 ```
 
-With `remainder: ask` the agent gets a **recourse epoch** at each failure: the depot (restock and
+With `remainder: ask` the agent gets a `recourse` epoch at each failure (step 7): the depot (restock and
 come back) or the failing customer (outsource) are the allowed actions.
 
 ## 7. Who decides what, and when?
 
-The **agent** is your policy (a learned one, a heuristic, a solver). A spec says, under
-`decisions`, which decisions the agent takes and which a rule takes, and when:
+The **agent** is your policy (a learned one, a heuristic, a solver). Under `decisions` the spec
+lists the decisions of the problem. Every decision is written the same way, with three keys:
 
-- `epochs`: when decisions are taken. `on_event`: whenever a vehicle is free or a request arrives
-  (vehicles move at the same time). `sequential`: one vehicle builds its whole route, then the next
-  (static problems only). `periodic` (with `period`): every `period` time units.
-- `requests`: what happens to a request when it arrives. Left out, every request is accepted.
-  `decide: accept_reject` or `decide: assign` (to a vehicle); `by: agent` or a rule; `when`:
-  `on_release` (at once) or `on_vehicle_arrival` (at the next arrival of a vehicle).
-- `routing`: who moves the vehicles. `by: agent` with an `action` (`next_node`, `plan_choice`,
-  `dispatch`), or `by: {rule: cheapest_insertion}`.
-- `commitment`: what a decision fixes. `next_stop` (the default), `vehicle` (a request stays with
-  its vehicle) or `route` (a dispatched route is fixed).
+| Key | Says | Values |
+| --- | --- | --- |
+| `decide` | **what** is decided | depends on the decision (below) |
+| `by` | **who** decides | `agent`, or a rule: `{rule: <name>}` |
+| `when` | **when** the agent decides | depends on the decision (below) |
+
+There are two decisions, and a third one under `recourse`:
+
+| Decision | `decide` | `when` |
+| --- | --- | --- |
+| `requests`: what happens to a request that arrives during the day. Leave it out to accept every request. | `accept_reject`: accept or reject it (or outsource it, with the `outsourcing` constraint). `assign`: choose its vehicle, or reject it. | `on_release` (as soon as it arrives; the default) or `on_vehicle_arrival` (when a vehicle next arrives at a node; planned routes only) |
+| `routing`: how the vehicles move. Left out: the agent picks the next node of each vehicle. | With the agent: `next_node` (a vehicle's next node), `plan_choice` (one of K plans proposed for a new request) or `dispatch` (which pending requests leave now). With a rule: `insertion` (the rule inserts accepted requests into planned routes). | `next_node`: `vehicle_free` (each time a vehicle is free; vehicles move at the same time; the default) or `sequential` (one vehicle builds its whole route, then the next; static problems). `dispatch`: `periodic`, with `period`. A rule and `plan_choice` take no `when`: a rule acts whenever needed, and a plan is chosen together with the request decision. |
+| `recourse` (step 6): what happens when a vehicle cannot serve as planned | `remainder` | at the failure; the agent decides with `remainder: ask` |
+
+A **decision epoch** is any moment the agent must decide. Its **kind** is the decision it is for:
+`requests`, `routing` or `recourse`. The observation says which kind the current epoch is
+(`obs["epoch_kind"]`, one-hot in that order, and `info["epoch_kind"]`), and the action mask allows
+only that kind's actions. A last key, `commitment`, says what a decision fixes: `next_stop` (the
+default), `vehicle` (a request stays with the vehicle it was assigned to) or `route` (a dispatched
+route is fixed in full).
+
+```{note}
+A child spec that changes what a decision decides (`decide`) replaces the parent's decision; one
+that changes only `when` (or `by` within the same kind) keeps the rest. To drop a decision the
+parent has, write it as `null`: `DVRP-v1` decides on requests, so a child that accepts every
+request writes `requests: null`.
+```
 
 Find the row that describes your policy, then its example below:
 
@@ -503,13 +520,13 @@ The {doc}`../concepts/simulation` page lists the action space of each setting.
 
 The classical construction setting of neural combinatorial optimization (Kool et al. 2019): a
 vehicle picks customers one after the other until it returns to the depot, then the next vehicle
-starts. Action: the next node (`Discrete(max_nodes)`, the depot is node 0).
+starts. Every epoch is a `routing` epoch. Action: the next node (`Discrete(max_nodes)`, the depot
+is node 0). This is what `CVRP-v1` sets.
 
 ```yaml
 # base: CVRP-v1
 decisions:
-  epochs: sequential
-  routing: {by: agent, action: next_node}
+  routing: {decide: next_node, by: agent, when: sequential}
 ```
 
 #### 7b. All vehicles move at once
@@ -523,15 +540,15 @@ fleet:
   sizing: fixed
   types: [{name: van, capacity: from_instance, count: 3}]
 decisions:
-  epochs: on_event
-  routing: {by: agent, action: next_node}
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 objective: {distance: 1.0, unserved: 100.0}
 ```
 
 #### 7c. Next customer after seeing each demand (VRPSD)
 
 Demands are revealed on arrival; after each service the vehicle picks its next customer (or the
-depot, to restock) knowing what it carries. A failure is handled by the recourse rule (step 6).
+depot, to restock) knowing what it carries. A failure is handled by the recourse rule (step 6);
+with `remainder: ask` it is a `recourse` epoch for the agent.
 
 ```yaml
 # base: SVRP-v1
@@ -540,8 +557,7 @@ fleet:
   multi_trip: true
   types: [{name: truck, capacity: from_instance, count: 1}]
 decisions:
-  epochs: on_event
-  routing: {by: agent, action: next_node}
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 objective: {distance: 1.0, unserved: 1000.0}
 ```
 
@@ -558,41 +574,40 @@ fleet:
   sizing: fixed
   types: [{name: van, capacity: from_instance, count: 3}]
 decisions:
-  epochs: on_event
-  routing: {by: agent, action: next_node}
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 objective: {distance: 1.0, unserved: 100.0}
 agents: {mode: multi, api: parallel, reward: global, conflict: priority}
 ```
 
 ### Dynamic problems: the agent decides on requests, a heuristic routes
 
-At each **request epoch** the agent decides on the request that just arrived; the routing rule
-(`cheapest_insertion`) inserts accepted requests into the vehicles' planned routes and drives the
-vehicles. The mask allows only requests that fit somewhere.
+Every epoch is a `requests` epoch: the agent decides on the request that just arrived; the routing
+rule (`cheapest_insertion`) inserts accepted requests into the vehicles' planned routes and drives
+the vehicles. The mask allows only requests that fit somewhere.
 
 #### 7e. Accept or reject
 
 Action: 0 rejects, 1 accepts (`Discrete(3)`; action 2, outsource, is masked unless 7f). This is
-what `DVRP-v1` sets; the short form `{interface: accept_reject, routing: cheapest_insertion}`
-means the same.
+what `DVRP-v1` sets.
 
 ```yaml
 # base: DVRP-v1
 decisions:
-  epochs: on_event
-  requests: {decide: accept_reject, by: agent}
-  routing: {by: {rule: cheapest_insertion}}
+  requests: {decide: accept_reject, by: agent, when: on_release}
+  routing: {decide: insertion, by: {rule: cheapest_insertion}}
 objective: {distance: 1.0, rejected: 50.0}
 ```
 
 #### 7f. Accept, reject or outsource
 
-With the `outsourcing` constraint, action 2 hands the request to a third party at `value` per
-request, charged as the `outsourcing` cost.
+The same decisions; the `outsourcing` constraint unmasks action 2, which hands the request to a
+third party at `value` per request, charged as the `outsourcing` cost.
 
 ```yaml
 # base: DVRP-v1
-decisions: {epochs: on_event, interface: accept_reject, routing: cheapest_insertion}
+decisions:
+  requests: {decide: accept_reject, by: agent, when: on_release}
+  routing: {decide: insertion, by: {rule: cheapest_insertion}}
 constraints:
   capacity: {}
   time_windows: {mode: hard}
@@ -608,9 +623,8 @@ Action: the vehicle that takes the request, or the last action to reject it
 ```yaml
 # base: DVRP-v1
 decisions:
-  epochs: on_event
-  requests: {decide: assign, by: agent}
-  routing: {by: {rule: cheapest_insertion}}
+  requests: {decide: assign, by: agent, when: on_release}
+  routing: {decide: insertion, by: {rule: cheapest_insertion}}
 objective: {distance: 1.0, rejected: 50.0}
 ```
 
@@ -624,56 +638,54 @@ known at the start must be served.
 # base: DVRP-v1
 dynamics: {max_requests: 250, initial_requests: mandatory}
 decisions:
-  epochs: on_event
   requests: {decide: accept_reject, by: agent, when: on_vehicle_arrival}
-  routing: {by: {rule: cheapest_insertion}}
+  routing: {decide: insertion, by: {rule: cheapest_insertion}}
 objective: {distance: 1.0, rejected: 50.0}
 ```
 
 ### Dynamic problems: the agent routes
 
-The agent drives the vehicles node by node (**routing epochs**); with dynamic requests it may also
+The agent drives the vehicles node by node (`routing` epochs); with dynamic requests it may also
 wait for the next event (the last action).
 
 #### 7i. Every request is accepted; the agent routes
 
-No `requests`: every request is accepted and the agent decides which to serve and when. Requests
-left at the end of the day are charged as `unserved`.
+No request decision (`requests: null` removes the one `DVRP-v1` has): every request is accepted
+and the agent decides which to serve and when. Requests left at the end of the day are charged as
+`unserved`.
 
 ```yaml
 # base: DVRP-v1
 decisions:
-  epochs: on_event
-  routing: {by: agent, action: next_node}
+  requests: null
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 objective: {distance: 1.0, unserved: 100.0}
 ```
 
 #### 7j. Accept or reject, and route
 
-Two kinds of epochs: at a request epoch the agent accepts or rejects the new request, at a routing
-epoch it picks a vehicle's next node. One action space serves both; `obs["epoch_kind"]` says which
-kind it is, and the mask allows only that kind's actions.
+Two kinds of epochs: at a `requests` epoch the agent accepts or rejects the new request, at a
+`routing` epoch it picks a vehicle's next node. One action space serves both; the epoch kind says
+which it is, and the mask allows only that kind's actions.
 
 ```yaml
 # base: DVRP-v1
 decisions:
-  epochs: on_event
-  requests: {decide: accept_reject, by: agent}
-  routing: {by: agent, action: next_node}
+  requests: {decide: accept_reject, by: agent, when: on_release}
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 objective: {distance: 1.0, rejected: 50.0, unserved: 100.0}
 ```
 
 #### 7k. Assign to a vehicle, and route
 
-The agent assigns each request to a vehicle; `commitment: vehicle` makes it binding (only that
-vehicle may serve it). At routing epochs it picks the next node.
+The agent assigns each request to a vehicle at `requests` epochs; `commitment: vehicle` makes it
+binding (only that vehicle may serve it). At `routing` epochs it picks the next node.
 
 ```yaml
 # base: DVRP-v1
 decisions:
-  epochs: on_event
-  requests: {decide: assign, by: agent}
-  routing: {by: agent, action: next_node}
+  requests: {decide: assign, by: agent, when: on_release}
+  routing: {decide: next_node, by: agent, when: vehicle_free}
   commitment: vehicle
 objective: {distance: 1.0, rejected: 50.0, unserved: 100.0}
 ```
@@ -682,20 +694,20 @@ objective: {distance: 1.0, rejected: 50.0, unserved: 100.0}
 
 #### 7l. Choose among K proposed plans
 
-At each request epoch a **plan generator** proposes up to K plans that include the new request
+At each `requests` epoch a **plan generator** proposes up to K plans that include the new request
 (by default the K cheapest insertions, `cheapest_insertions`); the agent keeps the current plans
 (action 0: the request is rejected) or adopts plan i (action i). `Discrete(K + 1)`; the candidate
-plans are in the observation (`candidate_*`). Add `commitment: vehicle` to keep each accepted
-request on its vehicle when later plans are chosen.
+plans are in the observation (`candidate_*`). The plan is chosen with the request decision, so
+`routing` has no `when`. Add `commitment: vehicle` to keep each accepted request on its vehicle
+when later plans are chosen.
 
 ```yaml
 # base: DVRP-v1
 decisions:
-  epochs: on_event
-  requests: {decide: accept_reject, by: agent}
+  requests: {decide: accept_reject, by: agent, when: on_release}
   routing:
+    decide: plan_choice
     by: agent
-    action: plan_choice
     candidates: 5
     generator: {name: cheapest_insertions}
 objective: {distance: 1.0, rejected: 50.0}
@@ -703,21 +715,22 @@ objective: {distance: 1.0, rejected: 50.0}
 
 #### 7m. Dispatch waves
 
-Every `period` time units the agent marks which pending requests leave now (`MultiBinary`, one
-entry per node); requests that cannot wait until the next epoch are forced. A routing rule (the
-`builder`, by default `cheapest_insertion`) builds new routes for them, and a dispatched route is
-fixed (`commitment: route`). Every request is served (no `requests` key), and the fleet is
-unlimited: each route is a vehicle.
+Every `period` time units (a `routing` epoch) the agent marks which pending requests leave now
+(`MultiBinary`, one entry per node); requests that cannot wait until the next epoch are forced. A
+routing rule (the `builder`, by default `cheapest_insertion`) builds new routes for them, and a
+dispatched route is fixed (`commitment: route`). Every request is served (`requests: null`), and
+the fleet is unlimited: each route is a vehicle.
 
 ```yaml
 # base: DVRP-v1
 fleet: {sizing: unlimited}
 decisions:
-  epochs: periodic
-  period: 60
+  requests: null
   routing:
+    decide: dispatch
     by: agent
-    action: dispatch
+    when: periodic
+    period: 60
     builder: {rule: cheapest_insertion}
   commitment: route
 objective: {distance: 1.0}
@@ -736,15 +749,14 @@ commitment; see `fleetgym.baselines.pyvrp_reopt.PyVRPReoptimization` for a re-op
 
 Every `rule` and `generator` above is a registered plugin, and yours register the same way: a
 routing rule (`fg.register_routing_rule`), a rule that decides requests
-(`fg.register_request_rule`, then `requests: {decide: accept_reject, by: {rule: <name>}}`) or a
-plan generator (`fg.register_plan_generator`). See {doc}`build-your-own-variant`.
+(`fg.register_request_rule`, then `by: {rule: <name>}` under `requests`) or a plan generator
+(`fg.register_plan_generator`). See {doc}`build-your-own-variant`.
 
 ```yaml
 # needs plugin: my.accept_if_close (a request rule)
 decisions:
-  epochs: on_event
-  requests: {decide: accept_reject, by: {rule: my.accept_if_close}}
-  routing: {by: agent, action: next_node}
+  requests: {decide: accept_reject, by: {rule: my.accept_if_close}, when: on_release}
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 ```
 
 ## 8. What do you minimize?

@@ -11,5 +11,7 @@ meta:
   references: [bent2004, hvattum2006]
 fleet: {sizing: fixed}
 dynamics: {max_requests: 250}
-decisions: {epochs: on_event, interface: accept_reject, routing: cheapest_insertion}
+decisions:
+  requests: {decide: accept_reject, by: agent, when: on_release}
+  routing: {decide: insertion, by: {rule: cheapest_insertion}}
 objective: {distance: 1.0, rejected: 50.0}

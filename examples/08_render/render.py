@@ -47,7 +47,7 @@ spec = fg.load_spec(
         "instance_source": {"type": "files", "paths": [str(path)]},
         "fleet": {"sizing": "fixed"},
         "constraints": {"time_windows": {"mode": "soft"}},
-        "decisions": {"interface": "next_node", "epochs": "on_event"},
+        "decisions": {"routing": {"decide": "next_node", "by": "agent", "when": "vehicle_free"}},
         "objective": {"distance": 1.0, "lateness": 1.0, "unserved": 100.0},
     }
 )

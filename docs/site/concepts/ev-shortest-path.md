@@ -14,7 +14,9 @@ ev:
     target_levels: 20                                      # action grid of target battery levels
     horizon: 72.0                                          # hours of exogenous activity per episode
     queues: {model: mm1k, initial: steady_state, full: leave}
-decisions: {interface: ev_route, epochs: on_event, commitment: diversion}
+decisions:
+  routing: {decide: ev_route, by: agent, when: vehicle_free}
+  commitment: diversion
 objective: {drive: 1.0, wait: 1.0, charge: 1.0}           # the arrival time at the destination
 ```
 

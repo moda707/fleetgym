@@ -304,7 +304,7 @@ def test_max_nodes_inference(tmp_path: Path):
             "fleet": {"types": [{"name": "v", "capacity": "from_instance"}]},
             "constraints": {"capacity": {}},
             "objective": {"distance": 1},
-            "decisions": {"epochs": "sequential"},
+            "decisions": {"routing": {"when": "sequential"}},
             "instance_source": {
                 "type": "files",
                 "paths": [str(FIXTURES / "tiny.vrp"), str(FIXTURES / "tiny_solomon.txt")],

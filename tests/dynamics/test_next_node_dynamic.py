@@ -42,7 +42,10 @@ def spec(count: int = 2, **constraints: dict) -> ProblemSpec:
                     "demand": {"dist": "fixed", "value": 1},
                 },
             },
-            "decisions": {"epochs": "on_event", "interface": "next_node"},
+            "decisions": {
+                "requests": None,
+                "routing": {"decide": "next_node", "when": "vehicle_free"},
+            },
             "objective": {"distance": 1.0, "unserved": 100.0},
         }
     )

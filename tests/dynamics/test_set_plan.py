@@ -12,7 +12,7 @@ from fleetgym.sim.decisions import SetPlan
 from fleetgym.sim.planned import PlannedRoutingSimulator
 from fleetgym.spec import load_spec
 from fleetgym.testing.validator import validate
-from tests.dynamics.test_planned import DYN
+from tests.dynamics.test_planned import DYN, planned_decisions
 from tests.families import make_env
 
 
@@ -20,12 +20,7 @@ def spec(commitment="next_stop"):
     return load_spec(
         {
             **DYN,
-            "decisions": {
-                "epochs": "on_event",
-                "interface": "accept_reject",
-                "routing": "cheapest_insertion",
-                "commitment": commitment,
-            },
+            "decisions": {**planned_decisions("accept_reject"), "commitment": commitment},
         }
     )
 
@@ -57,7 +52,7 @@ def to_accepted_request(env: FleetGymEnv, rng: np.random.Generator) -> None:
     while env.epoch is not None and not any(current(env)):
         mask = env.action_masks()
         env.step(ACCEPT if mask[ACCEPT] else REJECT)
-    assert env.epoch is not None and env.epoch.kind == "request"
+    assert env.epoch is not None and env.epoch.kind == "requests"
 
 
 def test_information_state_shows_plans():
@@ -84,7 +79,7 @@ def test_a_plan_with_the_request_accepts_it_and_one_without_rejects_it():
     rows = env.event_log.rows[before:]
     assert rows[0]["kind"] == "decision" and rows[0]["action"] == -1
     assert any(r["kind"] == "accept" and r["node"] == node for r in rows)
-    if env.epoch is not None and env.epoch.kind == "request":
+    if env.epoch is not None and env.epoch.kind == "requests":
         rejected = env.epoch.node
         _, _, _, _, info = env.step_plan(SetPlan(tuple(tuple(r) for r in current(env))))
         assert info["costs"].get("rejected") == 1.0

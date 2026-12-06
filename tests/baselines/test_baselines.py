@@ -29,7 +29,7 @@ GOLDEN = Path(__file__).resolve().parents[1] / "golden" / "baseline_costs.json"
 DYNAMIC_NEXT = {
     "extends": "DVRP-v1",
     "instance_source": instance_source("dvrp"),
-    "decisions": {"epochs": "on_event", "interface": "next_node"},
+    "decisions": {"requests": None, "routing": {"decide": "next_node", "when": "vehicle_free"}},
     "objective": {"distance": 1.0, "unserved": 50.0},
 }
 SMALL = {

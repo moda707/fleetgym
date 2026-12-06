@@ -77,7 +77,7 @@ class CheapestInsertion(NearestNeighbor):
         epoch = env.epoch
         mask = info["action_mask"]
         if epoch is None or epoch.kind != "routing":
-            if epoch is not None and epoch.kind == "request":
+            if epoch is not None and epoch.kind == "requests":
                 return request_decision(self, info)
             return super().act(obs, info)
         assert epoch.vehicle is not None

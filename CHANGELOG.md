@@ -66,6 +66,12 @@ All notable changes to this project are documented here. The format follows
   curves; example `09_vrp_vcsd` trains both on its fixed-size state, with a validation set.
 
 ### Changed
+- One form for `decisions` (ADR 0036): every decision has `decide` (what), `by` (the agent or a
+  rule) and `when`. Removed: the `interface:` shorthand, `routing: <rule>`, `request_epochs`, the
+  global `epochs` and `period` (now `routing.when`, `routing.period`) and `routing.action` (now
+  `routing.decide`; a rule decides `insertion`); old keys raise an error naming the new ones. The
+  epoch kind `request` is now `requests`. A child that changes `decide` replaces the parent's
+  decision. Registered hashes changed (ADR 0033); event logs are unchanged.
 - The documentation site uses the Read the Docs theme (`sphinx-rtd-theme`, in place of
   `pydata-sphinx-theme`; ADR 0035).
 - The epoch kind `vehicle_idle` is now `routing` (`Epoch.kind`, `info["epoch_kind"]`). Spec dumps

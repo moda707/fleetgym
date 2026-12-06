@@ -27,7 +27,7 @@ REJECT, ACCEPT, OUTSOURCE = 0, 1, 2
 
 def planned(sim: Simulator, epoch: Epoch) -> tuple[PlannedRoutingSimulator, int]:
     """The planned-routing simulator and the request of a request epoch."""
-    if not isinstance(sim, PlannedRoutingSimulator) or epoch.kind != "request":
+    if not isinstance(sim, PlannedRoutingSimulator) or epoch.kind != "requests":
         raise InfeasibleActionError("this interface decides on requests at request epochs")
     assert epoch.node is not None
     return sim, epoch.node

@@ -94,7 +94,10 @@ spec = fg.load_spec(
         "extends": "DVRP-v1",
         "instance_source": source,
         "dynamics": {"max_requests": 250, "initial_requests": "none", "cutoff": 384},
-        "decisions": {"epochs": "on_event", "interface": "next_node"},
+        "decisions": {
+            "requests": None,  # DVRP-v1 decides on requests; here every request is accepted
+            "routing": {"decide": "next_node", "by": "agent", "when": "vehicle_free"},
+        },
         "objective": {"distance": 1.0, "unserved": 50.0},
     }
 )

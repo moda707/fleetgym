@@ -47,7 +47,7 @@ def spec(rule, objective=None):
         "DVRP-v1",
         decisions={
             "requests": {"decide": "accept_reject", "by": rule},
-            "routing": {"by": "agent", "action": "next_node"},
+            "routing": {"by": "agent", "decide": "next_node"},
         },
         objective=objective or {"distance": 1.0, "rejected": 50.0, "unserved": 100.0},
     )

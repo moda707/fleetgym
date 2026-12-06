@@ -64,14 +64,14 @@ def ev(env: object) -> EVShortestPathEnv:
 #: Multi-agent CVRP on the fixed-fleet test set (formerly the MA-CVRP-v0 config).
 MA_CVRP = {
     "fleet": {"sizing": "fixed"},
-    "decisions": {"interface": "next_node", "epochs": "on_event"},
+    "decisions": {"requests": None, "routing": {"decide": "next_node", "when": "vehicle_free"}},
     "objective": {"distance": 1.0, "unserved": 100.0},
     "agents": {"mode": "multi", "api": "parallel", "reward": "global", "conflict": "priority"},
 }
 #: Multi-agent dynamic VRP with next_node and wait (formerly the MA-DVRP-v0 config).
 MA_DVRP = {
     "dynamics": {"max_requests": 250, "cutoff": 384},
-    "decisions": {"interface": "next_node", "epochs": "on_event"},
+    "decisions": {"requests": None, "routing": {"decide": "next_node", "when": "vehicle_free"}},
     "objective": {"distance": 1.0, "unserved": 50.0},
     "agents": {"mode": "multi", "api": "parallel", "reward": "global", "conflict": "priority"},
 }

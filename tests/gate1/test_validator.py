@@ -169,7 +169,7 @@ def test_fleet_and_unknown_vehicle_violations():
                 "sizing": "fixed",
                 "types": [{"name": "v", "capacity": "from_instance", "count": 1}],
             },
-            "decisions": {"epochs": "sequential"},
+            "decisions": {"routing": {"when": "sequential"}},
             "objective": {"distance": 1.0, "unserved": 1.0},
         }
     )

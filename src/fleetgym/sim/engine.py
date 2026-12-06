@@ -115,12 +115,12 @@ class Epoch:
     """A decision epoch at ``time``.
 
     ``kind`` is ``"routing"`` (``vehicle`` chooses its next move), ``"recourse"`` (``vehicle``
-    resolves the capacity failure at ``node``) or ``"request"`` (decide on request ``node``; no
+    resolves the capacity failure at ``node``) or ``"requests"`` (decide on request ``node``; no
     vehicle).
     """
 
     time: float
-    kind: Literal["routing", "recourse", "request"]
+    kind: Literal["routing", "recourse", "requests"]
     vehicle: int | None
     node: int | None = None
 
@@ -266,13 +266,13 @@ class Simulator:
                 )
             if spec.decisions.epochs != "on_event" or spec.fleet.sizing == "unlimited":
                 raise ConfigError(
-                    "dynamic requests need `decisions.epochs: on_event` and a fixed or limited "
-                    "fleet",
+                    "dynamic requests need `decisions.routing.when: vehicle_free` and a fixed or "
+                    "limited fleet",
                     source=spec.source,
-                    key_path="decisions.epochs",
+                    key_path="decisions.routing.when",
                 )
         if spec.decisions.epochs not in ("sequential", "on_event"):
-            raise NotInScopeError(f"{spec.decisions.epochs!r} epochs are implemented in M6")
+            raise NotInScopeError(f"`routing.when: {spec.decisions.epochs}` with next_node")
         check_revelations(spec)
         tw = spec.constraints.items.get("time_windows")
         hard_time = (
@@ -334,10 +334,11 @@ class Simulator:
                 )
             if spec.decisions.epochs != "sequential":
                 raise ConfigError(
-                    "an unlimited fleet needs `decisions.epochs: sequential` (with concurrent "
-                    "epochs every vehicle would be idle at once); give `count` for a fixed fleet",
+                    "an unlimited fleet needs `decisions.routing.when: sequential` (with "
+                    "`vehicle_free` every vehicle would be free at once); give `count` for a fixed "
+                    "fleet",
                     source=spec.source,
-                    key_path="decisions.epochs",
+                    key_path="decisions.routing.when",
                 )
         if (
             spec.fleet.sizing != "unlimited"
@@ -1334,7 +1335,7 @@ class Simulator:
 
     def _next_epoch(self) -> Epoch | None:
         if self.state.request_queue:  # requests are decided before vehicles move (ADR 0028)
-            return Epoch(self.state.time, "request", None, self.state.request_queue[0])
+            return Epoch(self.state.time, "requests", None, self.state.request_queue[0])
         idle = sorted(
             (v for v in self.state.vehicles if v.status == VehicleStatus.IDLE and not v.waiting),
             key=lambda v: (v.time, v.index),

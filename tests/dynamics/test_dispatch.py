@@ -28,9 +28,8 @@ def spec(**changes):
             "types": [{"name": "v", "capacity": "from_instance", "count": None}],
         },
         "decisions": {
-            "epochs": "periodic",
-            "period": PERIOD,
-            "routing": {"by": "agent", "action": "dispatch"},
+            "requests": None,
+            "routing": {"by": "agent", "decide": "dispatch", "when": "periodic", "period": PERIOD},
             "commitment": "route",
         },
         "objective": {"distance": 1.0, "unserved": 100.0},
@@ -49,11 +48,20 @@ def test_spec_rules():
     assert s.decisions.interface == "dispatch"
     assert s.decisions.routing.builder is not None
     assert s.decisions.routing.builder.name == "cheapest_insertion"
-    bad = {"routing": {"by": "agent", "action": "dispatch"}, "commitment": "route"}
+    bad = {"routing": {"by": "agent", "decide": "dispatch", "when": "vehicle_free"}}
     with pytest.raises(ConfigError, match="periodic"):
         load_spec({**DYN, "decisions": bad})
     with pytest.raises(ConfigError, match="`commitment: route` applies"):
-        load_spec({**DYN, "decisions": {"interface": "next_node", "commitment": "route"}})
+        load_spec(
+            {
+                **DYN,
+                "decisions": {
+                    "requests": None,
+                    "routing": {"decide": "next_node"},
+                    "commitment": "route",
+                },
+            }
+        )
 
 
 def test_action_space_and_paired_masks():

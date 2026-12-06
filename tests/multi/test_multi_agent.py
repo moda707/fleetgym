@@ -37,7 +37,10 @@ def spec(count: int = 2, **agents: Any) -> ProblemSpec:
             },
             "network": {"type": "euclidean", "rounding": "none"},
             "constraints": {"capacity": {}},
-            "decisions": {"interface": "next_node", "epochs": "on_event"},
+            "decisions": {
+                "requests": None,
+                "routing": {"decide": "next_node", "when": "vehicle_free"},
+            },
             "objective": {"distance": 1.0, "unserved": 100.0},
             "agents": {"mode": "multi", **agents},
         }

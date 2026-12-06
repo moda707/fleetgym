@@ -22,14 +22,13 @@ K = 4
 
 
 def spec(generator=None, k=K, commitment="next_stop"):
-    routing = {"by": "agent", "action": "plan_choice", "candidates": k}
+    routing = {"by": "agent", "decide": "plan_choice", "candidates": k}
     if generator is not None:
         routing["generator"] = {"name": generator}
     return load_spec(
         {
             **DYN,
             "decisions": {
-                "epochs": "on_event",
                 "requests": {"decide": "accept_reject", "by": "agent"},
                 "routing": routing,
                 "commitment": commitment,
@@ -94,14 +93,22 @@ def test_spec_defaults_and_rules():
                 **DYN,
                 "decisions": {
                     "requests": {"decide": "accept_reject"},
-                    "routing": {"action": "plan_choice"},
+                    "routing": {"decide": "plan_choice"},
                 },
             }
         )
     with pytest.raises(ConfigError, match="needs `requests"):
-        load_spec({**DYN, "decisions": {"routing": {"action": "plan_choice", "candidates": 2}}})
-    with pytest.raises(ConfigError, match="apply to `action: plan_choice` only"):
-        load_spec({**DYN, "decisions": {"routing": {"action": "next_node", "candidates": 2}}})
+        load_spec(
+            {
+                **DYN,
+                "decisions": {
+                    "requests": None,
+                    "routing": {"candidates": 2, "decide": "plan_choice"},
+                },
+            }
+        )
+    with pytest.raises(ConfigError, match="apply to `decide: plan_choice` only"):
+        load_spec({**DYN, "decisions": {"routing": {"candidates": 2, "decide": "next_node"}}})
 
 
 def test_candidates_are_the_cheapest_insertions_and_masks_follow_them():
@@ -111,7 +118,7 @@ def test_candidates_are_the_cheapest_insertions_and_masks_follow_them():
     seen = 0
     rng = np.random.default_rng(0)
     while env.epoch is not None:
-        assert env.epoch.kind == "request"
+        assert env.epoch.kind == "requests"
         candidates = sim.state.candidates
         mask = env.action_masks()
         assert mask[KEEP] and mask.size == K + 1

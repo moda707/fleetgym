@@ -51,7 +51,10 @@ def spec_for(rule: dict) -> ProblemSpec:
             "network": {"type": "euclidean", "rounding": "none"},
             "constraints": {"capacity": {}},
             "objective": {"distance": 1.0, "outsourcing": 1.0},
-            "decisions": {"interface": "next_node", "epochs": "sequential"},
+            "decisions": {
+                "requests": None,
+                "routing": {"decide": "next_node", "when": "sequential"},
+            },
             "uncertainty": {
                 "demand": {
                     "dist": "categorical",

@@ -53,7 +53,7 @@ class NearestNeighbor(PolicyBase):
         mask = info["action_mask"]
         if epoch is None:
             return int(valid_actions(info)[0])
-        if epoch.kind == "request":
+        if epoch.kind == "requests":
             return request_decision(self, info)
         if epoch.kind == "recourse":
             return DEPOT if mask[DEPOT] else int(valid_actions(info)[0])

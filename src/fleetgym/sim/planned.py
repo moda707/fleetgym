@@ -151,7 +151,7 @@ class PlannedRoutingSimulator(Simulator):
         self.state.request_status[late] = RequestStatus.NOT_RELEASED
         self.state.request_status[: instance.n_depots] = RequestStatus.NOT_A_REQUEST
         self._decision_queue: list[int] = []
-        self._held: list[int] = []  # released, waiting for a vehicle arrival (request_epochs)
+        self._held: list[int] = []  # released, waiting for a vehicle arrival (requests.when)
         self._timers: dict[int, float] = {}
         self.hold_requests = spec.decisions.request_epochs == "on_vehicle_arrival"
         self.mandatory_initial = (
@@ -189,12 +189,6 @@ class PlannedRoutingSimulator(Simulator):
             )
         if spec.recourse.rules:
             raise NotInScopeError("recourse needs the next_node interface in this version")
-        if spec.decisions.epochs != "on_event":
-            raise ConfigError(
-                f"interface {spec.decisions.interface!r} needs `decisions.epochs: on_event`",
-                source=spec.source,
-                key_path="decisions.epochs",
-            )
         if spec.fleet.sizing == "unlimited":
             raise ConfigError(
                 f"interface {spec.decisions.interface!r} needs a fixed or limited fleet",
@@ -726,7 +720,7 @@ class PlannedRoutingSimulator(Simulator):
                 state.epoch_count += 1
                 if self.plan_generator is not None:
                     state.candidates = self._propose(node)
-                return Epoch(state.time, "request", None, node)
+                return Epoch(state.time, "requests", None, node)
             if self._move_idle_vehicles():
                 continue
             if state.queue:

@@ -23,7 +23,7 @@ Layout of `PaddedGraphObservation` (all ``float32`` except masks, which are ``in
 ``epoch_kind`` ``(3,)``
     One-hot kind of the current epoch: routing, request, recourse (all 0 at the end; ADR 0028).
 
-With ``routing.action: plan_choice`` (K candidates), three more keys describe the plans the
+With ``routing.decide: plan_choice`` (K candidates), three more keys describe the plans the
 actions stand for: slot 0 is the current plans (action 0), slot ``i`` candidate ``i - 1``:
 
 ``candidate_stops`` ``(K + 1, max_vehicles, max_nodes)``
@@ -72,7 +72,7 @@ __all__ = [
 ]
 
 #: Order of the one-hot ``epoch_kind`` observation.
-EPOCH_KINDS = ("routing", "request", "recourse")
+EPOCH_KINDS = ("routing", "requests", "recourse")
 NODE_FEATURES = 10
 VEHICLE_FEATURES = 6
 GLOBAL_FEATURES = 4
@@ -256,7 +256,7 @@ class PaddedGraphObservation(ObservationBuilder):
         nodes[:n, 6] = status == RequestStatus.PENDING
         nodes[:n, 7] = np.arange(n) < instance.n_depots
         nodes[:n, 8] = info.demand_known
-        if epoch is not None and epoch.kind == "request" and epoch.node is not None:
+        if epoch is not None and epoch.kind == "requests" and epoch.node is not None:
             nodes[epoch.node, 9] = 1.0
         node_valid = np.zeros(self.max_nodes, dtype=np.int8)
         node_valid[:n] = 1

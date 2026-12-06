@@ -73,14 +73,15 @@ class _MultiBase:
     def __init__(self, spec: ProblemSpec, env_kwargs: Mapping[str, Any]) -> None:
         if spec.decisions.interface != "next_node":
             raise ConfigError(
-                "multi-agent environments need `decisions.interface: next_node` (agents are "
-                "vehicles)",
+                "multi-agent environments need `decisions.routing.decide: next_node` by the agent "
+                "and no `requests` (agents are vehicles)",
                 source=spec.source,
-                key_path="decisions.interface",
+                key_path="decisions.routing",
             )
         if spec.fleet.sizing == "unlimited" or spec.decisions.epochs != "on_event":
             raise ConfigError(
-                "multi-agent environments need a fixed or limited fleet and on_event epochs",
+                "multi-agent environments need a fixed or limited fleet and "
+                "`routing.when: vehicle_free`",
                 source=spec.source,
                 key_path="fleet.sizing",
             )

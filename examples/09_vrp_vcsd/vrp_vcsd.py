@@ -23,7 +23,7 @@
 # | end the day only when nothing is reachable | `fleet.end_route: when_nothing_reachable` |
 # | duration limit L | `route_duration: {mode: hard}` (value from the instance) |
 # | maximize served demand, rewarded on delivery | `objective: {served_demand: -1}` |
-# | one vehicle decides at a time (decentralized) | `epochs: on_event` |
+# | one vehicle decides at a time (decentralized) | `decisions.routing.when: vehicle_free` |
 
 # %%
 import inspect

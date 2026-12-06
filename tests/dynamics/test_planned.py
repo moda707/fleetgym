@@ -21,6 +21,14 @@ from tests.families import instance_source, make_env
 from tests.gate1.oracle import Rules, route_feasible
 
 
+def planned_decisions(decide: str, **requests: object) -> dict[str, object]:
+    """The agent decides on requests (``decide``); cheapest insertion routes."""
+    return {
+        "requests": {"decide": decide, "by": "agent", **requests},
+        "routing": {"decide": "insertion", "by": {"rule": "cheapest_insertion"}},
+    }
+
+
 def static_spec(interface="accept_reject", count=2, **extra):
     return load_spec(
         {
@@ -30,11 +38,7 @@ def static_spec(interface="accept_reject", count=2, **extra):
             },
             "network": {"type": "euclidean", "rounding": "none"},
             "constraints": {"capacity": {}, "time_windows": {}, "route_duration": {"max": 200.0}},
-            "decisions": {
-                "epochs": "on_event",
-                "interface": interface,
-                "routing": "cheapest_insertion",
-            },
+            "decisions": planned_decisions(interface),
             "objective": {"distance": 1.0, "rejected": 100.0},
             **extra,
         }
@@ -55,7 +59,7 @@ def test_accept_mask_equals_the_oracle_at_the_start(instance, seed, count):
     rng = np.random.default_rng(seed)
     while env._epoch is not None:  # pyright: ignore[reportPrivateUsage]
         epoch = env._epoch  # pyright: ignore[reportPrivateUsage]
-        assert epoch.kind == "request" and epoch.time == 0.0
+        assert epoch.kind == "requests" and epoch.time == 0.0
         node = epoch.node
         assert node is not None
         plans = [v.plan for v in env.simulator.state.vehicles]
@@ -88,7 +92,7 @@ def test_drive_first_insertion_and_capacity_rejection():
     spec = static_spec(count=1)
     env = FleetGymEnv(spec, instance=LINE, debug=True)
     _, info = env.reset(seed=0)
-    assert info["epoch_kind"] == "request" and info["vehicle"] is None
+    assert info["epoch_kind"] == "requests" and info["vehicle"] is None
     env.step(1)  # accept 1
     env.step(1)  # accept 2 (inserted after 1: cheapest)
     _, _, _, _, info = env.step(0) if not env.action_masks()[1] else env.step(1)
@@ -125,17 +129,17 @@ def test_assign_masks_vehicles_and_rejects_with_the_last_action():
 
 
 def test_planned_routing_scope_checks():
-    with pytest.raises(ConfigError, match="on_event"):
-        FleetGymEnv(
-            static_spec(
-                decisions={
-                    "epochs": "sequential",
-                    "interface": "accept_reject",
-                    "routing": "cheapest_insertion",
-                }
-            ),
-            instance=LINE,
-        ).reset(seed=0)
+    with pytest.raises(ConfigError, match="takes no `when`"):
+        static_spec(
+            decisions={
+                "requests": {"decide": "accept_reject", "by": "agent"},
+                "routing": {
+                    "decide": "insertion",
+                    "by": {"rule": "cheapest_insertion"},
+                    "when": "sequential",
+                },
+            }
+        )
     unlimited = load_spec(
         {
             **static_spec().to_dict(),
@@ -150,7 +154,7 @@ def test_planned_routing_scope_checks():
     dyn_next = {
         "extends": "DVRP-v1",
         "instance_source": instance_source("dvrp"),
-        "decisions": {"epochs": "on_event", "interface": "next_node"},
+        "decisions": {"requests": None, "routing": {"decide": "next_node", "when": "vehicle_free"}},
     }
     env_next = fg.make(dyn_next)
     assert env_next.action_space.n == env_next.max_nodes + 1  # pyright: ignore[reportAttributeAccessIssue]
@@ -202,11 +206,7 @@ DYN = {
 def test_dynamic_rollouts_validate_and_replay(interface):
     spec = {
         **DYN,
-        "decisions": {
-            "epochs": "on_event",
-            "interface": interface,
-            "routing": "cheapest_insertion",
-        },
+        "decisions": planned_decisions(interface),
     }
     env = fg.make(spec, debug=True)
     kinds: dict[str, int] = {}
@@ -284,9 +284,8 @@ def test_validator_catches_dynamic_corruptions():
     spec = {
         **DYN,
         "decisions": {
-            "epochs": "on_event",
-            "interface": "accept_reject",
-            "routing": "cheapest_insertion",
+            "requests": {"decide": "accept_reject", "by": "agent"},
+            "routing": {"decide": "insertion", "by": {"rule": "cheapest_insertion"}},
         },
     }
     env = fg.make(spec)

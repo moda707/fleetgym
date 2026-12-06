@@ -22,57 +22,59 @@ served and are accepted at the start by the routing rule. If they do not fit, `i
 decides: `error` (the default) raises, `serve_all` serves them all late and accepts no other request
 that day (Ulmer, Mattfeld and Köster 2017). Unreleased requests are invisible to the agent.
 
-## Two ways to decide
+## Who decides, and when
 
-- **Request decisions** (`accept_reject`, `assign`): the agent decides on each request; a built-in
-  routing rule (`cheapest_insertion`) drives the vehicles. Accept is masked exactly when no feasible
-  insertion exists. `requests.when` (in the shorthand, `request_epochs`) says when: `on_release` (at once, the default) or
-  `on_vehicle_arrival` (at the next arrival of a vehicle, the requests made since then one by one
-  in release order, as in Ulmer et al.; at once while a vehicle waits with nothing planned).
-- **Routing decisions** (`next_node`): requests are accepted automatically and become customers the
-  vehicles can choose. A vehicle may also **wait** until the next event, return to the depot to reload
-  and leave again, or end its route at the depot while another vehicle is still working.
+Each decision is written with what is decided (`decide`), who decides (`by`: the agent or a rule)
+and when (`when`); {doc}`../guides/write-your-yaml` (step 7) has an example of every setting.
 
-These are shorthands. The full form says who takes each decision, the agent or a registered rule
-(ADR 0028); both forms give the same spec and hash, and a child config may use either form:
+- **Request decisions** (`requests: {decide: accept_reject | assign}`): the agent decides on each
+  request; a routing rule (`routing: {decide: insertion, by: {rule: cheapest_insertion}}`) inserts
+  accepted requests and drives the vehicles. Accept is masked exactly when no feasible insertion
+  exists. `requests.when` says when: `on_release` (at once, the default) or `on_vehicle_arrival`
+  (at the next arrival of a vehicle, the requests made since then one by one in release order, as
+  in Ulmer et al.; at once while a vehicle waits with nothing planned).
+- **Routing decisions** (`routing: {decide: next_node, by: agent, when: vehicle_free}`, no
+  `requests`): requests are accepted automatically and become customers the vehicles can choose.
+  A vehicle may also **wait** until the next event, return to the depot to reload and leave again,
+  or end its route at the depot while another vehicle is still working.
 
 ```yaml
-decisions:   # = {interface: accept_reject, routing: cheapest_insertion}
-  epochs: on_event
+# base: DVRP-v1
+decisions:
   requests: {decide: accept_reject, by: agent, when: on_release}
-  routing: {by: {rule: cheapest_insertion}}
+  routing: {decide: insertion, by: {rule: cheapest_insertion}}
 ```
 
 ```yaml
 # needs plugin: my_near_depot (registered with fg.register_request_rule)
 decisions:   # a rule decides on requests, the agent routes
-  requests: {decide: accept_reject, by: {rule: my_near_depot, radius: 40}}
-  routing: {by: agent, action: next_node}
+  requests: {decide: accept_reject, by: {rule: my_near_depot, radius: 40}, when: on_release}
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 ```
 
 The agent can also decide on requests **and** route (Bent and Van Hentenryck's flexible and
-commitment settings): `requests: {decide: accept_reject}` with `routing: {by: agent, action:
-next_node}` and `commitment: next_stop`, or `requests: {decide: assign}` with `commitment:
-vehicle`, where only the assigned vehicle may serve the request. A request epoch comes before any
-vehicle moves; accept (or assign) is always allowed, and an accepted request left unserved costs
-`unserved`.
+commitment settings): `requests: {decide: accept_reject, by: agent}` with `routing: {decide:
+next_node, by: agent}` and `commitment: next_stop`, or `requests: {decide: assign, by: agent}`
+with `commitment: vehicle`, where only the assigned vehicle may serve the request. A `requests`
+epoch comes before any vehicle moves; accept (or assign) is always allowed, and an accepted
+request left unserved costs `unserved`.
 
-**Route-based decisions** (`routing: {by: agent, action: plan_choice, candidates: K}` with
-`requests: {decide: accept_reject, by: agent}`): at each request epoch a plan generator
+**Route-based decisions** (`routing: {decide: plan_choice, by: agent, candidates: K}` with
+`requests: {decide: accept_reject, by: agent}`): at each `requests` epoch a plan generator
 (`cheapest_insertions` by default, or your own with `fg.register_plan_generator`) proposes up to
 K fleet plans with the request; action 0 keeps the plans and rejects it, action `i` adopts
 candidate `i - 1`. The observation carries the candidates (`candidate_stops`, `candidate_costs`).
 OR planners can submit any plan with `env.step_plan(SetPlan(routes))` in planned routing.
 
-**Dispatching** (`epochs: periodic`, `routing: {by: agent, action: dispatch}`, `commitment:
-route`, an unlimited fleet): at every period the agent marks which pending requests leave now
-(a 0/1 array); requests that could not be served by a direct trip after the next epoch must go.
-The routing rule `routing.builder` builds new routes from the depot for them, and each route is
-driven as built.
+**Dispatching** (`routing: {decide: dispatch, by: agent, when: periodic, period: P}`,
+`commitment: route`, no `requests`, an unlimited fleet): at every period the agent marks which
+pending requests leave now (a 0/1 array); requests that could not be served by a direct trip after
+the next epoch must go. The routing rule `routing.builder` builds new routes from the depot for
+them, and each route is driven as built.
 
 A request rule (`fg.register_request_rule`) sees what the decision maker knows; a rejected request
 costs one `rejected` and can no longer be served. Every observation carries `epoch_kind`, a one-hot
-of the current epoch's kind (routing, request, recourse).
+of the current epoch's kind (`routing`, `requests`, `recourse`).
 
 Travel times can be rounded up to whole units (`network: {time_rounding: ceil}`), for example
 kilometers at 25 km/h in whole minutes (`speed: 0.4166666666666667`).

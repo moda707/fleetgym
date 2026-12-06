@@ -133,7 +133,7 @@ def tas_spec(shape: float = 1.0, scale: float = 1.0, **changes) -> fg.ProblemSpe
                 "revealed": "on_arrival",
             }
         },
-        "decisions": {"interface": "next_node", "epochs": "sequential"},
+        "decisions": {"requests": None, "routing": {"decide": "next_node", "when": "sequential"}},
         "objective": {
             "lateness": 1.0,
             "earliness": 0.1,
@@ -200,7 +200,10 @@ def test_early_service_is_charged_as_earliness():
         {
             "fleet": {"sizing": "unlimited"},
             "constraints": {"time_windows": {"mode": "soft", "early": "serve"}},
-            "decisions": {"interface": "next_node", "epochs": "sequential"},
+            "decisions": {
+                "requests": None,
+                "routing": {"decide": "next_node", "when": "sequential"},
+            },
             "objective": {"distance": 1.0, "earliness": 1.0},
         }
     )
@@ -267,7 +270,7 @@ ERRICO = {
     "fleet": {"sizing": "limited"},
     "constraints": {"time_windows": {"mode": "hard", "depot": "ignore"}},
     "uncertainty": {"service_time": {"revealed": "on_completion"}},
-    "decisions": {"interface": "next_node", "epochs": "on_event"},
+    "decisions": {"requests": None, "routing": {"decide": "next_node", "when": "vehicle_free"}},
     "objective": {"distance": 1.0, "unserved": 1000.0},
 }
 

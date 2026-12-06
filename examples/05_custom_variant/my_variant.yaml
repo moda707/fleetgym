@@ -11,7 +11,8 @@ meta:
 instance_source: {type: files, paths: [instances/rural]}
 network: {type: euclidean, rounding: none}
 fleet: {sizing: fixed}
-decisions: {interface: next_node, epochs: on_event}
+decisions:
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 uncertainty:
   demand: {revealed: on_arrival}
 constraints:

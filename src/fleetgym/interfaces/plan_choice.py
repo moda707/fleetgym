@@ -54,7 +54,7 @@ class PlanChoice(ActionInterface):
 
     def decode(self, action: Any, sim: Simulator, epoch: Epoch) -> Decision:
         """``0``: the current plans; ``i``: candidate ``i - 1``."""
-        if epoch.kind != "request":
+        if epoch.kind != "requests":
             raise InfeasibleActionError("plan choices are made at request epochs")
         choice = int(action)
         if choice == KEEP:

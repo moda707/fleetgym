@@ -72,7 +72,7 @@ def deterministic_plan(instance: fg.data.Instance, service: str) -> list[list[in
     # routes are built one after the other, with as many vehicles as needed
     model |= {
         "fleet": {"sizing": "unlimited"},
-        "decisions": {"interface": "next_node", "epochs": "sequential"},
+        "decisions": {"routing": {"decide": "next_node", "by": "agent", "when": "sequential"}},
     }
     env = fg.make(fg.load_spec(model), instance=fixed)
     run_episode(env, CheapestInsertion(), seed=0)

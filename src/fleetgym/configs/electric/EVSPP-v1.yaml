@@ -18,5 +18,7 @@ ev:
     target_levels: 20
     horizon: 72.0
     queues: {model: mm1k, initial: steady_state, full: leave}
-decisions: {interface: ev_route, epochs: on_event, commitment: diversion}
+decisions:
+  routing: {decide: ev_route, by: agent, when: vehicle_free}
+  commitment: diversion
 objective: {drive: 1.0, wait: 1.0, charge: 1.0}

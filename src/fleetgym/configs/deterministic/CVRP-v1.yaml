@@ -12,4 +12,5 @@ network: {type: euclidean, rounding: from_instance}
 fleet: {sizing: unlimited, types: from_instance}
 constraints: {capacity: {}}
 objective: {distance: 1.0}
-decisions: {interface: next_node, epochs: sequential}
+decisions:
+  routing: {decide: next_node, by: agent, when: sequential}

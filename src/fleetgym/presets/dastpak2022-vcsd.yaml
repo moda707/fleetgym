@@ -19,7 +19,8 @@ spec:
     route_duration: {mode: hard}
   recourse:
     capacity_failure: {serve: what_fits, remainder: open}
-  decisions: {interface: next_node, epochs: on_event}
+  decisions:
+    routing: {decide: next_node, by: agent, when: vehicle_free}
   objective: {served_demand: -1.0}
 grid:
   density: [very_low, low, moderate, high, very_high]

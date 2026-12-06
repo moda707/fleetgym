@@ -1,3 +1,4 @@
+import re
 from types import MappingProxyType
 
 import pytest
@@ -352,20 +353,23 @@ def test_invalid_dynamics(dynamics, match):
 
 
 def test_decisions_rules():
-    with pytest.raises(ValidationError, match="unknown interface"):
-        make(decisions={"interface": "teleport"})
-    with pytest.raises(ValidationError, match="requires `routing`"):
-        make(decisions={"interface": "accept_reject"})
+    with pytest.raises(ValidationError, match=r"decisions\.routing\.decide"):
+        make(decisions={"requests": None, "routing": {"decide": "teleport"}})
     with pytest.raises(ValidationError, match="unknown routing rule"):
-        make(decisions={"interface": "assign", "routing": "magic"})
-    with pytest.raises(ValidationError, match="`period` is required"):
-        make(decisions={"epochs": "periodic"})
-    with pytest.raises(ValidationError, match="`period` is required"):
-        make(decisions={"period": 5})
-    assert make(decisions={"epochs": "periodic", "period": 5}).decisions.period == 5
-    with pytest.raises(ValidationError, match="sequential epochs"):
         make(
-            decisions={"epochs": "sequential"},
+            decisions={
+                "requests": {"decide": "assign", "by": "agent"},
+                "routing": {"decide": "insertion", "by": {"rule": "magic"}},
+            }
+        )
+    with pytest.raises(ValidationError, match=re.escape("needs `when: vehicle_free | sequential`")):
+        make(decisions={"routing": {"when": "periodic", "period": 5}})
+    with pytest.raises(ValidationError, match=re.escape("`routing.period` is required")):
+        make(decisions={"routing": {"period": 5}})
+    sequential = re.escape("`routing.when: sequential` is only allowed")
+    with pytest.raises(ValidationError, match=sequential):
+        make(
+            decisions={"routing": {"when": "sequential"}},
             dynamics={"arrivals": {"process": "poisson", "rate": 1}, "max_requests": 5},
         )
 
@@ -374,7 +378,10 @@ def test_decisions_rules():
     ("decisions", "feature"),
     [
         ({"commitment": "vehicle"}, "decisions.commitment"),
-        ({"epochs": "hybrid"}, "decisions.epochs"),
+        (
+            {"requests": {"decide": "accept_reject", "when": "periodic", "period": 5.0}},
+            "decisions.requests.when",
+        ),
         ({"commitment": "diversion"}, "decisions.commitment"),
     ],
 )
@@ -528,9 +535,11 @@ def test_hash_ignores_meta_and_source_and_includes_defaults():
     a = make()
     b = make(meta={"name": "Another name", "references": ["x"]})
     assert a.content_hash() == b.content_hash()
-    explicit = make(decisions={"interface": "next_node", "epochs": "on_event"})
+    explicit = make(
+        decisions={"requests": None, "routing": {"decide": "next_node", "when": "vehicle_free"}}
+    )
     assert explicit.content_hash() == a.content_hash()
-    assert make(decisions={"epochs": "sequential"}).content_hash() != a.content_hash()
+    assert make(decisions={"routing": {"when": "sequential"}}).content_hash() != a.content_hash()
     assert a.with_source("somewhere.yaml").content_hash() == b.content_hash()
     assert a.source == "somewhere.yaml"
     assert len(a.short_hash()) == 12

@@ -70,9 +70,9 @@ specs = st.fixed_dictionaries(
         ),
         "decisions": st.sampled_from(
             [
-                {"interface": "next_node"},
-                {"epochs": "sequential"},
-                {"epochs": "periodic", "period": 5.0},
+                {"routing": {"decide": "next_node"}},
+                {"routing": {"when": "sequential"}},
+                {"routing": {"decide": "next_node", "by": "agent", "when": "vehicle_free"}},
             ]
         ),
         "recourse": st.sampled_from(

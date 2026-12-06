@@ -24,4 +24,4 @@ def test_compositions_say_what_an_action_means():
 
 def test_cli(capsys):
     assert main(["explain", "DVRP-v1"]) == 0
-    assert "request epoch" in capsys.readouterr().out
+    assert "requests epoch" in capsys.readouterr().out

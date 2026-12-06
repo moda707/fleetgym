@@ -18,5 +18,6 @@ constraints:
 # Provisional until Gate 2: the policy chooses between restocking and outsourcing.
 recourse:
   capacity_failure: {rule: agent_decides, per_customer: {from_instance: outsourcing_costs}}
-decisions: {epochs: on_event, interface: next_node}
+decisions:
+  routing: {decide: next_node, by: agent, when: vehicle_free}
 objective: {distance: 1.0, outsourcing: 1.0}

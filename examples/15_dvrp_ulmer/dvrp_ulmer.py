@@ -20,8 +20,8 @@
 # | early requests that do not fit by T: all served late, no late request confirmed (Ulmer, Mattfeld and Koester 2017) | `dynamics.initial_infeasible: serve_all` |
 # | locations uniform, or normal clusters (2 or 3, std 1 km, scaled 0.75 for small) | instance `distributions.request.location` (`uniform`, `normal_mixture`) |
 # | travel time: Euclidean km at 25 km/h, rounded up to whole minutes | `network: {speed: 25/60, time_rounding: ceil}` |
-# | decide at the vehicle's arrival on the requests made since the last one | `decisions.request_epochs: on_vehicle_arrival` |
-# | routing by cheapest insertion (the paper's reduced decision set, Appendix) | `decisions.routing: cheapest_insertion` |
+# | decide at the vehicle's arrival on the requests made since the last one | `decisions.requests.when: on_vehicle_arrival` |
+# | routing by cheapest insertion (the paper's reduced decision set, Appendix) | `decisions.routing: {decide: insertion, by: {rule: cheapest_insertion}}` |
 # | return to the depot by T | the depot's time window [0, 360] |
 # | maximize late requests served | `objective: {rejected: 1}` (every accepted request is served) |
 #

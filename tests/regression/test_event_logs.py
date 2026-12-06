@@ -15,23 +15,15 @@ import pytest
 import fleetgym as fg
 from fleetgym.spec import load_spec
 from fleetgym.testing.strategies import random_masked_rollout
-from tests.dynamics.test_planned import DYN
+from tests.dynamics.test_planned import DYN, planned_decisions
 from tests.families import make_env
 
 GOLDEN = Path(__file__).resolve().parents[1] / "golden" / "event_log_digests.json"
 SEEDS = range(4)
 
 
-def planned(interface, **decisions):
-    return {
-        **DYN,
-        "decisions": {
-            "epochs": "on_event",
-            "interface": interface,
-            "routing": "cheapest_insertion",
-            **decisions,
-        },
-    }
+def planned(decide, **requests):
+    return {**DYN, "decisions": planned_decisions(decide, **requests)}
 
 
 SETTINGS = {
@@ -43,7 +35,7 @@ SETTINGS = {
     "accept_reject": lambda: fg.make(load_spec(planned("accept_reject"))),
     "assign": lambda: fg.make(load_spec(planned("assign"))),
     "accept_reject_on_arrival": lambda: fg.make(
-        load_spec(planned("accept_reject", request_epochs="on_vehicle_arrival"))
+        load_spec(planned("accept_reject", when="on_vehicle_arrival"))
     ),
 }
 

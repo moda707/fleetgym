@@ -15,7 +15,7 @@ CVRP = {
     "fleet": {"types": [{"name": "v", "capacity": "from_instance"}]},
     "network": {"type": "euclidean", "rounding": "nearest_int"},
     "constraints": {"capacity": {}},
-    "decisions": {"epochs": "sequential"},
+    "decisions": {"routing": {"when": "sequential"}},
 }
 VRPTW = {
     "fleet": {"types": [{"name": "v", "capacity": "from_instance"}]},
@@ -25,7 +25,7 @@ VRPTW = {
         "time_windows": {},
         "route_duration": {"max": "depot_due_time"},
     },
-    "decisions": {"epochs": "sequential"},
+    "decisions": {"routing": {"when": "sequential"}},
 }
 
 

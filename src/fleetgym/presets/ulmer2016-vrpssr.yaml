@@ -24,7 +24,8 @@ spec:
   # Early customers that do not fit by T are all served anyway, and no late request is confirmed
   # (Ulmer, Mattfeld and Koester 2017, Section 3.1).
   dynamics: {max_requests: 150, initial_requests: mandatory, initial_infeasible: serve_all}
-  decisions: {request_epochs: on_vehicle_arrival}
+  decisions:
+    requests: {decide: accept_reject, by: agent, when: on_vehicle_arrival}
   objective: {distance: null, rejected: 1.0}  # maximize served late requests
 grid:
   area: [small, large]

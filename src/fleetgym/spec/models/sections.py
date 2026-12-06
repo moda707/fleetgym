@@ -720,40 +720,72 @@ PLAN_GENERATORS.register(
 
 
 class RequestDecisions(FrozenModel):
-    """What happens to a released request (ADR 0028).
+    """What happens to a released request (ADR 0028, 0036).
 
     Attributes
     ----------
     decide
-        ``accept_reject``: accept, reject (or outsource) it. ``assign``: choose its vehicle (or
-        reject it). ``accept_all`` is written by leaving ``requests`` out.
+        What is decided: ``accept_reject`` (accept, reject, or outsource with the ``outsourcing``
+        constraint) or ``assign`` (the request's vehicle, or reject). Leaving ``requests`` out
+        accepts every request.
     by
-        ``agent``, or a registered request rule ``{rule: <name>, **params}``.
+        Who decides: ``agent``, or a registered request rule ``{rule: <name>, **params}``.
     when
-        ``on_release``: at once. ``on_vehicle_arrival``: at the next arrival of a vehicle at a node,
-        all requests released since then one by one in release order (Ulmer et al.); while a vehicle
-        waits with nothing planned, at once. ``at_epoch``: at the next periodic epoch.
+        When: ``on_release`` (as soon as the request is released), ``on_vehicle_arrival`` (at the
+        next arrival of a vehicle at a node, the requests released since then one by one in
+        release order, Ulmer et al.; while a vehicle waits with nothing planned, at once) or
+        ``periodic`` (every ``period``; reserved: not built in this version).
+    period
+        Time between decisions; with ``when: periodic`` only.
     """
 
     decide: Literal["accept_reject", "assign"]
     by: Literal["agent"] | RequestRuleRef = "agent"
-    when: Literal["on_release", "on_vehicle_arrival", "at_epoch"] = "on_release"
+    when: Literal["on_release", "on_vehicle_arrival", "periodic"] = "on_release"
+    period: PositiveFloat | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> RequestDecisions:
+        if (self.when == "periodic") != (self.period is not None):
+            raise ValueError("`requests.period` is required with `when: periodic` and only then")
+        return self
+
+
+#: What a routing decision decides (``decisions.routing.decide``), and its default ``when``.
+ROUTING_DECIDE = {
+    "next_node": "vehicle_free",
+    "plan_choice": None,
+    "dispatch": "periodic",
+    "ev_route": "vehicle_free",
+    "insertion": None,
+}
 
 
 class RoutingDecisions(FrozenModel):
-    """How vehicles are routed (ADR 0028).
+    """How vehicles are routed (ADR 0028, 0036).
 
     Attributes
     ----------
+    decide
+        What is decided. With ``by: agent``: ``next_node`` (the next node of a vehicle),
+        ``plan_choice`` (one of the candidate plans a generator proposes for a new request, ADR
+        0029), ``dispatch`` (which pending requests leave now; ``builder`` routes them) or
+        ``ev_route`` (the EV module's next station and target battery level). With a rule:
+        ``insertion`` (the rule inserts each accepted request into a vehicle's planned route).
+        Default: ``next_node`` with the agent, ``insertion`` with a rule.
     by
-        ``agent``, or a registered routing rule ``{rule: cheapest_insertion, **params}``.
-    action
-        With ``by: agent``: ``next_node`` (the vehicle's next node), ``plan_choice`` (one of the
-        candidate plans a generator proposes, ADR 0029), ``dispatch`` (which pending requests
-        leave now, at periodic epochs; ``builder`` routes them), ``ev_route`` (the EV module's
-        next station and target battery level). Absent with a rule.
+        Who decides: ``agent``, or a registered routing rule ``{rule: cheapest_insertion,
+        **params}``.
+    when
+        When the agent decides: ``vehicle_free`` (each time a vehicle is free to move; vehicles
+        move at the same time; the default for ``next_node``), ``sequential`` (one vehicle builds
+        its whole route, then the next starts; static problems, ``next_node``) or ``periodic``
+        (every ``period``; ``dispatch``). Not given with a rule (it acts whenever needed) nor with
+        ``plan_choice`` (the plan is chosen with the request decision, at ``requests.when``).
+    period
+        Time between decisions; with ``when: periodic`` only.
     candidates
-        ``plan_choice`` only: K, the most candidate plans offered at a request epoch.
+        ``plan_choice`` only: K, the most candidate plans offered for a request.
     generator
         ``plan_choice`` only: the plan generator (default ``cheapest_insertions``).
     builder
@@ -761,8 +793,10 @@ class RoutingDecisions(FrozenModel):
         (default ``cheapest_insertion``).
     """
 
+    decide: Literal["next_node", "plan_choice", "dispatch", "ev_route", "insertion"] = "next_node"
     by: Literal["agent"] | RoutingRuleRef = "agent"
-    action: Literal["next_node", "plan_choice", "dispatch", "ev_route"] | None = None
+    when: Literal["vehicle_free", "sequential", "periodic"] | None = "vehicle_free"
+    period: PositiveFloat | None = None
     candidates: PositiveInt | None = None
     generator: PlanGeneratorRef | None = None
     builder: RoutingRuleRef | None = None
@@ -773,28 +807,66 @@ class RoutingDecisions(FrozenModel):
         if not isinstance(data, Mapping):
             return data
         out = dict(data)
-        if out.get("by", "agent") == "agent" and "action" not in out:
-            out["action"] = "next_node"
-        if out.get("action") == "plan_choice" and out.get("generator") is None:
+        if "action" in out:
+            raise ValueError("`routing.action` is now `routing.decide` (ADR 0036)")
+        if "decide" not in out:
+            out["decide"] = "next_node" if out.get("by", "agent") == "agent" else "insertion"
+        decide = out["decide"]
+        if "when" not in out and decide in ROUTING_DECIDE:
+            out["when"] = ROUTING_DECIDE[decide]
+        if decide == "plan_choice" and out.get("generator") is None:
             out["generator"] = {"name": "cheapest_insertions"}
-        if out.get("action") == "dispatch" and out.get("builder") is None:
+        if decide == "dispatch" and out.get("builder") is None:
             out["builder"] = {"rule": "cheapest_insertion"}
         return out
 
     @model_validator(mode="after")
     def _consistent(self) -> RoutingDecisions:
-        if self.by == "agent" and self.action is None:
-            raise ValueError("`routing.action` is required when the agent routes")
-        if self.by != "agent" and self.action is not None:
-            raise ValueError("`routing.action` applies only when the agent routes (`by: agent`)")
-        choice = self.action == "plan_choice"
+        decide, when = self.decide, self.when
+        if self.by == "agent" and decide == "insertion":
+            raise ValueError("`routing.decide: insertion` is done by a rule: `by: {rule: <name>}`")
+        if self.by != "agent" and decide != "insertion":
+            raise ValueError(
+                f"`routing.decide: {decide}` is an agent decision (`by: agent`); a rule decides "
+                "`insertion`"
+            )
+        allowed = {
+            "next_node": ("vehicle_free", "sequential"),
+            "plan_choice": (None,),
+            "dispatch": ("periodic",),
+            "ev_route": ("vehicle_free",),
+            "insertion": (None,),
+        }[decide]
+        if when not in allowed:
+            if allowed == (None,):
+                raise ValueError(
+                    f"`routing.decide: {decide}` takes no `when` ("
+                    + (
+                        "the plan is chosen with the request, at `requests.when`)"
+                        if decide == "plan_choice"
+                        else "a rule acts whenever needed)"
+                    )
+                )
+            raise ValueError(
+                f"`routing.decide: {decide}` needs `when: "
+                + " | ".join(str(a) for a in allowed)
+                + "`"
+            )
+        if (when == "periodic") != (self.period is not None):
+            raise ValueError("`routing.period` is required with `when: periodic` and only then")
+        choice = decide == "plan_choice"
         if choice and self.candidates is None:
-            raise ValueError("`routing.action: plan_choice` needs `candidates` (K)")
+            raise ValueError("`routing.decide: plan_choice` needs `candidates` (K)")
         if not choice and (self.candidates is not None or self.generator is not None):
-            raise ValueError("`candidates` and `generator` apply to `action: plan_choice` only")
-        if self.action != "dispatch" and self.builder is not None:
-            raise ValueError("`builder` applies to `action: dispatch` only")
+            raise ValueError("`candidates` and `generator` apply to `decide: plan_choice` only")
+        if decide != "dispatch" and self.builder is not None:
+            raise ValueError("`builder` applies to `decide: dispatch` only")
         return self
+
+    @property
+    def action(self) -> str | None:
+        """The agent's routing action (``decide``), or None when a rule routes."""
+        return None if self.decide == "insertion" else self.decide
 
     @property
     def rule(self) -> RoutingRuleRef | None:
@@ -806,63 +878,27 @@ class RoutingDecisions(FrozenModel):
 RESERVED_ROUTING_ACTIONS: frozenset[str] = frozenset()
 
 
-def _expand_shorthand(data: Mapping[str, Any]) -> dict[str, Any]:
-    """``interface: ...`` (with ``routing: <rule>`` and ``request_epochs``) in the full form."""
-    out = dict(data)
-    interface = out.pop("interface")
-    when = out.pop("request_epochs", "on_release")
-    routing = out.pop("routing", None)
-    if "requests" in out or isinstance(routing, Mapping):
-        raise ValueError(
-            "`interface` is a shorthand: do not combine it with `requests` or a `routing` mapping "
-            "(also through `extends`); write the full form"
-        )
-    if interface not in INTERFACES:
-        raise ValueError(f"unknown interface {interface!r}; known: {', '.join(INTERFACES.names())}")
-    if INTERFACES.get(interface).reserved:
-        raise ValueError(f"interface {interface!r} is reserved (not implemented)")
-    if interface in INTERFACES_NEEDING_ROUTING:
-        if routing is None:
-            raise ValueError(f"interface {interface!r} requires `routing`")
-        out["requests"] = {"decide": interface, "by": "agent", "when": when}
-        out["routing"] = {"by": {"rule": routing}}
-        return out
-    if when != "on_release":
-        raise ValueError(
-            "`request_epochs` applies to the request interfaces (accept_reject, assign) only"
-        )
-    # A routing rule next to next_node was never used: it is dropped, as before.
-    out["routing"] = {"by": "agent", "action": interface}
-    return out
-
-
 class DecisionsSpec(FrozenModel):
-    """When decisions are taken, what they are, and who takes them (ADR 0028).
+    """Who decides what, and when (ADR 0028, 0036).
 
-    YAML forms::
+    Each decision says what is decided (``decide``), who decides (``by``: ``agent`` or a rule)
+    and when (``when``)::
 
-        decisions: {epochs: on_event, interface: accept_reject, routing: cheapest_insertion}
         decisions:
-          epochs: on_event
           requests: {decide: accept_reject, by: agent, when: on_release}
-          routing: {by: {rule: cheapest_insertion}}
+          routing: {decide: insertion, by: {rule: cheapest_insertion}}
 
-    The first (``interface:``, with ``routing: <rule>`` and ``request_epochs``) is a shorthand
-    for the second, expanded before validation, so both have one hash.
+    A decision epoch is any moment a decision of the agent falls due; its kind (``requests``,
+    ``routing`` or ``recourse``, for ``recourse: {remainder: ask}``) is in the observation.
 
     Attributes
     ----------
-    epochs
-        ``on_event``: when a vehicle becomes idle or a request arrives (time-ordered).
-        ``sequential``: one vehicle builds its whole route before the next starts (static
-        problems only). ``periodic``: every ``period`` time units. ``hybrid``: reserved.
-    period
-        Time between periodic epochs; required with ``epochs: periodic`` and only then.
     requests
         Decisions on released requests; absent: every released request is accepted (the routing
         decides whether it is served).
     routing
-        Who routes the vehicles, and the agent's routing action.
+        Who routes the vehicles, what the agent decides and when (default: the agent picks the
+        next node of each vehicle when it is free).
     commitment
         What a decision fixes: ``next_stop`` (the next destination; planned routes may move
         requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted
@@ -873,8 +909,6 @@ class DecisionsSpec(FrozenModel):
         Observation builder (``padded_graph`` by default; custom builders: ADR 0032).
     """
 
-    epochs: Literal["on_event", "sequential", "periodic", "hybrid"] = "on_event"
-    period: PositiveFloat | None = None
     requests: RequestDecisions | None = None
     routing: RoutingDecisions = Field(default_factory=RoutingDecisions)
     commitment: Literal["next_stop", "vehicle", "route", "diversion"] = "next_stop"
@@ -884,46 +918,50 @@ class DecisionsSpec(FrozenModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _shorthand(cls, data: Any) -> Any:
-        if isinstance(data, Mapping) and "interface" in data:
-            return _expand_shorthand(data)
-        if isinstance(data, Mapping) and "request_epochs" in data:
-            raise ValueError("`request_epochs` belongs to the shorthand; use `requests.when`")
-        if isinstance(data, Mapping) and isinstance(data.get("routing"), str):
+    def _removed_keys(cls, data: Any) -> Any:
+        if not isinstance(data, Mapping):
+            return data
+        moved = {
+            "interface": "write `requests` and `routing` with `decide`, `by` and `when`",
+            "request_epochs": "use `requests.when`",
+            "epochs": "use `routing.when` (`vehicle_free`, `sequential` or `periodic`)",
+            "period": "use `routing.period`",
+        }
+        for key, hint in moved.items():
+            if key in data:
+                raise ValueError(f"`decisions.{key}` was removed (ADR 0036): {hint}")
+        if isinstance(data.get("routing"), str):
             raise ValueError(
-                "`routing: <rule>` belongs to the shorthand; use `routing: {by: {rule: <rule>}}`"
+                "`routing: <rule>` was removed (ADR 0036): use "
+                "`routing: {decide: insertion, by: {rule: <rule>}}`"
             )
         return data
 
     @model_validator(mode="after")
     def _consistent(self) -> DecisionsSpec:
-        if (self.epochs == "periodic") != (self.period is not None):
-            raise ValueError("`period` is required with periodic epochs and only then")
         requests, routing = self.requests, self.routing
-        if requests is not None and requests.when == "at_epoch" and self.epochs != "periodic":
-            raise ValueError("`requests.when: at_epoch` needs periodic epochs")
         if routing.by != "agent" and (requests is None or requests.by != "agent"):
             raise ValueError(
                 "no decision is taken by the agent: give `requests` or `routing` to the agent"
             )
-        if routing.action == "ev_route" and requests is not None:
-            raise ValueError("the EV module (`routing.action: ev_route`) has no request decisions")
-        if routing.action == "plan_choice" and (
+        if routing.decide == "ev_route" and requests is not None:
+            raise ValueError("the EV module (`routing.decide: ev_route`) has no request decisions")
+        if routing.decide == "plan_choice" and (
             requests is None or requests.by != "agent" or requests.decide != "accept_reject"
         ):
             raise ValueError(
-                "`routing.action: plan_choice` needs `requests: {decide: accept_reject, by: agent}`"
+                "`routing.decide: plan_choice` needs `requests: {decide: accept_reject, by: agent}`"
                 " (a candidate plan accepts the request; action 0 keeps the plans and rejects it)"
             )
-        if routing.action == "dispatch":
-            if self.epochs != "periodic" or requests is not None or self.commitment != "route":
+        if routing.decide == "dispatch":
+            if requests is not None or self.commitment != "route":
                 raise ValueError(
-                    "`routing.action: dispatch` needs `epochs: periodic`, no `requests` (every "
-                    "request is served) and `commitment: route`"
+                    "`routing.decide: dispatch` needs no `requests` (every request is served) and "
+                    "`commitment: route`"
                 )
         elif self.commitment == "route":
-            raise ValueError("`commitment: route` applies to `routing.action: dispatch` only")
-        if routing.action == "next_node" and requests is not None and requests.by == "agent":
+            raise ValueError("`commitment: route` applies to `routing.decide: dispatch` only")
+        if routing.decide == "next_node" and requests is not None and requests.by == "agent":
             # Assigning commits the vehicle; accepting commits nothing beyond the next stop.
             want = "vehicle" if requests.decide == "assign" else "next_stop"
             if self.commitment != want:
@@ -933,28 +971,27 @@ class DecisionsSpec(FrozenModel):
                 )
         return self
 
-    @classmethod
-    def __get_pydantic_json_schema__(
-        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
-    ) -> JsonSchemaValue:
-        full = dict(handler.resolve_ref_schema(handler(core_schema)))
-        properties = dict(full["properties"])
-        short = {k: v for k, v in properties.items() if k not in ("requests", "routing")}
-        short["interface"] = {"enum": [n for n, e in INTERFACES.items() if not e.reserved]}
-        short["routing"] = {"enum": list(ROUTING_RULES.names())}
-        short["request_epochs"] = {"enum": ["on_release", "on_vehicle_arrival"]}
-        shorthand = {"type": "object", "properties": short, "additionalProperties": False}
-        return {"anyOf": [full, shorthand], "description": full.get("description", "")}
-
     # Views of the composition used by the simulators (ADR 0028, M18a).
 
     @property
-    def interface(self) -> str:
-        """The action interface that implements this composition.
+    def epochs(self) -> str:
+        """The simulators' epoch mode: ``sequential``, ``periodic`` or ``on_event``."""
+        when = self.routing.when
+        return when if when in ("sequential", "periodic") else "on_event"
 
-        ``next_node``, ``accept_reject``, ``assign``, ``ev_route``, ``accept_reject+next_node``
-        and ``assign+next_node`` (the agent decides on requests and routes), or ``composed`` for
-        compositions implemented in later milestones.
+    @property
+    def period(self) -> float | None:
+        """Time between periodic routing decisions (``routing.period``)."""
+        return self.routing.period
+
+    @property
+    def interface(self) -> str:
+        """The name of this setting, after the action interface that implements it.
+
+        ``next_node``, ``accept_reject``, ``assign``, ``ev_route``, ``plan_choice``, ``dispatch``,
+        ``accept_reject+next_node`` and ``assign+next_node`` (the agent decides on requests and
+        routes), or ``composed`` for compositions not built in this version. A label for code and
+        messages, not a YAML key.
         """
         requests, routing = self.requests, self.routing
         if routing.action == "ev_route":

@@ -41,7 +41,7 @@ def spec(**changes: Any):
         "fleet": {"types": [{"name": "v", "capacity": "from_instance"}]},
         "constraints": {"capacity": {}},
         "objective": {"distance": 1.0},
-        "decisions": {"epochs": "sequential"},
+        "decisions": {"routing": {"when": "sequential"}},
     }
     data.update(changes)
     return load_spec(data)

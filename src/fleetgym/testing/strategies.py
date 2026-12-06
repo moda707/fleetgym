@@ -40,6 +40,10 @@ __all__ = [
 ]
 
 
+#: The ``routing.when`` of each epoch mode the strategies draw.
+_WHEN = {"sequential": "sequential", "on_event": "vehicle_free"}
+
+
 @st.composite
 def instances(
     draw: st.DrawFn,
@@ -124,7 +128,7 @@ def spec_dicts(draw: st.DrawFn, *, time_windows: bool) -> dict[str, Any]:
             "rounding": draw(st.sampled_from(["none", "nearest_int"])),
         },
         "constraints": constraints,
-        "decisions": {"interface": "next_node", "epochs": epochs},
+        "decisions": {"routing": {"decide": "next_node", "when": _WHEN[epochs]}},
         "objective": objective,
     }
 
@@ -217,7 +221,7 @@ def stochastic_spec_dicts(draw: st.DrawFn) -> dict[str, Any]:
         "constraints": constraints,
         "uncertainty": uncertainty,
         "recourse": {"capacity_failure": rule},
-        "decisions": {"interface": "next_node", "epochs": epochs},
+        "decisions": {"routing": {"decide": "next_node", "when": _WHEN[epochs]}},
         "objective": objective,
     }
 
@@ -259,10 +263,13 @@ def dynamic_problems(draw: st.DrawFn) -> tuple[ProblemSpec, Instance]:
     if draw(st.booleans()):
         dynamics["cancellations"] = {"dist": "bernoulli", "p": 0.3}
     interface = draw(st.sampled_from(["accept_reject", "assign", "next_node"]))
-    decisions: dict[str, Any] = {"epochs": "on_event", "interface": interface}
+    decisions: dict[str, Any] = {"routing": {"decide": "next_node"}}
     if interface != "next_node":
-        decisions["routing"] = "cheapest_insertion"
-        decisions["request_epochs"] = draw(st.sampled_from(["on_release", "on_vehicle_arrival"]))
+        when = draw(st.sampled_from(["on_release", "on_vehicle_arrival"]))
+        decisions = {
+            "requests": {"decide": interface, "by": "agent", "when": when},
+            "routing": {"decide": "insertion", "by": {"rule": "cheapest_insertion"}},
+        }
     spec = {
         "fleet": {
             "sizing": draw(st.sampled_from(["fixed", "limited"])),

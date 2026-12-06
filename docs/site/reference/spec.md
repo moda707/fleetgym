@@ -29,7 +29,7 @@ Keys left out take their default.
 | `constraints` | mapping, see [constraints](#keyed-constraints) | (empty) | Constraints by name (capacity, time windows, route duration, outsourcing, your own). |
 | `uncertainty` | mapping, see [uncertainty](#keyed-uncertainty) | (empty) | Uncertain parameters by source (``demand``, ``service_time``, ``travel_time``): their distribution and when they are revealed. Absent: everything is known. |
 | `dynamics` | mapping with `arrivals`, `request_class`, `cutoff`, `cancellations`, `max_requests`, `overflow`, `initial_requests`, `initial_infeasible` (optional) | none | Requests released during the day. Absent: every request is known at the start. |
-| `decisions` | mapping with `epochs`, `period`, `requests`, `routing`, `commitment`, `observation` | see the section below | When decisions are taken, who takes which (the agent or a rule) and what they commit. |
+| `decisions` | mapping with `requests`, `routing`, `commitment`, `observation` | see the section below | When decisions are taken, who takes which (the agent or a rule) and what they commit. |
 | `recourse` | mapping, see [recourse](#keyed-recourse) | (empty) | What happens on a failure (``capacity_failure``), by failure type. |
 | `objective` | mapping, see [objective](#keyed-objective) | required | Weighted cost components, or a lexicographic order. |
 | `agents` | mapping with `mode`, `api`, `reward`, `reward_mix`, `conflict` | `{mode: single, api: aec, reward: global, conflict: priority}` | Single agent, or one agent per vehicle. |
@@ -164,51 +164,50 @@ Distributions of the attributes of a dynamically arriving request.
 (decisionsspec)=
 ## decisions
 
-When decisions are taken, what they are, and who takes them (ADR 0028).
+Who decides what, and when (ADR 0028, 0036).
 
-YAML forms:
+Each decision says what is decided (``decide``), who decides (``by``: ``agent`` or a rule) and when (``when``):
 
 ```yaml
 # not a spec
-decisions: {epochs: on_event, interface: accept_reject, routing: cheapest_insertion}
 decisions:
-  epochs: on_event
   requests: {decide: accept_reject, by: agent, when: on_release}
-  routing: {by: {rule: cheapest_insertion}}
+  routing: {decide: insertion, by: {rule: cheapest_insertion}}
 ```
 
-The first (``interface:``, with ``routing: <rule>`` and ``request_epochs``) is a shorthand for the second, expanded before validation, so both have one hash.
+A decision epoch is any moment a decision of the agent falls due; its kind (``requests``, ``routing`` or ``recourse``, for ``recourse: {remainder: ask}``) is in the observation.
 
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
-| `epochs` | `on_event` \| `sequential` \| `periodic` \| `hybrid` | `on_event` | ``on_event``: when a vehicle becomes idle or a request arrives (time-ordered). ``sequential``: one vehicle builds its whole route before the next starts (static problems only). ``periodic``: every ``period`` time units. ``hybrid``: reserved. |
-| `period` | number > 0.0 (optional) | none | Time between periodic epochs; required with ``epochs: periodic`` and only then. |
-| `requests` | mapping with `decide`, `by`, `when` (optional) | none | Decisions on released requests; absent: every released request is accepted (the routing decides whether it is served). |
-| `routing` | mapping with `by`, `action`, `candidates`, `generator`, `builder` | `{by: agent, action: next_node}` | Who routes the vehicles, and the agent's routing action. |
+| `requests` | mapping with `decide`, `by`, `when`, `period` (optional) | none | Decisions on released requests; absent: every released request is accepted (the routing decides whether it is served). |
+| `routing` | mapping with `decide`, `by`, `when`, `period`, `candidates`, `generator`, `builder` | `{decide: next_node, by: agent, when: vehicle_free}` | Who routes the vehicles, what the agent decides and when (default: the agent picks the next node of each vehicle when it is free). |
 | `commitment` | `next_stop` \| `vehicle` \| `route` \| `diversion` | `next_stop` | What a decision fixes: ``next_stop`` (the next destination; planned routes may move requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted for: required by ``decide: assign`` with agent routing, optional with planned routing), ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV module's en-route changes). |
 | `observation` | `{builder: <name>, ...}`, see [observation builder](#catalogue-observation-builders) | `{builder: padded_graph}` | Observation builder (``padded_graph`` by default; custom builders: ADR 0032). |
 
 (requestdecisions)=
 ### decisions.requests
 
-What happens to a released request (ADR 0028).
+What happens to a released request (ADR 0028, 0036).
 
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
-| `decide` | `accept_reject` \| `assign` | required | ``accept_reject``: accept, reject (or outsource) it. ``assign``: choose its vehicle (or reject it). ``accept_all`` is written by leaving ``requests`` out. |
-| `by` | `agent` or `{rule: <name>, ...}`, see [request rule](#catalogue-request-rules) | `agent` | ``agent``, or a registered request rule ``{rule: <name>, **params}``. |
-| `when` | `on_release` \| `on_vehicle_arrival` \| `at_epoch` | `on_release` | ``on_release``: at once. ``on_vehicle_arrival``: at the next arrival of a vehicle at a node, all requests released since then one by one in release order (Ulmer et al.); while a vehicle waits with nothing planned, at once. ``at_epoch``: at the next periodic epoch. |
+| `decide` | `accept_reject` \| `assign` | required | What is decided: ``accept_reject`` (accept, reject, or outsource with the ``outsourcing`` constraint) or ``assign`` (the request's vehicle, or reject). Leaving ``requests`` out accepts every request. |
+| `by` | `agent` or `{rule: <name>, ...}`, see [request rule](#catalogue-request-rules) | `agent` | Who decides: ``agent``, or a registered request rule ``{rule: <name>, **params}``. |
+| `when` | `on_release` \| `on_vehicle_arrival` \| `periodic` | `on_release` | When: ``on_release`` (as soon as the request is released), ``on_vehicle_arrival`` (at the next arrival of a vehicle at a node, the requests released since then one by one in release order, Ulmer et al.; while a vehicle waits with nothing planned, at once) or ``periodic`` (every ``period``; reserved: not built in this version). |
+| `period` | number > 0.0 (optional) | none | Time between decisions; with ``when: periodic`` only. |
 
 (routingdecisions)=
 ### decisions.routing
 
-How vehicles are routed (ADR 0028).
+How vehicles are routed (ADR 0028, 0036).
 
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
-| `by` | `agent` or `{rule: <name>, ...}`, see [routing rule](#catalogue-routing-rules) | `agent` | ``agent``, or a registered routing rule ``{rule: cheapest_insertion, **params}``. |
-| `action` | `next_node` \| `plan_choice` \| `dispatch` \| `ev_route` (optional) | none | With ``by: agent``: ``next_node`` (the vehicle's next node), ``plan_choice`` (one of the candidate plans a generator proposes, ADR 0029), ``dispatch`` (which pending requests leave now, at periodic epochs; ``builder`` routes them), ``ev_route`` (the EV module's next station and target battery level). Absent with a rule. |
-| `candidates` | integer > 0 (optional) | none | ``plan_choice`` only: K, the most candidate plans offered at a request epoch. |
+| `decide` | `next_node` \| `plan_choice` \| `dispatch` \| `ev_route` \| `insertion` | `next_node` | What is decided. With ``by: agent``: ``next_node`` (the next node of a vehicle), ``plan_choice`` (one of the candidate plans a generator proposes for a new request, ADR 0029), ``dispatch`` (which pending requests leave now; ``builder`` routes them) or ``ev_route`` (the EV module's next station and target battery level). With a rule: ``insertion`` (the rule inserts each accepted request into a vehicle's planned route). Default: ``next_node`` with the agent, ``insertion`` with a rule. |
+| `by` | `agent` or `{rule: <name>, ...}`, see [routing rule](#catalogue-routing-rules) | `agent` | Who decides: ``agent``, or a registered routing rule ``{rule: cheapest_insertion, **params}``. |
+| `when` | `vehicle_free` \| `sequential` \| `periodic` (optional) | `vehicle_free` | When the agent decides: ``vehicle_free`` (each time a vehicle is free to move; vehicles move at the same time; the default for ``next_node``), ``sequential`` (one vehicle builds its whole route, then the next starts; static problems, ``next_node``) or ``periodic`` (every ``period``; ``dispatch``). Not given with a rule (it acts whenever needed) nor with ``plan_choice`` (the plan is chosen with the request decision, at ``requests.when``). |
+| `period` | number > 0.0 (optional) | none | Time between decisions; with ``when: periodic`` only. |
+| `candidates` | integer > 0 (optional) | none | ``plan_choice`` only: K, the most candidate plans offered for a request. |
 | `generator` | `{name: <name>, ...}`, see [plan generator](#catalogue-plan-generators) (optional) | none | ``plan_choice`` only: the plan generator (default ``cheapest_insertions``). |
 | `builder` | `{rule: <name>, ...}`, see [routing rule](#catalogue-routing-rules) (optional) | none | ``dispatch`` only: the routing rule that builds routes from the dispatched requests (default ``cheapest_insertion``). |
 

@@ -1,6 +1,6 @@
 """`DispatchSimulator`: periodic dispatching of pending requests (ADR 0028, M18e).
 
-``routing: {by: agent, action: dispatch, builder: {rule: ...}}`` with ``epochs: periodic`` and
+``routing: {decide: dispatch, by: agent, when: periodic, period: P, builder: {rule: ...}}`` with
 ``commitment: route`` (the EURO-NeurIPS dynamic setting, cross-checked against the official
 environment in M23). Every released request must be served; nobody decides on requests.
 
@@ -70,7 +70,7 @@ class DispatchSimulator(PlannedRoutingSimulator):
         spec = self.problem.spec
         if spec.dynamics is None:
             raise ConfigError(
-                "`routing.action: dispatch` needs `dynamics`",
+                "`routing.decide: dispatch` needs `dynamics`",
                 source=spec.source,
                 key_path="dynamics",
             )

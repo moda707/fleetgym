@@ -22,7 +22,8 @@ spec:
     time_windows: {mode: hard, waiting: allowed, depot: ignore}
   uncertainty:
     service_time: {revealed: on_completion}  # discrete_triangular from the instance
-  decisions: {interface: next_node, epochs: on_event}
+  decisions:
+    routing: {decide: next_node, by: agent, when: vehicle_free}
   objective: {lexicographic: null, distance: 1.0, unserved: 1000.0}
 grid:
   family: [basic, low_probability, large_support, positive_skewed]

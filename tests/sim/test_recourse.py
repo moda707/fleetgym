@@ -38,7 +38,10 @@ def spec(rule, *, objective=None, **extra):
             "network": {"type": "euclidean", "rounding": "none"},
             "constraints": {"capacity": {}},
             "objective": objective or {"distance": 1.0, "outsourcing": 1.0},
-            "decisions": {"interface": "next_node", "epochs": "sequential"},
+            "decisions": {
+                "requests": None,
+                "routing": {"decide": "next_node", "when": "sequential"},
+            },
             "uncertainty": {"demand": DEMAND},
             "recourse": {"capacity_failure": rule},
             **extra,

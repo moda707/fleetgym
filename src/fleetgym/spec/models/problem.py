@@ -132,18 +132,15 @@ class ProblemSpec(FrozenModel):
             except ValueError as error:
                 raise ValueError(f"ev.shortest_path: {error}") from None
             if self.decisions.interface != "ev_route":
-                raise ValueError(
-                    "`ev.shortest_path` needs `decisions.interface: ev_route` "
-                    "(`routing.action: ev_route`)"
-                )
+                raise ValueError("`ev.shortest_path` needs `decisions.routing.decide: ev_route`")
         elif self.decisions.interface == "ev_route":
-            raise ValueError("`routing.action: ev_route` needs the `ev.shortest_path` section")
+            raise ValueError("`routing.decide: ev_route` needs the `ev.shortest_path` section")
         return self
 
     @model_validator(mode="after")
     def _cross_section_rules(self) -> ProblemSpec:
         if self.decisions.epochs == "sequential" and self.dynamics is not None:
-            raise ValueError("sequential epochs are only allowed without `dynamics`")
+            raise ValueError("`routing.when: sequential` is only allowed without `dynamics`")
         reserved = self.reserved_features()
         if reserved and self.meta.status != "planned":
             raise ValueError(
@@ -180,12 +177,12 @@ class ProblemSpec(FrozenModel):
             if FAILURE_TYPES.get(n).reserved or RECOURSE_RULES.get(rule.name).reserved
         ]
         decisions = self.decisions
-        if decisions.routing.action in RESERVED_ROUTING_ACTIONS:
-            found.append("decisions.routing.action")
+        if decisions.routing.decide in RESERVED_ROUTING_ACTIONS:
+            found.append("decisions.routing.decide")
         elif decisions.interface == "composed":
-            found.append("decisions")  # compositions of M18b to M18e
-        if decisions.epochs == "hybrid":
-            found.append("decisions.epochs")
+            found.append("decisions")  # compositions not built in this version
+        if decisions.requests is not None and decisions.requests.when == "periodic":
+            found.append("decisions.requests.when")
         vehicle_ok = decisions.interface in (
             "assign+next_node",
             "accept_reject",

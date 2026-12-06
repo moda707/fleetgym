@@ -212,7 +212,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
     -----
     ``info`` contains ``costs`` (components realized in the step), ``total_costs``,
     ``action_mask``, ``vehicle`` (the vehicle that must decide next, or ``None``), ``epoch_kind``
-    (``"routing"``, ``"recourse"`` or ``"request"``), ``time``, ``spec_hash`` and
+    (``"routing"``, ``"recourse"`` or ``"requests"``), ``time``, ``spec_hash`` and
     ``episode_seed``. The
     scenario is deliberately absent (its id would identify the future); see `scenario`.
     """
@@ -575,7 +575,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         sim = self.simulator
         dispatch = isinstance(sim, DispatchSimulator) and epoch.kind == "routing"
         if not dispatch and (
-            not isinstance(sim, PlannedRoutingSimulator) or epoch.kind != "request"
+            not isinstance(sim, PlannedRoutingSimulator) or epoch.kind != "requests"
         ):
             raise InfeasibleActionError(
                 "plans are submitted at request epochs of planned routing (accept_reject, assign, "
