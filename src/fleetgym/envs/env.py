@@ -429,20 +429,26 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             )
         scenario: Scenario | None = options.get("scenario")
         stochastic = bool(self.spec_.uncertainty) or self.spec_.dynamics is not None
-        if scenario is None and self.spec_.uncertainty:
+        if scenario is None and self.spec_.dynamics is not None:
+            values = sample_requests(
+                base_problem, self._episode_seed, travel_times=self._travel_times(base_problem)
+            )
+            if "travel_time" in self.spec_.uncertainty:
+                raise NotInScopeError("random travel times with dynamic requests")
+            if self.spec_.uncertainty:  # the requests' values, given the requests (M22b)
+                requests = Scenario(base_problem.spec_hash, base_problem.instance_hash, values)
+                slots = bind(self.spec_, episode_instance(instance, requests))
+                values = {**values, **sample_scenario(slots, self._episode_seed).values}
+            scenario = Scenario(
+                base_problem.spec_hash, base_problem.instance_hash, values, seed=self._episode_seed
+            )
+        elif scenario is None and self.spec_.uncertainty:
             distances = (
                 self._network_for(base_problem).distance_matrix()
                 if "travel_time" in self.spec_.uncertainty
                 else None
             )
             scenario = sample_scenario(base_problem, self._episode_seed, distances=distances)
-        elif scenario is None and self.spec_.dynamics is not None:
-            values = sample_requests(
-                base_problem, self._episode_seed, travel_times=self._travel_times(base_problem)
-            )
-            scenario = Scenario(
-                base_problem.spec_hash, base_problem.instance_hash, values, seed=self._episode_seed
-            )
         elif scenario is not None and not stochastic:
             raise ValueError("this spec has no uncertain parameters; do not pass a scenario")
         episode = episode_instance(instance, scenario) if scenario is not None else instance
@@ -828,6 +834,9 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         scenario = Scenario(base.spec_hash, base.instance_hash, values)
         episode = episode_instance(base.instance, scenario)
         problem = bind(self.spec_, episode)
+        if self.spec_.uncertainty:  # redraw what is not revealed, given the redrawn requests
+            fresh = resample_unrevealed(problem, scenario, sim.revealed_masks(), seed)
+            scenario = Scenario(base.spec_hash, base.instance_hash, fresh.values)
         snapshot = sim.snapshot()
         twin = self._simulator_class()(
             problem, build_network(problem), log=sim.log.copy(), scenario=scenario

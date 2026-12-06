@@ -499,6 +499,30 @@ On a matrix network every request must be at an instance node (`nodes`, `rows` o
 point distribution such as `kde` has no row in the matrix. Node fields of the instance (for example
 `outsourcing_costs`) apply to each request at that node.
 
+**Requests whose demand is known only when the vehicle arrives** (the request's drawn demand is
+the expected one; the vehicle restocks when it falls short, step 6):
+
+```yaml
+# base: DVRP-v1
+fleet:
+  sizing: fixed
+  types: [{name: van, capacity: 25, count: 4}]
+dynamics: {max_requests: 60, overflow: reject}
+uncertainty:
+  demand: {dist: poisson, mean: from_instance, revealed: on_arrival}
+recourse:
+  capacity_failure: {serve: what_fits, remainder: come_back}
+  time_window_failure: skip
+decisions:
+  requests: null
+  routing: {decide: next_node, by: agent, when: vehicle_free}
+objective: {distance: 1.0, unserved: 100.0, overtime: 1.0}
+```
+
+Random demands and service times combine with requests of the day when the agent routes
+(`next_node`); with a routing rule (`insertion`, `plan_choice`, `dispatch`), and random travel
+times with requests, they are not built yet (`NotInScopeError`).
+
 **The instance's process, and one request in ten cancels:**
 
 ```yaml

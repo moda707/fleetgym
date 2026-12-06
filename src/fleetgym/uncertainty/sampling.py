@@ -234,9 +234,9 @@ def resample_unrevealed(
     fresh = _draw(problem, StreamFactory(seed), distances, context)
     values = {
         name: (
-            scenario[name]
-            if name.startswith(CONTEXT_PREFIX)
-            else np.where(revealed[name], scenario[name], fresh[name])
+            np.where(revealed[name], scenario[name], fresh[name])
+            if name in revealed and name in fresh
+            else scenario[name]  # context (revealed at the start) and the requests of the day
         )
         for name in scenario.sources
     }

@@ -325,11 +325,8 @@ class Simulator:
     def _check_scope(self) -> None:
         spec = self.problem.spec
         if spec.dynamics is not None:
-            if spec.uncertainty or spec.recourse.rules:
-                raise NotInScopeError(
-                    "uncertain parameters or recourse together with dynamic requests are after "
-                    "v0.1 (ADR 0015)"
-                )
+            if "travel_time" in spec.uncertainty:
+                raise NotInScopeError("random travel times with dynamic requests")
             if spec.decisions.epochs != "on_event" or spec.fleet.sizing == "unlimited":
                 raise ConfigError(
                     "dynamic requests need `decisions.routing.when: vehicle_free` and a fixed or "
@@ -535,8 +532,15 @@ class Simulator:
         n = problem.instance.n_nodes
         scenario.check(
             spec_hash=problem.spec_hash,
-            instance_hash=problem.instance_hash,
-            sources=[*spec.local_uncertainty, *(f"context.{c}" for c in spec.context_sources)],
+            # an episode with requests of the day was sampled for its base instance
+            instance_hash=str(
+                problem.instance.extra.get("_base_instance_hash", problem.instance_hash)
+            ),
+            sources=[
+                *spec.local_uncertainty,
+                *(f"context.{c}" for c in spec.context_sources),
+                *(s for s in scenario.sources if s.startswith("request.")),
+            ],
             n_nodes=n,
         )
         dists = distributions(problem, context_values(scenario))

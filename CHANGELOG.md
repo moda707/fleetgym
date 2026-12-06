@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Uncertain values with requests of the day (M22b, ADR 0039): random demands and service times
+  combine with dynamic requests when the agent routes; a request's drawn demand is the expected
+  one; forks redraw future requests and every unrevealed value given them.
 - Time-window failures and late returns (M22a, ADR 0038): `recourse.time_window_failure` with
   `skip`, `serve_late`, `outsource` or `agent_decides`; a late return after a hard limit is
   charged as `overtime`. Random service or travel times now combine with hard windows, duration
