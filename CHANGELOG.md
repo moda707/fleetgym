@@ -66,6 +66,8 @@ All notable changes to this project are documented here. The format follows
   curves; example `09_vrp_vcsd` trains both on its fixed-size state, with a validation set.
 
 ### Changed
+- The documentation site uses the Read the Docs theme (`sphinx-rtd-theme`, in place of
+  `pydata-sphinx-theme`; ADR 0035).
 - The epoch kind `vehicle_idle` is now `routing` (`Epoch.kind`, `info["epoch_kind"]`). Spec dumps
   use the full `decisions` form; every registered hash changed again (ADR 0033).
 - Every spec now dumps `decisions.observation`, so every registered hash changed; environment IDs

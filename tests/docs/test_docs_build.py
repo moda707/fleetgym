@@ -13,7 +13,7 @@ SITE = Path(__file__).resolve().parents[2] / "docs" / "site"
 @pytest.mark.filterwarnings("default")  # library deprecations; Sphinx's -W covers the docs
 def test_docs_build_without_warnings(tmp_path: Path):
     pytest.importorskip("sphinx")
-    pytest.importorskip("pydata_sphinx_theme")
+    pytest.importorskip("sphinx_rtd_theme")
     from sphinx.cmd.build import build_main
 
     assert build_main(["-W", "--keep-going", "-q", "-b", "html", str(SITE), str(tmp_path)]) == 0

@@ -68,9 +68,9 @@ dev = [
 ]
 docs = [
     "myst-parser>=4.0",
-    "pydata-sphinx-theme>=0.16",
     "sphinx>=8.1",
     "sphinx-autodoc-typehints>=2.5",
+    "sphinx-rtd-theme>=3.0",
 ]
 
 [project.scripts]

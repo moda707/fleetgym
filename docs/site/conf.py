@@ -26,13 +26,14 @@ typehints_fully_qualified = False
 always_document_param_types = False
 exclude_patterns = ["_build"]
 
-html_theme = "pydata_sphinx_theme"
+html_theme = "sphinx_rtd_theme"  # ADR 0035
 html_title = "FleetGym"
 html_static_path = ["_static"]
-html_theme_options = {
-    "github_url": "https://github.com/moda707/fleetgym",
-    "navigation_with_keys": False,
-    "show_toc_level": 2,
-    "header_links_before_dropdown": 6,
+html_theme_options = {"navigation_depth": 3, "collapse_navigation": False}
+html_context = {
+    "display_github": True,
+    "github_user": "moda707",
+    "github_repo": "fleetgym",
+    "github_version": "main",
+    "conf_py_path": "/docs/site/",
 }
-html_context = {"default_mode": "light"}
