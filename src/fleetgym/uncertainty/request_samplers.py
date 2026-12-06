@@ -15,7 +15,9 @@ Built-ins (``dynamics.request_class.sample``):
   capped at the depot's closing time; without a width it closes with the depot.
 * ``rows``: each request copies a customer of the instance, drawn equally likely from the
   ``dynamics.row`` stream: its node, demand, service time and (``time_window: from_row``) its
-  window. ``filter: feasible`` redraws requests no vehicle could serve.
+  window; with ``fields: independent`` each field from a customer of its own (streams
+  ``dynamics.row.<field>``). ``infeasible`` keeps, redraws or drops requests no vehicle could
+  serve.
 
 Custom samplers subclass `RequestSampler` and register with `register_request_sampler`.
 """
@@ -23,7 +25,7 @@ Custom samplers subclass `RequestSampler` and register with `register_request_sa
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any, ClassVar
 
 import numpy as np
@@ -50,7 +52,7 @@ __all__ = [
 
 #: Keys every sampler returns (``site`` is optional).
 REQUEST_KEYS = ("x", "y", "demand", "service_time", "tw_open", "tw_close")
-#: Consecutive redraws after which ``filter: feasible`` gives up.
+#: Consecutive redraws after which ``infeasible: redraw`` gives up.
 MAX_REDRAWS = 1000
 
 _PATH = "dynamics.request_class"
@@ -100,8 +102,14 @@ class RequestSampler(ABC):
         -------
         dict
             ``x``, ``y``, ``demand``, ``service_time``, ``tw_open``, ``tw_close`` and optionally
-            ``site`` (instance customer node, or -1), each of the length of ``times``.
+            ``site`` (instance customer node, or -1), each of the length of ``times``. A sampler
+            with `drops` also returns ``keep`` (0/1): requests with 0 never arrive.
         """
+
+    @property
+    def drops(self) -> bool:
+        """True if `sample` may drop requests (it returns ``keep``)."""
+        return False
 
     @property
     def needs_travel_times(self) -> bool:
@@ -307,34 +315,38 @@ class AttributesSampler(RequestSampler):
 
 @REQUEST_SAMPLER_CLASSES.register("rows")
 class RowsSampler(RequestSampler):
-    """Whole customer records of the instance (`RowsSamplerParams`)."""
+    """Customer records of the instance, whole or field by field (`RowsSamplerParams`)."""
 
     name = "rows"
 
     @property
     def needs_travel_times(self) -> bool:
-        """The feasibility filter needs travel times."""
-        return self.params.filter == "feasible"
+        """Checking feasibility needs travel times."""
+        return self.params.infeasible != "keep"
+
+    @property
+    def drops(self) -> bool:
+        """With ``infeasible: drop``."""
+        return self.params.infeasible == "drop"
 
     def _feasible(
         self,
         problem: BoundProblem,
-        site: int,
         release: float,
-        window: tuple[float, float],
+        request: Mapping[str, float],
         travel_times: NDArray[np.float64],
     ) -> bool:
-        instance = problem.instance
         capacities = [vt.capacity for vt in problem.vehicle_types if vt.capacity is not None]
-        if capacities and float(instance.demands[site]) > max(capacities) + 1e-9:
+        if capacities and request["demand"] > max(capacities) + 1e-9:
             return False
+        site = int(request["site"])
         start = release + float(travel_times[0, site])
-        if instance.time_windows is not None and "time_windows" in problem.spec.constraints:
-            start = max(start, window[0])
-            if start > window[1] + 1e-9:
+        if problem.instance.time_windows is not None and "time_windows" in problem.spec.constraints:
+            start = max(start, request["tw_open"])
+            if start > request["tw_close"] + 1e-9:
                 return False
-        service = float(instance.service_times[site]) if instance.service_times is not None else 0.0
-        return start + service + float(travel_times[site, 0]) <= depot_close(problem) + 1e-9
+        back = start + request["service_time"] + float(travel_times[site, 0])
+        return back <= depot_close(problem) + 1e-9
 
     def sample(
         self,
@@ -347,8 +359,11 @@ class RowsSampler(RequestSampler):
         instance = problem.instance
         nodes = customers(problem)
         k = times.size
-        rng = streams.generator("dynamics.row")
+        site_rng = streams.generator("dynamics.row")
+        own = self.params.fields == "independent"
+        rngs = {f: streams.generator(f"dynamics.row.{f}") for f in ("window", "demand", "service")}
         width_spec = self.params.time_window
+        from_row = width_spec == "from_row" and instance.time_windows is not None
         width = None
         if instance.time_windows is not None and not isinstance(width_spec, str):
             width = _scalar(
@@ -359,39 +374,49 @@ class RowsSampler(RequestSampler):
                 k,
             )
         windows = release_windows(problem, times, width)
-        sites = np.zeros(k, dtype=np.int64)
-        for i, t in enumerate(times):
-            for _ in range(MAX_REDRAWS):
-                site = int(nodes[rng.integers(nodes.size)])
-                if width_spec == "from_row" and instance.time_windows is not None:
-                    window = (
-                        float(instance.time_windows[site, 0]),
-                        float(instance.time_windows[site, 1]),
-                    )
-                else:
-                    window = (float(windows["tw_open"][i]), float(windows["tw_close"][i]))
-                if self.params.filter == "none":
-                    break
-                assert travel_times is not None
-                if self._feasible(problem, site, float(t), window, travel_times):
-                    break
-            else:
-                raise InstanceError(
-                    f"instance {instance.name!r}: no feasible request at time {float(t)} after "
-                    f"{MAX_REDRAWS} draws (`request_class.filter: feasible`)"
-                )
-            sites[i] = site
-            if width_spec == "from_row" and instance.time_windows is not None:
-                windows["tw_open"][i], windows["tw_close"][i] = window
-        service = (
-            instance.service_times[sites].astype(float)
+        service_times = (
+            instance.service_times
             if instance.service_times is not None
-            else np.zeros(k)
+            else np.zeros(instance.n_nodes)
         )
-        return {
-            **_at_sites(problem, sites),
-            "site": sites.astype(float),
-            "demand": instance.demands[sites].astype(float),
-            "service_time": service,
-            **windows,
-        }
+
+        def draw(i: int) -> dict[str, float]:
+            site = int(nodes[site_rng.integers(nodes.size)])
+            row = {f: int(nodes[r.integers(nodes.size)]) if own else site for f, r in rngs.items()}
+            window = windows["tw_open"][i], windows["tw_close"][i]
+            if from_row:
+                assert instance.time_windows is not None
+                window = tuple(instance.time_windows[row["window"]])
+            return {
+                "site": float(site),
+                "demand": float(instance.demands[row["demand"]]),
+                "service_time": float(service_times[row["service"]]),
+                "tw_open": float(window[0]),
+                "tw_close": float(window[1]),
+            }
+
+        rows: list[dict[str, float]] = []
+        keep = np.ones(k)
+        for i, t in enumerate(times):
+            request = draw(i)
+            if self.params.infeasible != "keep":
+                assert travel_times is not None
+                tries = 1
+                feasible = self._feasible(problem, float(t), request, travel_times)
+                while not feasible and self.params.infeasible == "redraw":
+                    if tries >= MAX_REDRAWS:
+                        raise InstanceError(
+                            f"instance {instance.name!r}: no feasible request at time {float(t)} "
+                            f"after {MAX_REDRAWS} draws (`request_class.infeasible: redraw`)"
+                        )
+                    request = draw(i)
+                    tries += 1
+                    feasible = self._feasible(problem, float(t), request, travel_times)
+                keep[i] = feasible
+            rows.append(request)
+        names = ("site", "demand", "service_time", "tw_open", "tw_close")
+        out = {name: np.array([row[name] for row in rows], dtype=float) for name in names}
+        out.update(_at_sites(problem, out["site"].astype(np.int64)))
+        if self.drops:
+            out["keep"] = keep
+        return out

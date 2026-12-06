@@ -1725,13 +1725,23 @@
             "sample": {
               "const": "rows"
             },
-            "filter": {
-              "default": "none",
+            "fields": {
+              "default": "together",
               "enum": [
-                "none",
-                "feasible"
+                "together",
+                "independent"
               ],
-              "title": "Filter",
+              "title": "Fields",
+              "type": "string"
+            },
+            "infeasible": {
+              "default": "keep",
+              "enum": [
+                "keep",
+                "redraw",
+                "drop"
+              ],
+              "title": "Infeasible",
               "type": "string"
             },
             "time_window": {

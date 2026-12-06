@@ -129,15 +129,19 @@ def _information(spec: ProblemSpec) -> list[str]:
                 if rows.time_window == "from_row"
                 else f"a window from release of width {_dist(rows.time_window.width)}"
             )
-            kept = (
-                "; a request no vehicle could serve is drawn again"
-                if rows.filter == "feasible"
-                else ""
+            kept = {
+                "keep": "",
+                "redraw": "; a request no vehicle could serve is drawn again",
+                "drop": "; a request no vehicle could serve never arrives",
+            }[rows.infeasible]
+            source = (
+                "copies a customer of the instance (equally likely): its node, demand and service "
+                f"time, and {window}"
+                if rows.fields == "together"
+                else "takes its node, demand, service time and window each from another customer "
+                f"of the instance (equally likely; {window})"
             )
-            lines.append(
-                "  A new request copies a customer of the instance (equally likely): its node, "
-                f"demand, service time and {window}{kept}."
-            )
+            lines.append(f"  A new request {source}{kept}.")
         else:
             lines.append(f"  A new request: drawn by the sampler {rc.name} ({_params(rc.params)}).")
         lines.append("  A request is invisible to the agent until it is released.")

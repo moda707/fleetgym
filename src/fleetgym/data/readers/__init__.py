@@ -42,8 +42,9 @@ def read_instance(path: str | Path, *, fmt: str | None = None) -> Instance:
         The instance file.
     fmt
         Format name (``"fleetgym"``, ``"vrplib"``, ``"solomon"`` or a registered plugin). Inferred
-        from the extension when omitted: ``.json`` is the FleetGym format, ``.vrp`` is VRPLIB,
-        ``.txt`` is Solomon.
+        when omitted: ``.json`` is the FleetGym format, ``.vrp`` is VRPLIB, and ``.txt`` is VRPLIB
+        if it has a VRPLIB header (``DIMENSION : ...``, as the EURO-NeurIPS 2022 instances do),
+        else Solomon.
 
     Raises
     ------
@@ -57,4 +58,15 @@ def read_instance(path: str | Path, *, fmt: str | None = None) -> Instance:
             raise InstanceError(
                 f"{path}: cannot infer the instance format from {path.suffix!r}; pass fmt="
             )
+        if fmt == "solomon" and _has_vrplib_header(path):
+            fmt = "vrplib"
     return READERS.get(fmt)(path)
+
+
+def _has_vrplib_header(path: Path) -> bool:
+    """Whether one of the first lines is a VRPLIB ``DIMENSION`` specification."""
+    if not path.is_file():
+        return False  # the reader reports the missing file
+    with path.open(encoding="utf-8", errors="replace") as file:
+        head = [line for _, line in zip(range(20), file, strict=False)]
+    return any(line.split(":")[0].strip() == "DIMENSION" and ":" in line for line in head)

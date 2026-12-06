@@ -291,6 +291,65 @@ Costs and reward
   Reward of a step: minus the weighted cost realized since the previous decision.
 ```
 
+## Dynamic VRPTW of the EURO Meets NeurIPS 2022 competition
+
+Preset `kool2023-euro-dvrptw`.
+Reference: The EURO Meets NeurIPS 2022 Vehicle Routing Competition (sections 2, 3).
+
+Kool et al., the dynamic VRPTW of the EURO Meets NeurIPS 2022 vehicle routing competition. Orders arrive in hourly batches; once an hour the agent chooses which orders leave now, the others wait, and orders that could not be served after the next dispatch must go. Dispatched routes are fixed. Instances: the example 19_dvrptw_euro makes them from the competition's 250 static instances (asymmetric road durations, downloaded from ORTEC's repository).
+
+```yaml
+# not a spec
+network: {type: matrix}  # asymmetric road durations in seconds, from the instance
+fleet: {sizing: unlimited}
+constraints:
+  capacity: {}
+  time_windows: {mode: hard, waiting: allowed}
+dynamics:
+  initial_requests: none  # every order arrives during the day
+  max_requests: 800  # 100 candidates at each of at most 8 epochs
+  # the instance gives the hourly batches of 100 and the last one (`cutoff`)
+  request_class: {sample: rows, fields: independent, infeasible: drop}
+decisions:
+  routing: {decide: dispatch, by: agent, when: periodic, period: 3600}
+  commitment: route  # a dispatched route is driven as planned
+objective: {time: 1.0}  # driving duration; waiting is free
+```
+
+Notes:
+
+- Checked against the official environment (commit 77a1a24): with the same orders and routes, FleetGym finds the same must-go orders at every epoch and the same total cost (tests/envs/test_euro_neurips.py).
+- Clock: the official environment lets vehicles leave one hour after the epoch in which orders arrive (MARGIN_DISPATCH). Here an order arrives, and is dispatched, at the moment its vehicle can leave, so every time is the official planning start time.
+- Orders: as in the official code, the location, time window, demand and service time of an order each come from a different customer drawn uniformly, and candidates no vehicle could serve are dropped. The paper's text only says that orders are sampled uniformly from the static instance and that infeasible ones are filtered.
+- Rewards: FleetGym charges driving when it happens; the official environment charges a route when it is dispatched. Totals are equal.
+- The competition's time limit per epoch is part of its protocol, not of the model.
+- FleetGym's own random streams draw the orders, so a seed does not give the official environment's orders; replay them with `arrivals: {process: replay}`.
+
+```text
+kool2023-euro-dvrptw
+
+Problem
+  Network: matrix (speed = 1.0).
+  Fleet: unlimited (types from the instance); no shift limit, one route per vehicle.
+  Constraint capacity: on.
+  Constraint time_windows: mode = hard, waiting = allowed, early = wait, depot = enforce, breaks = none.
+
+Information (what the agent knows, and when)
+  Requests arrive during the day: the instance's process, at most 800 a day; customers known at the start: none.
+  A new request takes its node, demand, service time and window each from another customer of the instance (equally likely; its own time window); a request no vehicle could serve never arrives.
+  A request is invisible to the agent until it is released.
+
+Decisions (the MDP)
+  The agent decides (epochs by kind):
+    routing: every 3600.0 time units.
+  routing epoch: the agent marks which pending requests leave now (requests that cannot wait are forced); a routing rule builds new routes for them.
+  Commitment: route.
+
+Costs and reward
+  Objective (minimized): 1.0 x time.
+  Reward of a step: minus the weighted cost realized since the previous decision.
+```
+
 ## VRP with time windows on Solomon's benchmark
 
 Preset `solomon1987-vrptw`.

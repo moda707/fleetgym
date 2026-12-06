@@ -1,7 +1,7 @@
 """The request population: sites, whole records, the feasibility filter, batch and replay (M19a).
 
 ADR 0030: requests at instance nodes (`location: {dist: nodes}`), whole customer records
-(`sample: rows`), `filter: feasible`, `arrivals: {process: batch | replay}`, matrix networks with
+(`sample: rows`), `infeasible: redraw`, `arrivals: {process: batch | replay}`, matrix networks with
 dynamic requests, and custom samplers (`fg.register_request_sampler`, ADR 0032).
 """
 
@@ -167,7 +167,7 @@ def oracle_feasible(problem, base, site, release, open_, close):
 
 
 def test_the_feasibility_filter_keeps_only_serveable_requests():
-    data = rows_data(filter="feasible")
+    data = rows_data(infeasible="redraw")
     env = env_of(data)
     unfiltered = problem_of(rows_data())
     infeasible_without = 0
@@ -200,10 +200,54 @@ def test_the_feasibility_filter_keeps_only_serveable_requests():
 
 
 def test_the_filter_gives_up_when_nothing_is_feasible():
-    data = rows_data(filter="feasible")
+    data = rows_data(infeasible="redraw")
     data["fleet"] = {"sizing": "fixed", "types": [{"name": "tiny", "capacity": 0.5, "count": 2}]}
     with pytest.raises(InstanceError, match="no feasible request"):
         env_of(data).reset(seed=0)
+
+
+def test_independent_fields_come_from_different_customers():
+    problem = problem_of(rows_data(fields="independent"))
+    inst = problem.instance
+    assert inst.time_windows is not None
+    mixed = 0
+    for seed in range(5):
+        values = sample_requests(problem, seed)
+        used = dynamic_part(problem, values)
+        sites = values["request.site"][used].astype(int)
+        assert set(values["request.demand"][used]) <= set(inst.demands[1:])
+        assert set(values["request.tw_open"][used]) <= set(inst.time_windows[1:, 0])
+        mixed += int(np.sum(values["request.tw_open"][used] != inst.time_windows[sites, 0]))
+    assert mixed > 0
+
+
+def test_dropped_requests_never_arrive_and_do_not_count_for_max_requests():
+    every, dropping = env_of(rows_data()), env_of(rows_data(infeasible="drop"))
+    for seed in range(5):
+        every.reset(seed=seed)
+        dropping.reset(seed=seed)
+        assert every.scenario is not None
+        assert dropping.scenario is not None
+        a, b = every.scenario.values, dropping.scenario.values
+        serveable = [
+            float(a["request.release"][slot])
+            for slot in dynamic_part(every.problem, a)
+            if oracle_feasible(
+                every.problem,
+                every.base_instance,
+                int(a["request.site"][slot]),
+                *(float(a[f"request.{f}"][slot]) for f in ("release", "tw_open", "tw_close")),
+            )
+        ]
+        kept = b["request.release"][dynamic_part(dropping.problem, b)]
+        np.testing.assert_allclose(kept[: len(serveable)], serveable)  # same draws, minus the drops
+    random_masked_rollout(dropping, np.random.default_rng(0), seed=0)
+    check_non_anticipativity(dropping, seed=1)
+
+
+def test_the_old_filter_key_names_the_new_one():
+    with pytest.raises(ConfigError, match="infeasible: keep"):
+        load_spec(rows_data(filter="feasible"))
 
 
 def test_rows_replace_an_inherited_attribute_class(tmp_path):
@@ -229,7 +273,9 @@ def test_batch_arrivals_on_a_fixed_grid():
     )
     release = sample_requests(problem, 0)["request.release"]
     times = release[np.isfinite(release)][problem.instance.n_depots :]
-    np.testing.assert_array_equal(times, np.repeat([0.0, 60.0, 120.0, 180.0, 240.0], 4))
+    np.testing.assert_array_equal(
+        times, np.repeat([0.0, 60.0, 120.0, 180.0, 240.0, 300.0], 4)
+    )  # 300: the cutoff
     np.testing.assert_array_equal(sample_requests(problem, 9)["request.release"], release)
 
 
@@ -300,7 +346,7 @@ def test_replay_rejects_bad_tables_and_extra_attributes():
 
 @pytest.mark.parametrize(
     "request_class",
-    [{"location": {"dist": "nodes"}}, {"sample": "rows", "filter": "feasible"}],
+    [{"location": {"dist": "nodes"}}, {"sample": "rows", "infeasible": "redraw"}],
     ids=["nodes", "rows"],
 )
 def test_sited_episodes_validate_and_are_non_anticipative(request_class):

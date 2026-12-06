@@ -1,0 +1,36 @@
+# Kool et al., the dynamic VRPTW of the EURO Meets NeurIPS 2022 vehicle routing competition. Orders
+# arrive in hourly batches; once an hour the agent chooses which orders leave now, the others wait,
+# and orders that could not be served after the next dispatch must go. Dispatched routes are fixed.
+# Instances: the example 19_dvrptw_euro makes them from the competition's 250 static instances
+# (asymmetric road durations, downloaded from ORTEC's repository).
+preset: kool2023-euro-dvrptw
+name: Dynamic VRPTW of the EURO Meets NeurIPS 2022 competition
+reference:
+  key: kool2023euro
+  title: The EURO Meets NeurIPS 2022 Vehicle Routing Competition
+  venue: Proceedings of Machine Learning Research 220 (2023)
+  code: https://github.com/ortec/euro-neurips-vrp-2022-quickstart
+  sections: ["2", "3"]
+spec:
+  network: {type: matrix}  # asymmetric road durations in seconds, from the instance
+  fleet: {sizing: unlimited}
+  constraints:
+    capacity: {}
+    time_windows: {mode: hard, waiting: allowed}
+  dynamics:
+    initial_requests: none  # every order arrives during the day
+    max_requests: 800  # 100 candidates at each of at most 8 epochs
+    # the instance gives the hourly batches of 100 and the last one (`cutoff`)
+    request_class: {sample: rows, fields: independent, infeasible: drop}
+  decisions:
+    routing: {decide: dispatch, by: agent, when: periodic, period: 3600}
+    commitment: route  # a dispatched route is driven as planned
+  objective: {time: 1.0}  # driving duration; waiting is free
+instances: {folder: "."}
+notes:
+  - "Checked against the official environment (commit 77a1a24): with the same orders and routes, FleetGym finds the same must-go orders at every epoch and the same total cost (tests/envs/test_euro_neurips.py)."
+  - "Clock: the official environment lets vehicles leave one hour after the epoch in which orders arrive (MARGIN_DISPATCH). Here an order arrives, and is dispatched, at the moment its vehicle can leave, so every time is the official planning start time."
+  - "Orders: as in the official code, the location, time window, demand and service time of an order each come from a different customer drawn uniformly, and candidates no vehicle could serve are dropped. The paper's text only says that orders are sampled uniformly from the static instance and that infeasible ones are filtered."
+  - "Rewards: FleetGym charges driving when it happens; the official environment charges a route when it is dispatched. Totals are equal."
+  - "The competition's time limit per epoch is part of its protocol, not of the model."
+  - "FleetGym's own random streams draw the orders, so a seed does not give the official environment's orders; replay them with `arrivals: {process: replay}`."

@@ -638,25 +638,36 @@ class WindowWidth(FrozenModel):
 
 
 class RowsSamplerParams(FrozenModel):
-    """Whole customer records: each request copies a customer of the instance (ADR 0030).
-
-    A request draws one customer (equally likely) and takes its node (the request's site), its
-    demand, its service time and, with ``time_window: from_row``, its time window.
+    """Requests drawn from the customer records of the instance (ADR 0030).
 
     Attributes
     ----------
-    filter
-        ``none``: keep every draw. ``feasible``: redraw a request no vehicle could serve, leaving
-        the depot at release: it cannot start service within its window and return before the
-        depot closes (or the shift ends), or its demand exceeds every vehicle's capacity. After
-        1,000 consecutive redraws `InstanceError` is raised.
+    fields
+        ``together``: a request copies one customer, drawn equally likely: its node (the request's
+        site), demand, service time and time window. ``independent``: each of the four comes from
+        a customer drawn on its own (the EURO-NeurIPS 2022 environment).
+    infeasible
+        What happens to a request no vehicle could serve, leaving the depot at release: service
+        cannot start within its window, the vehicle cannot be back before the depot closes (or the
+        shift ends), or its demand exceeds every vehicle's capacity. ``keep``: it arrives anyway.
+        ``redraw``: it is drawn again (`InstanceError` after 1,000 draws in a row), so the number
+        of requests does not change. ``drop``: it never arrives (and does not count for
+        ``max_requests``), so fewer requests arrive than the arrival process gives.
     time_window
-        ``from_row``: the customer's own window (absolute times). ``{width: <dist>}``: the window
+        ``from_row``: a customer's own window (absolute times). ``{width: <dist>}``: the window
         opens at release and stays open a drawn width (capped at the depot's closing time).
     """
 
-    filter: Literal["none", "feasible"] = "none"
+    fields: Literal["together", "independent"] = "together"
+    infeasible: Literal["keep", "redraw", "drop"] = "keep"
     time_window: Literal["from_row"] | WindowWidth = "from_row"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _renamed(cls, data: Any) -> Any:
+        if isinstance(data, Mapping) and "filter" in data:
+            raise ValueError("`filter` is now `infeasible: keep | redraw | drop` (ADR 0030)")
+        return data
 
 
 REQUEST_SAMPLERS.register(
@@ -685,7 +696,7 @@ class RequestClassSpec(FlatPluginModel):
         request_class:
           location: {dist: kde, data: from_instance}
           demand: {dist: poisson, mean: 5}
-        request_class: {sample: rows, filter: feasible, time_window: from_row}
+        request_class: {sample: rows, infeasible: redraw, time_window: from_row}
     """
 
     discriminator: ClassVar[str] = "sample"

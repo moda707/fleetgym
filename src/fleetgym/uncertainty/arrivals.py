@@ -188,14 +188,15 @@ class BatchArrivals(ArrivalProcess):
     name = "batch"
 
     def sample(self, rng: np.random.Generator, start: float, end: float) -> NDArray[np.float64]:
-        """The batch times on ``[start, end)``, each repeated ``per_period`` times (no randomness).
+        """The batch times on ``[start, end]``, each repeated ``per_period`` times (no randomness).
 
-        The grid is absolute, so a fork that samples from ``now`` keeps the day's schedule.
+        A batch at the end of the window (the cutoff) arrives: no request arrives *after* it. The
+        grid is absolute, so a fork that samples from ``now`` keeps the day's schedule.
         """
         period, offset = float(self.params.period), float(self.params.offset)
         first = np.ceil((start - offset) / period - 1e-12)
-        grid = offset + period * np.arange(first, np.ceil((end - offset) / period - 1e-12))
-        grid = grid[(grid >= start) & (grid < end)]
+        last = np.floor((end - offset) / period + 1e-12)
+        grid = offset + period * np.arange(max(first, 0.0), last + 1)
         return np.repeat(grid, int(self.params.per_period))
 
 

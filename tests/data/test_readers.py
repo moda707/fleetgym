@@ -80,3 +80,17 @@ def test_read_solution(tmp_path: Path):
         read_solution(empty)
     with pytest.raises(InstanceError, match="not found"):
         read_solution(tmp_path / "missing.sol")
+
+
+def test_txt_files_with_a_vrplib_header_are_vrplib(tmp_path: Path):
+    """The EURO-NeurIPS 2022 instances are VRPLIB files named .txt."""
+    path = tmp_path / "euro.txt"
+    path.write_text(
+        "NAME : tiny\nTYPE : VRPTW\nDIMENSION : 2\nEDGE_WEIGHT_TYPE : EXPLICIT\n"
+        "EDGE_WEIGHT_FORMAT : FULL_MATRIX\nCAPACITY : 5\nEDGE_WEIGHT_SECTION\n0 3\n4 0\n"
+        "DEMAND_SECTION\n1 0\n2 1\nDEPOT_SECTION\n1\n-1\nEOF\n"
+    )
+    instance = read_instance(path)
+    assert instance.source == "vrplib"
+    assert instance.distance_matrix is not None
+    np.testing.assert_array_equal(instance.distance_matrix, [[0, 3], [4, 0]])

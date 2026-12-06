@@ -396,7 +396,8 @@ arrival process and the request attributes can be given here or in each instance
 | Locations around a few hot spots | `request_class: {location: {dist: normal_mixture, centers: [...], std: ...}}` |
 | Requests come from the instance's customers (their locations) | `request_class: {location: {dist: nodes}}` |
 | Each request is a whole customer record: location, demand, service time and window | `request_class: {sample: rows}` |
-| Requests no vehicle could serve are not generated | `request_class: {sample: rows, filter: feasible}` |
+| Each field of a request comes from a different customer | `request_class: {sample: rows, fields: independent}` |
+| A request no vehicle could serve is drawn again / never arrives | `infeasible: redraw` / `infeasible: drop` (with `sample: rows`) |
 | N requests every P time units | `arrivals: {process: batch, per_period: N, period: P}` |
 | The requests of a recorded day (historical data, a test day) | `arrivals: {process: replay}` and the table in the instance |
 | Distances given as a matrix | requests at instance nodes: `nodes`, `rows` or `replay` |
@@ -477,7 +478,7 @@ dynamics:
   max_requests: 40
   overflow: reject
   initial_requests: none
-  request_class: {sample: rows, filter: feasible, time_window: from_row}
+  request_class: {sample: rows, infeasible: redraw, time_window: from_row}
 ```
 
 With `sample: rows` a request copies a customer drawn equally likely: its node, demand, service

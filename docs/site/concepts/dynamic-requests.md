@@ -29,9 +29,10 @@ that day (Ulmer, Mattfeld and Köster 2017). Unreleased requests are invisible t
 - `attributes` (the default): each attribute from its own distribution and stream. The location is
   a point (`kde`, `uniform`, `normal_mixture`) or an instance customer node (`nodes`, with
   optional `weights`).
-- `rows`: each request copies a whole customer record of the instance (node, demand, service time,
-  and with `time_window: from_row` its own window); `filter: feasible` redraws requests no
-  vehicle could serve from the depot at release.
+- `rows`: each request copies a customer record of the instance (node, demand, service time, and
+  with `time_window: from_row` its own window), or takes each field from a customer of its own
+  (`fields: independent`). `infeasible` says what happens to a request no vehicle could serve from
+  the depot at release: `keep`, `redraw` or `drop`.
 - a sampler you register with `fg.register_request_sampler`.
 
 `arrivals: {process: batch}` releases `per_period` requests every `period`; `arrivals: {process:

@@ -239,6 +239,7 @@ Every registered plugin, with its parameters.
 For `instance_source: {type: collection, collection: <name>, name: <instance>}`; the files are downloaded once and verified against their checksums.
 
 - **`cvrplib/X`**: 100 instances, for example `X-n1001-k43`, `X-n101-k25`, `X-n106-k14`.
+- **`euro-neurips/2022`**: 250 instances, for example `ORTEC-VRPTW-ASYM-00c5356f-d1-n258-k12`, `ORTEC-VRPTW-ASYM-01829532-d1-n324-k22`, `ORTEC-VRPTW-ASYM-02182cf8-d1-n327-k20`.
 - **`solomon/100`**: 56 instances, for example `c101`, `c102`, `c103`.
 
 (catalogue-networks)=
@@ -372,8 +373,9 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
   - `time_window_width`: `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional); default none. Its window opens at release and closes this long after (capped at the depot's closing time); none: it closes with the depot. Used with the `time_windows` constraint.
   - `service_time`: `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional); default none. Its service time: a scalar distribution (0 when not given).
 - **`rows`**: Whole customer records of the instance
-  - `filter`: `none` \| `feasible`; default `none`. ``none``: keep every draw. ``feasible``: redraw a request no vehicle could serve, leaving the depot at release: it cannot start service within its window and return before the depot closes (or the shift ends), or its demand exceeds every vehicle's capacity. After 1,000 consecutive redraws `InstanceError` is raised.
-  - `time_window`: `from_row` or mapping with `width`; default `from_row`. ``from_row``: the customer's own window (absolute times). ``{width: <dist>}``: the window opens at release and stays open a drawn width (capped at the depot's closing time).
+  - `fields`: `together` \| `independent`; default `together`. ``together``: a request copies one customer, drawn equally likely: its node (the request's site), demand, service time and time window. ``independent``: each of the four comes from a customer drawn on its own (the EURO-NeurIPS 2022 environment).
+  - `infeasible`: `keep` \| `redraw` \| `drop`; default `keep`. What happens to a request no vehicle could serve, leaving the depot at release: service cannot start within its window, the vehicle cannot be back before the depot closes (or the shift ends), or its demand exceeds every vehicle's capacity. ``keep``: it arrives anyway. ``redraw``: it is drawn again (`InstanceError` after 1,000 draws in a row), so the number of requests does not change. ``drop``: it never arrives (and does not count for ``max_requests``), so fewer requests arrive than the arrival process gives.
+  - `time_window`: `from_row` or mapping with `width`; default `from_row`. ``from_row``: a customer's own window (absolute times). ``{width: <dist>}``: the window opens at release and stays open a drawn width (capped at the depot's closing time).
 
 (catalogue-failure-types)=
 ### Failure types (recourse)

@@ -220,7 +220,13 @@ def _draw(
     times = arrival_process(problem).sample(streams.generator("dynamics.arrivals"), start, end)
     if after:
         times = times[times > start]
-    return times, {}
+    sampler = request_sampler(problem)
+    if not sampler.drops:
+        return times, {}
+    # Dropped requests never arrive: the attributes decide how many there are.
+    attrs = _attributes(problem, times, streams, travel_times)
+    keep = attrs.pop("keep") == 1.0
+    return times[keep], {name: values[keep] for name, values in attrs.items()}
 
 
 def _attributes(
@@ -249,7 +255,9 @@ def _checked(
     if missing:
         raise _error(spec, path, f"the request sampler returned no {missing}")
     checked = {
-        key: np.asarray(out[key], dtype=float) for key in (*REQUEST_KEYS, "site") if key in out
+        key: np.asarray(out[key], dtype=float)
+        for key in (*REQUEST_KEYS, "site", "keep")
+        if key in out
     }
     for key, values in checked.items():
         if values.shape != (k,) or np.any(~np.isfinite(values)):

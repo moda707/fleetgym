@@ -17,6 +17,7 @@ GRID_SIZES = {
     "florio2023-vrpsd": 4,
     "kool2019-cvrp": 3,
     "errico2018-vrptwst": 340,
+    "kool2023-euro-dvrptw": 1,
     "solomon1987-vrptw": 56,
     "tas2012-vrpsttw": 168,
     "ulmer2016-vrpssr": 18,

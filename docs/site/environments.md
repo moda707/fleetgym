@@ -32,6 +32,7 @@ replicated against a benchmark. `planned`: the config validates but cannot be ru
 | `ulmer2016-vrpssr` | Ulmer, Goodson, Mattfeld and Hennig (2016), Section 6.1 | 2 areas x 3 request rates x 3 location distributions | example `15_dvrp_ulmer` |
 | `tas2012-vrpsttw` | Taş, Dellaert, van Woensel and de Kok (2012), Section 5 | 56 Solomon instances x CV 0.25, 1, 4 of travel times | example `16_vrptw_tas` |
 | `errico2018-vrptwst` | Errico, Desaulniers, Gendreau, Rei and Rousseau (2018), Section 5.1 | 4 service-time families x 85 instances | example `17_vrptw_errico` |
+| `kool2023-euro-dvrptw` | Kool et al. (2023), Sections 2-3 | the competition's 250 instances | example `19_dvrptw_euro` (downloaded from ORTEC, CC BY-NC) |
 | `dastpak2023-evsppoi` | Dastpak, Errico, Jabali and Malucelli (2023), Section 5.1 | kappa x EV x density x mix x utilization (486) | example `18_evspp_dastpak` |
 
 Any model can be modified with overrides or extended by a new YAML file:

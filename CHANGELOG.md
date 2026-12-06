@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The EURO Meets NeurIPS 2022 dynamic VRPTW (M23): preset `kool2023-euro-dvrptw`, example 19 and
+  the collection `euro-neurips/2022` (250 instances, downloaded). Recorded runs of the official
+  environment replay exactly (must-go orders and costs).
+- `request_class: {sample: rows, fields: independent}` draws each field from another customer;
+  `infeasible: keep | redraw | drop` replaces `filter`; custom samplers can drop requests.
 - The support matrix (M22d): `fleetgym.testing.combinations` composes features pairwise; the
   tests run every supported pair with validated, non-anticipative episodes, and
   `scripts/build_support_matrix.py` writes `reference/support-matrix`.
@@ -38,7 +43,7 @@ All notable changes to this project are documented here. The format follows
   as `plan` rows that the validator checks against the instance.
 - The request population (M19a, ADR 0030): requests at instance nodes
   (`request_class.location: {dist: nodes, weights: ...}`), whole customer records
-  (`request_class: {sample: rows, filter: feasible, time_window: from_row | {width: ...}}`), batch
+  (`request_class: {sample: rows, infeasible: redraw, time_window: from_row | {width: ...}}`), batch
   arrivals (`arrivals: {process: batch, per_period, period}`), replayed days (`arrivals: {process:
   replay}` with the instance's `distributions.requests` table), dynamic requests on matrix
   networks, instance node fields for requests at nodes, and custom request samplers
@@ -121,6 +126,8 @@ All notable changes to this project are documented here. The format follows
 - The `sb3` extra adds `tqdm` and `rich`, for SB3's progress bar (`learn(..., progress_bar=True)`).
 
 ### Fixed
+- `read_instance` reads VRPLIB files named `.txt` (the EURO-NeurIPS 2022 instances).
+- A batch of requests at the cutoff arrives (it was lost).
 - Instances with a global list field (`service_breaks`) could not be used with requests of the
   day: the field was taken for a node field.
 - The guide *Write the YAML for your problem* has worked examples for every step (47; 15 for
