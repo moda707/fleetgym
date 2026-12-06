@@ -22,7 +22,7 @@ from fleetgym.envs.factory import make_any as make
 from fleetgym.envs.gym_registration import NAMESPACE
 from fleetgym.errors import ValidationFailure
 from fleetgym.spec import ProblemSpec, load_spec
-from fleetgym.testing.strategies import random_masked_rollout, random_valid_action
+from fleetgym.testing.random_play import random_masked_rollout, random_valid_action
 from fleetgym.testing.validator import validate
 
 __all__ = ["check_env"]

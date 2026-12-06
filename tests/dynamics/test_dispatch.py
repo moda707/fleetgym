@@ -14,7 +14,7 @@ from fleetgym.sim.state import RequestStatus
 from fleetgym.spec import load_spec
 from fleetgym.testing.env_checker import check_env
 from fleetgym.testing.non_anticipativity import check_non_anticipativity
-from fleetgym.testing.strategies import random_masked_rollout, random_valid_action
+from fleetgym.testing.random_play import random_masked_rollout, random_valid_action
 from tests.dynamics.test_planned import DYN
 
 PERIOD = 60

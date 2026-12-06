@@ -20,7 +20,7 @@ from fleetgym.baselines.protocol import Policy, step_action
 from fleetgym.envs.env import FleetGymEnv
 from fleetgym.errors import FleetGymError
 from fleetgym.sim.planned import PlannedRoutingSimulator
-from fleetgym.testing.strategies import random_valid_action
+from fleetgym.testing.random_play import random_valid_action
 
 __all__ = ["AnticipationError", "check_non_anticipativity", "check_policy_non_anticipative"]
 

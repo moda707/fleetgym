@@ -75,6 +75,9 @@ All notable changes to this project are documented here. The format follows
 - The `sb3` extra adds `tqdm` and `rich`, for SB3's progress bar (`learn(..., progress_bar=True)`).
 
 ### Fixed
+- `fleetgym.testing.check_env` and `check_non_anticipativity` needed `hypothesis` (the `dev`
+  extra), which also broke the Read the Docs build: random valid play moved to
+  `fleetgym.testing.random_play`.
 - The recourse concept page used `end_early`, a key removed in v0.1 (now `fleet.end_route`).
 - Planned routing counted a customer's demand twice in a serving vehicle's load once its service
   had started, so accept masks and insertions were too conservative during service. Event logs
