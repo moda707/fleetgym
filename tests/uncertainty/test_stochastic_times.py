@@ -12,7 +12,7 @@ from scipy import stats
 
 import fleetgym as fg
 from fleetgym.data import Instance
-from fleetgym.errors import ConfigError, NotInScopeError
+from fleetgym.errors import ConfigError
 from fleetgym.spec import load_spec
 from fleetgym.testing.non_anticipativity import check_non_anticipativity
 from fleetgym.testing.strategies import random_masked_rollout
@@ -227,7 +227,7 @@ def test_travel_time_scope_is_checked():
     with pytest.raises(ConfigError, match="shape \\* scale"):
         fg.make(tas_spec(shape=2.0, scale=1.0), instance=inst).reset(seed=0)
     hard = tas_spec(constraints={"capacity": {}, "time_windows": {"mode": "hard"}})
-    with pytest.raises(NotInScopeError, match="soft time limits"):
+    with pytest.raises(ConfigError, match="time_window_failure"):
         fg.make(hard, instance=inst).reset(seed=0)
     other = tas_spec(
         uncertainty={
@@ -286,10 +286,10 @@ def test_hard_windows_with_stochastic_service_never_start_late(seed):
         assert row["time"] <= inst.time_windows[row["node"], 1] + 1e-9
 
 
-def test_stochastic_service_with_a_closing_depot_is_out_of_scope():
+def test_stochastic_service_with_a_closing_depot_needs_an_overtime_weight():
     inst = errico_instance(0)
     enforced = {**ERRICO, "constraints": {"time_windows": {"mode": "hard"}}}
-    with pytest.raises(NotInScopeError, match="depot closing time"):
+    with pytest.raises(ConfigError, match="`overtime` weight"):
         fg.make(load_spec(enforced), instance=inst).reset(seed=0)
 
 

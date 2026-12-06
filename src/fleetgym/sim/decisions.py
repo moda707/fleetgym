@@ -46,10 +46,14 @@ class EndRoute:
 
 @dataclass(frozen=True)
 class RecourseChoice:
-    """Resolve the capacity failure of ``vehicle`` at a recourse epoch."""
+    """Resolve the failure of ``vehicle`` at a recourse epoch.
+
+    Capacity failures: ``return_to_depot`` or ``outsource``. Time-window failures: ``skip``,
+    ``serve_late`` or ``outsource``.
+    """
 
     vehicle: int
-    action: Literal["return_to_depot", "outsource"]
+    action: Literal["return_to_depot", "outsource", "split", "skip", "serve_late"]
 
 
 @dataclass(frozen=True)

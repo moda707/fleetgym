@@ -252,6 +252,40 @@ class ProblemSpec(FrozenModel):
         return {k: u for k, u in self.uncertainty.items() if u.scope == "global"}
 
     @model_validator(mode="after")
+    def _recourse_rules_fit_their_failures(self) -> ProblemSpec:
+        allowed = {
+            "time_window_failure": {"skip", "serve_late", "outsource", "agent_decides"},
+            "capacity_failure": None,  # any rule but the time-window ones
+        }
+        for failure, rule in self.recourse.rules.items():
+            names = allowed.get(failure)
+            if failure == "capacity_failure" and rule.name in ("skip", "serve_late"):
+                raise ValueError(
+                    f"recourse.capacity_failure: {rule.name!r} is a time-window rule; use "
+                    "return_to_depot, outsource, split or agent_decides"
+                )
+            if names is not None and rule.name not in names:
+                raise ValueError(
+                    f"recourse.{failure}: use skip, serve_late, outsource or agent_decides, not "
+                    f"{rule.name!r}"
+                )
+            options = getattr(rule.params, "options", None)
+            if failure == "time_window_failure" and options is not None:
+                bad = set(options) - {"skip", "serve_late", "outsource"}
+                taking = set(options) & {"serve_late", "outsource"}
+                if bad or len(taking) > 1 or "options" not in rule.params.model_fields_set:
+                    raise ValueError(
+                        f"recourse.{failure}.options: give `skip` and at most one of "
+                        "`serve_late` and `outsource` (the depot action skips, the customer's "
+                        "action takes the other)"
+                    )
+            if failure == "capacity_failure" and set(options or ()) & {"skip", "serve_late"}:
+                raise ValueError(
+                    f"recourse.{failure}.options: `skip` and `serve_late` are time-window options"
+                )
+        return self
+
+    @model_validator(mode="after")
     def _source_references(self) -> ProblemSpec:
         check_source_references(self.uncertainty)
         return self

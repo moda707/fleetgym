@@ -293,6 +293,14 @@ class Simulator:
             self.recourse = RECOURSE_CLASSES.get(rule.name)(
                 problem, rule.params, "recourse.capacity_failure"
             )
+        #: The rule for a vehicle that arrives after a hard window closes (M22a, ADR 0038).
+        self.tw_recourse: RecourseRule | None = None
+        if "time_window_failure" in spec.recourse.rules:
+            rule = spec.recourse.rules["time_window_failure"]
+            self.tw_recourse = RECOURSE_CLASSES.get(rule.name)(
+                problem, rule.params, "recourse.time_window_failure"
+            )
+        self._check_time_recourse(spec.constraints.items.get("time_windows"))
         self.reward_service = "served_demand" in spec.objective.components()
         self.scenario = scenario
         self._truth, self._forecasts = self._values(scenario)
@@ -348,34 +356,6 @@ class Simulator:
                 source=spec.source,
                 key_path="recourse",
             )
-        rule_spec = spec.recourse.rules.get("capacity_failure")
-        rule_cls = RECOURSE_CLASSES.get(rule_spec.name) if rule_spec is not None else None
-        safe_with_limits = rule_cls is not None and rule_cls.no_forced_travel and tw is None
-        if spec.recourse.rules and (tw is not None or hard_time) and not safe_with_limits:
-            raise NotInScopeError(
-                "recourse combined with time windows, route duration or shift limits is on the "
-                "recourse backlog (docs/recourse.md); only rules that never force travel (split) "
-                "work with route duration and shift limits"
-            )
-        windows = self.problem.instance.time_windows
-        depot_closes = (
-            tw is not None
-            and tw.model_dump()["mode"] != "soft"
-            and tw.model_dump()["depot"] == "enforce"
-            and windows is not None
-            and bool(np.isfinite(windows[0, 1]))
-        )
-        if (
-            "service_time" in spec.uncertainty
-            and spec.uncertainty["service_time"].revealed not in AT_START
-            and (depot_closes or _hard_duration(spec) or self.problem.shift is not None)
-        ):
-            # Hard customer windows are fine: the next stop is chosen after a service ends, so a
-            # customer that can no longer be reached in time is masked and ends unserved.
-            raise NotInScopeError(
-                "stochastic service times with a depot closing time, a hard route duration or a "
-                "shift limit need time-window recourse (docs/recourse.md backlog)"
-            )
         if "travel_time" in spec.uncertainty:
             self._check_travel_time(hard_time)
         if tw is not None and tw.model_dump()["depot"] == "ignore" and spec.dynamics is not None:
@@ -413,6 +393,76 @@ class Simulator:
             raise NotInScopeError(
                 "vehicle fixed costs arrive with heterogeneous fleets (after v0.1)"
             )
+
+    def _check_time_recourse(self, tw: Any) -> None:
+        """What realized times can break, and what the spec must say about it (ADR 0038).
+
+        A vehicle can arrive after a hard window closes when travel times are random or a
+        capacity recourse forces a trip (a come-back); it can return after a hard limit (the
+        depot's closing time, a hard duration, the shift end) when service or travel times are
+        random or a trip is forced. The first needs `recourse.time_window_failure`, the second an
+        `overtime` weight (the excess is charged).
+        """
+        spec = self.problem.spec
+        local = spec.local_uncertainty
+        random_times = "travel_time" in local or (
+            "service_time" in local and local["service_time"].revealed not in AT_START
+        )
+        forced = self.recourse is not None and not type(self.recourse).no_forced_travel
+        windows = self.problem.instance.time_windows
+        self.tw_hard = tw is not None and tw.model_dump()["mode"] != "soft" and windows is not None
+        depot_closes = (
+            self.tw_hard
+            and tw is not None
+            and tw.model_dump()["depot"] == "enforce"
+            and windows is not None
+            and bool(np.isfinite(windows[0, 1]))
+        )
+        limits = depot_closes or _hard_duration(spec) or self.problem.shift is not None
+        #: Realized times can bring a vehicle back after a hard limit (charged as overtime).
+        self.late_returns = (random_times or forced) and bool(limits)
+        components = set(spec.objective.components())
+        if self.late_returns and "overtime" not in components:
+            raise ConfigError(
+                "realized times can bring a vehicle back after the depot closes, the route's "
+                "duration limit or the shift end; give the objective an `overtime` weight (the "
+                "excess is charged)",
+                source=spec.source,
+                key_path="objective",
+            )
+        windows_missable = self.tw_hard and ("travel_time" in local or forced)
+        if windows_missable and self.tw_recourse is None:
+            raise ConfigError(
+                "with random travel times or forced trips a vehicle can arrive after a hard "
+                "window closes; say what happens in `recourse.time_window_failure` (skip, "
+                "serve_late, outsource or agent_decides)",
+                source=spec.source,
+                key_path="recourse",
+            )
+        if self.tw_recourse is None:
+            return
+        if not self.tw_hard:
+            raise ConfigError(
+                "`recourse.time_window_failure` needs hard time windows "
+                "(`time_windows.mode: hard`)",
+                source=spec.source,
+                key_path="recourse.time_window_failure",
+            )
+        name = self.tw_recourse.name
+        options = set(getattr(self.tw_recourse.params, "options", ()) or ())
+        needs = {
+            "unserved": name == "skip" or "skip" in options,
+            "lateness": name == "serve_late" or "serve_late" in options,
+            "outsourcing": name == "outsource" or "outsource" in options,
+        }
+        for component, needed in needs.items():
+            if needed and component not in components:
+                raise ConfigError(
+                    f"`recourse.time_window_failure` can charge `{component}`; give the objective "
+                    f"a `{component}` weight",
+                    source=spec.source,
+                    key_path="objective",
+                )
 
     def _breaks(self, tw_params: dict[str, Any], waiting: bool) -> tuple[tuple[float, float], ...]:
         """The service breaks of the instance, when the time windows use them (M21)."""
@@ -467,11 +517,8 @@ class Simulator:
                 source=spec.source,
                 key_path="network.time_rounding",
             )
-        if hard_time or spec.dynamics is not None or spec.recourse.rules:
-            raise NotInScopeError(
-                "stochastic travel times work with soft time limits only, without dynamic "
-                "requests or recourse, in this version (proposal 0002)"
-            )
+        if spec.dynamics is not None:
+            raise NotInScopeError("stochastic travel times with dynamic requests (M22b)")
 
     def _values(
         self, scenario: Scenario | None
@@ -738,8 +785,8 @@ class Simulator:
         mask = np.zeros(n, dtype=bool)
         if v.awaiting_recourse is not None:
             options = self.recourse_options(vehicle)
-            mask[DEPOT] = "return_to_depot" in options
-            mask[v.awaiting_recourse] = "outsource" in options
+            mask[DEPOT] = self.recourse_choice(vehicle, depot=True) in options
+            mask[v.awaiting_recourse] = self.recourse_choice(vehicle, depot=False) in options
             return mask
         candidates = np.flatnonzero(self.state.pending_mask()).astype(np.int64)
         if self.assign_mode:  # only the assigned vehicle may serve a request
@@ -784,9 +831,26 @@ class Simulator:
 
     def recourse_options(self, vehicle: int) -> tuple[RecourseAction, ...]:
         """Recourse actions allowed for ``vehicle`` at its recourse epoch."""
-        if self.state.vehicles[vehicle].awaiting_recourse is None or self.recourse is None:
+        v = self.state.vehicles[vehicle]
+        rule = self.tw_recourse if v.awaiting_failure == "time_window" else self.recourse
+        if v.awaiting_recourse is None or rule is None:
             return ()
-        return self.recourse.options()
+        return rule.options()
+
+    def recourse_choice(self, vehicle: int, *, depot: bool) -> RecourseAction:
+        """The option an action takes at ``vehicle``'s recourse epoch.
+
+        The depot action restocks (capacity failure) or skips the customer (time-window
+        failure); the customer's action outsources (capacity) or takes the rule's other option,
+        ``serve_late`` or ``outsource`` (time window).
+        """
+        v = self.state.vehicles[vehicle]
+        if v.awaiting_failure != "time_window":
+            return "return_to_depot" if depot else "outsource"
+        if depot:
+            return "skip"
+        options = self.recourse_options(vehicle)
+        return "outsource" if "outsource" in options else "serve_late"
 
     def apply(self, decision: Decision) -> Transition:
         """Apply a decision for the vehicle of the current epoch and run to the next epoch.
@@ -948,8 +1012,16 @@ class Simulator:
                     f"{', '.join(self.recourse_options(vehicle))})"
                 )
             node = v.awaiting_recourse
+            failure = v.awaiting_failure
             v.awaiting_recourse = None
-            self._resolve(v, node, decision.action)
+            v.awaiting_failure = None
+            if failure == "time_window":
+                start = v.late_start
+                v.late_start = None
+                assert start is not None
+                self._resolve_window(v, node, decision.action, start)
+            else:
+                self._resolve(v, node, decision.action)
         elif isinstance(decision, RecourseChoice):
             raise InfeasibleActionError(f"vehicle {vehicle} has no capacity failure to resolve")
         elif isinstance(decision, Wait):
@@ -1132,6 +1204,7 @@ class Simulator:
 
     def _end_route(self, v: VehicleState, time: float) -> None:
         assert v.route_start is not None
+        self._late_return(v, time)
         self.log.append(
             "route_end", time=time, vehicle=v.index, node=DEPOT, value=time - v.route_start
         )
@@ -1207,9 +1280,12 @@ class Simulator:
             self._reveal(event.node, Revelation.ON_ARRIVAL, v.index, event.time)
             nodes = np.array([event.node], dtype=np.int64)
             start = float(self._info.service_start(nodes, np.array([event.time]))[0])
-            self._charge(event.time, "waiting", start - event.time, v.index)
-            v.status = VehicleStatus.SERVING
-            state.queue.push(start, EventKind.SERVICE_START, v.index, event.node)
+            if self._window_closed(event.node, start):
+                self._window_missed(v, event.node, event.time, start)
+            else:
+                self._charge(event.time, "waiting", start - event.time, v.index)
+                v.status = VehicleStatus.SERVING
+                state.queue.push(start, EventKind.SERVICE_START, v.index, event.node)
         elif event.kind == EventKind.SERVICE_START:
             self._service_start(v, event.node, event.time)
         elif event.kind == EventKind.SERVICE_END:
@@ -1381,6 +1457,95 @@ class Simulator:
             state.service_start[node] = v.time
             state.served_by[node] = v.index
         self._complete(v, node)
+
+    def _window_closed(self, node: int, start: float) -> bool:
+        """A hard window that service at ``node`` would start after (``tw_hard`` only)."""
+        if not self.tw_hard or node == DEPOT or self.tw_recourse is None:
+            return False
+        windows = self.problem.instance.time_windows
+        assert windows is not None
+        close = float(windows[node, 1])
+        return start > close + _TOL * max(1.0, abs(close))
+
+    def _window_missed(self, v: VehicleState, node: int, arrival: float, start: float) -> None:
+        """``v`` arrived at ``node`` after its hard window closed: apply the rule (ADR 0038)."""
+        assert self.tw_recourse is not None
+        v.time = arrival
+        remaining = float(self.state.remaining_demand[node])
+        free = v.capacity - v.load if self.capacity_on else float("inf")
+        failure = CapacityFailure(v.index, node, arrival, remaining, free, v.capacity)
+        action = self.tw_recourse.on_failure(failure, self._info)
+        if action is None:  # the policy chooses at a recourse epoch
+            v.status = VehicleStatus.IDLE
+            v.awaiting_recourse = node
+            v.awaiting_failure = "time_window"
+            v.late_start = start
+            return
+        self._resolve_window(v, node, action, start)
+
+    def _resolve_window(
+        self, v: VehicleState, node: int, action: RecourseAction, start: float
+    ) -> None:
+        state = self.state
+        windows = self.problem.instance.time_windows
+        assert windows is not None
+        assert self.tw_recourse is not None
+        late = start - float(windows[node, 1])
+        self.log.append(
+            "window_missed", time=v.time, vehicle=v.index, node=node, value=late, component=action
+        )
+        if action == "skip":  # the customer is lost for the day
+            state.request_status[node] = RequestStatus.UNSERVED
+            self.log.append("unserved", time=v.time, node=node)
+            self._charge(v.time, "unserved", 1.0, v.index, node)
+            v.status = VehicleStatus.IDLE
+            return
+        if action == "serve_late":
+            self._charge(v.time, "lateness", late, v.index, node)
+            self._charge(v.time, "waiting", start - v.time, v.index)
+            v.status = VehicleStatus.SERVING
+            state.queue.push(start, EventKind.SERVICE_START, v.index, node)
+            return
+        remaining = float(state.remaining_demand[node])
+        cost = self.tw_recourse.outsourcing_cost(node, remaining)
+        self.log.append(
+            "outsource",
+            time=v.time,
+            vehicle=v.index,
+            node=node,
+            quantity=remaining,
+            amount=cost,
+            component="time_window",
+        )
+        self._charge(v.time, "outsourcing", cost, v.index, node)
+        state.outsourced[node] += remaining
+        state.remaining_demand[node] = 0.0
+        if np.isnan(state.service_start[node]):
+            state.service_start[node] = v.time
+            state.served_by[node] = v.index
+        self._complete(v, node)
+
+    def _late_return(self, v: VehicleState, time: float) -> None:
+        """Realized times brought ``v`` back after a hard limit: log and charge the excess."""
+        if not self.late_returns:
+            return
+        assert v.route_start is not None
+        spec = self.problem.spec
+        excess = [0.0]
+        windows = self.problem.instance.time_windows
+        tw = spec.constraints.items.get("time_windows")
+        if self.tw_hard and tw is not None and tw.model_dump()["depot"] == "enforce":
+            assert windows is not None
+            excess.append(time - float(windows[DEPOT, 1]))
+        if _hard_duration(spec):
+            limit = float(self.problem.value("constraints.route_duration.max"))
+            excess.append(time - v.route_start - limit)
+        if self.problem.shift is not None:
+            excess.append(time - self.problem.shift[1])
+        over = max(excess)
+        if over > _TOL * max(1.0, abs(time)):
+            self.log.append("late_return", time=time, vehicle=v.index, node=DEPOT, value=over)
+            self._charge(time, "overtime", over, v.index)
 
     def _restock(self, v: VehicleState) -> None:
         v.restocking = False

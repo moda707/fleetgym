@@ -380,7 +380,7 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 
 - **`capacity_failure`**: Demand revealed at a customer exceeds the remaining load
 - **`energy_failure`** (reserved: not implemented in this version): Battery shortfall (EV module)
-- **`time_window_failure`** (reserved: not implemented in this version): Arrival after a hard time window closes
+- **`time_window_failure`**: A vehicle arrives after a hard time window closes (random times or forced trips): rules skip, serve_late, outsource, agent_decides
 
 (catalogue-recourse-rules)=
 ### Recourse rules
@@ -388,7 +388,7 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 - **`agent_decides`**: The policy chooses at a recourse decision epoch
   - `per_customer`: number >= 0 or `from_instance` or `{from_instance: <field>}`; default `0.0`. Fixed cost per outsourced customer (a number, or read from the instance).
   - `per_unit`: number >= 0 or `from_instance` or `{from_instance: <field>}`; default `0.0`. Cost per unit of demand outsourced (a number, or read from the instance).
-  - `options`: list of `return_to_depot` \| `outsource`; default `('return_to_depot', 'outsource')`. What the policy may choose: ``return_to_depot`` (restock and come back) and/or ``outsource`` (priced like the ``outsource`` rule).
+  - `options`: list of `return_to_depot` \| `outsource` \| `skip` \| `serve_late`; default `('return_to_depot', 'outsource')`. What the policy may choose. Capacity failures: ``return_to_depot`` (restock and come back) and/or ``outsource`` (priced like the ``outsource`` rule). Time-window failures: ``skip`` and one of ``serve_late`` and ``outsource`` (the depot action skips, the customer's action takes the other option).
   - `partial_service`: true/false; default `True`. Serve what fits before the recourse epoch.
 - **`outsource`**: Outsource the demand that does not fit
   - `per_customer`: number >= 0 or `from_instance` or `{from_instance: <field>}`; default `0.0`. Fixed cost per outsourced customer (a number, or read from the instance).
@@ -397,6 +397,8 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 - **`return_to_depot`**: Restock at the depot and come back
   - `partial_service`: true/false; default `True`. ``True``: serve what fits, restock at the depot, come back and finish. ``False``: restock first, then come back and serve (demand above capacity still needs several trips).
   - `on_exact_depletion`: `continue` \| `restock`; default `continue`. ``continue``: a vehicle emptied exactly by a customer continues, and fails at the next customer with positive demand. ``restock``: it restocks at the depot right away (when customers are still pending) and decides its next customer from there.
+- **`serve_late`**: Time window missed: serve anyway, the lateness is charged
+- **`skip`**: Time window missed: leave the customer unserved
 - **`split`**: Serve what fits; the rest stays open for any vehicle
 
 (catalogue-request-rules)=

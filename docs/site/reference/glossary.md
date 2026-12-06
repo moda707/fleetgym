@@ -28,6 +28,8 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | Commitment (next stop, vehicle, route) | `decisions.commitment: next_stop \| vehicle \| route` |
 | Insertion heuristic, cheapest insertion | routing rule `cheapest_insertion` (`routing: {decide: insertion, by: {rule: cheapest_insertion}}`) |
 | Recourse, route failure | `recourse: {capacity_failure: ...}` |
+| Missed time window, skipped customer, failure to serve in time | `recourse.time_window_failure` (`skip`, `serve_late`, `outsource`, `agent_decides`) |
+| Route ends late, overtime from random times | a `late_return`, charged as `overtime` |
 | Restock / return to the depot and come back | `remainder: come_back` |
 | Split delivery | `remainder: open` |
 | Outsourcing, third-party delivery | `remainder: outsource` (recourse) or the `outsourcing` constraint (requests) |

@@ -14,7 +14,7 @@ import pytest
 import fleetgym as fg
 from fleetgym.data import Instance
 from fleetgym.envs.env import FleetGymEnv
-from fleetgym.errors import InfeasibleActionError, NotInScopeError
+from fleetgym.errors import ConfigError, InfeasibleActionError, NotInScopeError
 from fleetgym.eventlog import EventLog
 from fleetgym.spec import load_spec
 from fleetgym.testing.non_anticipativity import check_non_anticipativity
@@ -161,11 +161,11 @@ def test_a_partly_served_customer_can_end_unserved():
     assert env.simulator.state.total_costs["served_demand"] == pytest.approx(4.0)
 
 
-def test_rules_that_force_travel_still_reject_duration_limits():
+def test_rules_that_force_travel_need_an_overtime_weight_with_duration_limits():
     raw = spec().to_dict()
     raw["recourse"] = {"capacity_failure": "return_to_depot"}
     raw["constraints"] = {"capacity": {}, "route_duration": {"max": 9.0}}
-    with pytest.raises(NotInScopeError, match="only rules that never force travel"):
+    with pytest.raises(ConfigError, match="`overtime` weight"):
         FleetGymEnv(load_spec(raw), instance=LINE).reset(seed=0)
 
 

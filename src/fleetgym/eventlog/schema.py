@@ -31,6 +31,14 @@ Event kinds and the columns they use
     ``vehicle``, ``node``, ``time``, ``quantity`` (demand still to deliver), ``load``,
     ``component`` (the resolution: ``return_to_depot`` or ``outsource``): a capacity failure and
     how it was resolved.
+``window_missed``
+    ``vehicle``, ``node``, ``time`` (arrival), ``value`` (the service start minus the window's
+    close), ``component`` (the resolution: ``skip``, ``serve_late`` or ``outsource``): a vehicle
+    arrived after a hard window closed (``recourse.time_window_failure``, ADR 0038).
+``late_return``
+    ``vehicle``, ``time``, ``value`` (the excess over the tightest hard limit: the depot's closing
+    time, the route's duration limit or the shift end): realized times brought the vehicle back
+    late; the excess is charged as ``overtime``.
 ``restock``
     ``vehicle``, ``node`` (the depot), ``time``: the vehicle is emptied (load 0) without ending its
     route.
@@ -103,6 +111,8 @@ EVENT_KINDS = (
     "unserved",
     "reveal",
     "failure",
+    "window_missed",
+    "late_return",
     "restock",
     "outsource",
     "request",

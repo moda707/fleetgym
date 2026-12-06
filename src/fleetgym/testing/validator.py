@@ -141,6 +141,8 @@ class _Vehicle:
     """On a trip to the depot that reloads (``fleet.multi_trip``): a ``restock`` must follow."""
     reload_due: float = 0.0
     """Reload time owed before the next departure from the depot."""
+    late_value: float | None = None
+    """The excess a ``late_return`` row reported for this vehicle's route (ADR 0038)."""
 
 
 def _distances(spec: ProblemSpec, instance: Instance) -> NDArray[np.float64]:
@@ -387,10 +389,32 @@ def validate(
         rule == "return_to_depot" and rule_params.get("on_exact_depletion") == "restock"
     ) or (rule is not None and not builtin)
 
-    def outsourcing_cost(node: int, quantity: float) -> float:
-        per_customer = _at(problem.value("recourse.capacity_failure.per_customer"), node)
-        per_unit = _at(problem.value("recourse.capacity_failure.per_unit"), node)
+    def outsourcing_cost(node: int, quantity: float, failure: str = "capacity_failure") -> float:
+        per_customer = _at(problem.value(f"recourse.{failure}.per_customer"), node)
+        per_unit = _at(problem.value(f"recourse.{failure}.per_unit"), node)
         return per_customer + per_unit * quantity
+
+    # Time-window failures and late returns (ADR 0038), read from the spec independently.
+    tw_rule_spec = spec.recourse.rules.get("time_window_failure")
+    tw_rule = tw_rule_spec.name if tw_rule_spec is not None else None
+    tw_allowed: set[str] = (
+        set(tw_rule_spec.params.model_dump().get("options", ()))
+        if tw_rule == "agent_decides" and tw_rule_spec is not None
+        else {tw_rule}
+        if tw_rule is not None
+        else set()
+    )
+    local_sources = spec.local_uncertainty
+    random_times = "travel_time" in local_sources or (
+        "service_time" in local_sources
+        and str(local_sources["service_time"].revealed) not in ("a_priori", "on_request")
+    )
+    forced_trips = rule == "return_to_depot" or (
+        rule == "agent_decides" and "return_to_depot" in allowed_actions
+    )
+    late_returns = random_times or forced_trips
+    late_ok: set[int] = set()  # customers served late after a missed window (serve_late)
+    skipped: set[int] = set()  # customers skipped after a missed window (reported unserved)
 
     vehicles: dict[int, _Vehicle] = {}
     remaining = demands.copy()
@@ -643,6 +667,8 @@ def validate(
             if v is None:
                 continue
             node, time = row["node"], row["time"]
+            if node in skipped:
+                fail("recourse", f"service at {node}, which was skipped", row, node=node)
             if v.service is None or v.service[0] != node:
                 fail("service", f"service at {node} without arriving there", row, node=node)
                 continue
@@ -696,7 +722,7 @@ def validate(
                 late = time - float(tw[node, 1])
                 if tw_soft:
                     charge("lateness", max(0.0, late))
-                elif late > tol * max(1.0, abs(time)) and not overtime_day:
+                elif late > tol * max(1.0, abs(time)) and not overtime_day and node not in late_ok:
                     fail(
                         "time_window",
                         f"service at {node} starts {late} after its window",
@@ -725,6 +751,40 @@ def validate(
             if remaining[node] <= tol:
                 remaining[node] = 0.0
                 complete(node, row["vehicle"], v)
+        elif kind == "window_missed":
+            v = vehicle_of(row)
+            if v is None:
+                continue
+            node, action = row["node"], row.get("component")
+            if tw_rule is None or tw is None:
+                fail("recourse", "a missed window without `time_window_failure`", row, node=node)
+                continue
+            if v.service is None or v.service[0] != node or v.serving or v.arrival is None:
+                fail("recourse", f"missed window at {node} where the vehicle is not", row)
+                continue
+            start, close = v.service[1], float(tw[node, 1])
+            if start <= close + tol * max(1.0, abs(close)):
+                fail("recourse", f"the window at {node} was not missed", row, node=node)
+            if not _close(row.get("value", math.nan), start - close, tol):
+                fail("recourse", f"missed window at {node} logs {row.get('value')}", row)
+            if action not in tw_allowed:
+                fail("recourse", f"{action!r} is not allowed for rule {tw_rule!r}", row)
+            if action == "serve_late":
+                charge("lateness", start - close)
+                late_ok.add(node)
+            else:  # the vehicle does not stay: no waiting, no service
+                charge("waiting", -(start - v.arrival))
+                v.service = None
+                v.free_at = row["time"]
+                if action == "skip":
+                    skipped.add(node)
+        elif kind == "late_return":
+            v = vehicle_of(row)
+            if v is None:
+                continue
+            if not late_returns:
+                fail("late_return", "a late return without random times or forced trips", row)
+            v.late_value = float(row.get("value", math.nan))
         elif kind == "failure":
             v = vehicle_of(row)
             if v is None:
@@ -880,10 +940,14 @@ def validate(
                     row,
                     node=node,
                 )
-            if "outsource" not in allowed_actions:
+            window = row.get("component") == "time_window"
+            if window and "outsource" not in tw_allowed:
+                fail("recourse", f"rule {tw_rule!r} cannot outsource", row, node=node)
+            elif not window and "outsource" not in allowed_actions:
                 fail("recourse", f"rule {rule!r} cannot outsource", row, node=node)
             else:
-                amount = outsourcing_cost(node, quantity)
+                failure = "time_window_failure" if window else "capacity_failure"
+                amount = outsourcing_cost(node, quantity, failure)
                 if not _close(row.get("amount", math.nan), amount, tol):
                     fail("outsource", f"logged cost {row.get('amount')}, expected {amount}", row)
                 charge("outsourcing", amount)
@@ -941,16 +1005,38 @@ def validate(
             duration = time - (v.route_start or 0.0)
             if not _close(row.get("value", math.nan), duration, tol):
                 fail("duration", f"logged duration {row.get('value')}, recomputed {duration}", row)
+            depot_window = tw_params is not None and tw_params.model_dump()["depot"] == "enforce"
+            if late_returns and not overtime_day:
+                # Realized times may bring the vehicle back late: the excess over the tightest
+                # hard limit is charged as overtime (ADR 0038).
+                excess = [0.0]
+                if duration_max is not None and not duration_soft:
+                    excess.append(duration - duration_max)
+                if tw_on and not tw_soft and depot_window:
+                    assert tw is not None
+                    excess.append(time - float(tw[DEPOT, 1]))
+                if shift_end is not None:
+                    excess.append(time - shift_end)
+                over = max(excess)
+                if over > tol * max(1.0, abs(time)):
+                    if v.late_value is None or not _close(v.late_value, over, tol):
+                        fail("late_return", f"vehicle {index} returns {over} late", row)
+                    charge("overtime", over)
+                elif v.late_value is not None:
+                    fail("late_return", f"vehicle {index} logs a late return in time", row)
             if duration_max is not None and duration_soft:
                 charge("overtime", max(0.0, duration - duration_max))
-            elif duration_max is not None and duration > duration_max * (1 + tol):
+            elif (
+                duration_max is not None
+                and duration > duration_max * (1 + tol)
+                and not late_returns
+            ):
                 fail(
                     "route_duration",
                     f"route of vehicle {index} lasts {duration} > {duration_max}",
                     row,
                 )
-            depot_window = tw_params is not None and tw_params.model_dump()["depot"] == "enforce"
-            if tw_on and not tw_soft and not overtime_day and depot_window:
+            if tw_on and not tw_soft and not overtime_day and depot_window and not late_returns:
                 assert tw is not None
                 if time > float(tw[DEPOT, 1]) * (1 + tol):
                     fail(
@@ -958,7 +1044,7 @@ def validate(
                         f"vehicle {index} returns at {time} after the depot closes",
                         row,
                     )
-            if shift_end is not None and time > shift_end * (1 + tol):
+            if shift_end is not None and time > shift_end * (1 + tol) and not late_returns:
                 fail("shift", f"vehicle {index} returns at {time} after the shift ends", row)
             v.route_ended = True
         elif kind == "vehicle_retire":
@@ -970,7 +1056,8 @@ def validate(
             v.retired = True
         elif kind == "unserved":
             node = row["node"]
-            partly_served_ok = split and node not in completed and remaining[node] > tol
+            partly_served_ok = (split or node in skipped) and node not in completed
+            partly_served_ok = partly_served_ok and remaining[node] > tol
             if (node in started and not partly_served_ok) or node in unserved or not 0 < node < n:
                 fail("unserved", f"node {node} cannot be reported unserved", row, node=node)
             unserved.add(node)

@@ -73,7 +73,11 @@ class VehicleState:
     recourse_target
         Customer to come back to after restocking.
     awaiting_recourse
-        Customer whose capacity failure waits for the policy's recourse decision.
+        Customer whose failure waits for the policy's recourse decision.
+    awaiting_failure
+        The kind of that failure: ``capacity`` or ``time_window``.
+    late_start
+        At a time-window failure: when service would start if served late.
     plan
         Accepted customers still to visit after the current destination (planned routing).
     waiting
@@ -99,6 +103,8 @@ class VehicleState:
     restocking: bool = False
     recourse_target: int | None = None
     awaiting_recourse: int | None = None
+    awaiting_failure: str | None = None
+    late_start: float | None = None
     plan: list[int] = field(default_factory=list)
     waiting: bool = False
     reload_due: float = 0.0

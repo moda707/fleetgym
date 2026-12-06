@@ -1615,6 +1615,8 @@
                 "agent_decides",
                 "outsource",
                 "return_to_depot",
+                "serve_late",
+                "skip",
                 "split"
               ]
             },
@@ -1630,6 +1632,8 @@
                 "agent_decides",
                 "outsource",
                 "return_to_depot",
+                "serve_late",
+                "skip",
                 "split"
               ]
             },
@@ -1645,6 +1649,8 @@
                 "agent_decides",
                 "outsource",
                 "return_to_depot",
+                "serve_late",
+                "skip",
                 "split"
               ]
             },

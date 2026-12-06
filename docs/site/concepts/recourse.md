@@ -42,3 +42,17 @@ combination of these parameters.
 Write your own rule by subclassing `fleetgym.RecourseRule` (see
 {doc}`../guides/build-your-own-variant`). The design and the list of planned extensions are in
 [docs/recourse.md](https://github.com/moda707/fleetgym/blob/main/docs/recourse.md).
+
+## Time-window failures and late returns
+
+Random travel times, or a forced trip such as a restock and come-back, can make a vehicle arrive
+after a hard window closes (`time_window_failure`). The rule says what happens: `skip` (the
+customer is lost for the day: `unserved`), `serve_late` (served anyway: `lateness` = the service
+start minus the window's close), `outsource` (`per_customer + per_unit * quantity`:
+`outsourcing`) or `agent_decides` (a recourse epoch; the depot action skips, the customer's action
+takes the other option). The event log has a `window_missed` row for each failure.
+
+A vehicle that returns after the depot closes, after a hard duration limit or after the shift end
+because of realized times is not a choice: a `late_return` row records the excess over the
+tightest limit, charged as `overtime` (ADR 0038). Without random times or forced trips, the masks
+keep every route within its limits and neither can happen.

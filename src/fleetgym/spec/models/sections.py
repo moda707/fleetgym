@@ -1153,12 +1153,14 @@ class DecisionsSpec(FrozenModel):
 
 for _name, _description in (
     ("capacity_failure", "Demand revealed at a customer exceeds the remaining load"),
+    (
+        "time_window_failure",
+        "A vehicle arrives after a hard time window closes (random times or forced trips): "
+        "rules skip, serve_late, outsource, agent_decides",
+    ),
 ):
     FAILURE_TYPES.register(_name, PluginEntry(_NoParams, description=_description))
-for _name, _description in (
-    ("time_window_failure", "Arrival after a hard time window closes"),
-    ("energy_failure", "Battery shortfall (EV module)"),
-):
+for _name, _description in (("energy_failure", "Battery shortfall (EV module)"),):
     FAILURE_TYPES.register(_name, PluginEntry(_NoParams, reserved=True, description=_description))
 
 
@@ -1229,13 +1231,15 @@ class AgentDecidesParams(_OutsourceCosts):
     Attributes
     ----------
     options
-        What the policy may choose: ``return_to_depot`` (restock and come back) and/or
-        ``outsource`` (priced like the ``outsource`` rule).
+        What the policy may choose. Capacity failures: ``return_to_depot`` (restock and come back)
+        and/or ``outsource`` (priced like the ``outsource`` rule). Time-window failures: ``skip``
+        and one of ``serve_late`` and ``outsource`` (the depot action skips, the customer's action
+        takes the other option).
     partial_service
         Serve what fits before the recourse epoch.
     """
 
-    options: tuple[Literal["return_to_depot", "outsource"], ...] = Field(
+    options: tuple[Literal["return_to_depot", "outsource", "skip", "serve_late"], ...] = Field(
         default=("return_to_depot", "outsource"), min_length=1
     )
     partial_service: bool = True
@@ -1258,7 +1262,23 @@ class SplitParams(FrozenModel):
     """
 
 
+class SkipParams(FrozenModel):
+    """Time-window failure: the customer is left unserved (charged as ``unserved``).
+
+    The vehicle is free at the customer and chooses its next move.
+    """
+
+
+class ServeLateParams(FrozenModel):
+    """Time-window failure: the customer is served anyway, late.
+
+    The lateness (service start minus the window's close) is charged as ``lateness``.
+    """
+
+
 for _name, _model, _description in (
+    ("skip", SkipParams, "Time window missed: leave the customer unserved"),
+    ("serve_late", ServeLateParams, "Time window missed: serve anyway, the lateness is charged"),
     ("return_to_depot", ReturnToDepotParams, "Restock at the depot and come back"),
     ("outsource", OutsourceParams, "Outsource the demand that does not fit"),
     ("agent_decides", AgentDecidesParams, "The policy chooses at a recourse decision epoch"),

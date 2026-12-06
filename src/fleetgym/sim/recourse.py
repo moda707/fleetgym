@@ -41,11 +41,13 @@ __all__ = [
     "RecourseAction",
     "RecourseRule",
     "ReturnToDepot",
+    "ServeLate",
+    "Skip",
     "Split",
     "register_recourse",
 ]
 
-RecourseAction = Literal["return_to_depot", "outsource", "split"]
+RecourseAction = Literal["return_to_depot", "outsource", "split", "skip", "serve_late"]
 
 
 @dataclass(frozen=True)
@@ -208,6 +210,30 @@ class Split(RecourseRule):
     def on_failure(self, failure: CapacityFailure, info: InformationState) -> RecourseAction:
         """Always ``split``: the customer is pending again with the demand left."""
         return "split"
+
+
+@RECOURSE_CLASSES.register("skip")
+class Skip(RecourseRule):
+    """Time-window failure: leave the customer unserved."""
+
+    name = "skip"
+    no_forced_travel = True
+
+    def on_failure(self, failure: CapacityFailure, info: InformationState) -> RecourseAction:
+        """Always ``skip``."""
+        return "skip"
+
+
+@RECOURSE_CLASSES.register("serve_late")
+class ServeLate(RecourseRule):
+    """Time-window failure: serve anyway; the lateness is charged."""
+
+    name = "serve_late"
+    no_forced_travel = True
+
+    def on_failure(self, failure: CapacityFailure, info: InformationState) -> RecourseAction:
+        """Always ``serve_late``."""
+        return "serve_late"
 
 
 def register_recourse(

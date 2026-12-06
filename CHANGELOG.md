@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Time-window failures and late returns (M22a, ADR 0038): `recourse.time_window_failure` with
+  `skip`, `serve_late`, `outsource` or `agent_decides`; a late return after a hard limit is
+  charged as `overtime`. Random service or travel times now combine with hard windows, duration
+  limits and shifts, and capacity recourse with time limits.
 - Service breaks (M21, ADR 0037): the core global field `service_breaks` (a list of
   `[start, end)` intervals; schemas gain the `intervals` field type) and
   `time_windows: {breaks: from_instance}`: no service starts in a break; vehicles wait through it.

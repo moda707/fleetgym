@@ -74,12 +74,10 @@ class NextNode(ActionInterface):
         vehicle = _vehicle(epoch)
         v = sim.state.vehicles[vehicle]
         if epoch.kind == "recourse":
-            if node == DEPOT:
-                return RecourseChoice(vehicle, "return_to_depot")
-            if node == epoch.node:
-                return RecourseChoice(vehicle, "outsource")
+            if node in (DEPOT, epoch.node):
+                return RecourseChoice(vehicle, sim.recourse_choice(vehicle, depot=node == DEPOT))
             raise InfeasibleActionError(
-                f"at a recourse epoch the action is 0 (return to depot) or {epoch.node} (outsource)"
+                f"at a recourse epoch the action is 0 or {epoch.node} (the failing customer)"
             )
         if node == DEPOT and v.node == DEPOT:
             return EndRoute(vehicle)

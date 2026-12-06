@@ -574,6 +574,38 @@ objective: {distance: 1.0, outsourcing: 1.0}
 With `remainder: ask` the agent gets a `recourse` epoch at each failure (step 7): the depot (restock and
 come back) or the failing customer (outsource) are the allowed actions.
 
+### Missed time windows and late returns
+
+With random travel times (or a restock trip that makes the vehicle come back later) a vehicle can
+arrive after a hard window closes: a **time-window failure**. The mask decides with what is known,
+so a route that fits on expected times can miss a window when the realized times are longer. Say
+what happens under `recourse.time_window_failure`:
+
+| Your problem says | Write under `recourse` | Charged as |
+| --- | --- | --- |
+| The customer is lost for the day | `time_window_failure: skip` | `unserved` |
+| The customer is served anyway, late | `time_window_failure: serve_late` | `lateness` |
+| A third party serves the customer | `time_window_failure: {rule: outsource, per_customer: 30}` | `outsourcing` |
+| The policy chooses at the failure | `time_window_failure: {rule: agent_decides, options: [skip, serve_late]}` | as chosen |
+
+With `agent_decides` the policy gets a `recourse` epoch: the depot action skips, the customer's
+action takes the other option (`serve_late` or `outsource`, one of them).
+
+A vehicle that comes back after the depot closes, after its duration limit or after the shift
+end (random service or travel times, or a forced trip) cannot do otherwise: the excess is charged
+as `overtime`, so the objective needs an `overtime` weight.
+
+**Random travel times, hard windows; a missed customer is skipped:**
+
+```yaml
+# base: VRPTW-v1
+uncertainty:
+  travel_time: {dist: gamma_per_distance, shape: 1.0, scale: 1.0, revealed: on_arrival}
+recourse:
+  time_window_failure: skip
+objective: {lexicographic: null, distance: 1.0, vehicles: 100.0, unserved: 500.0, overtime: 5.0}
+```
+
 ## 7. Who decides what, and when?
 
 The **agent** is your policy (a learned one, a heuristic, a solver). Under `decisions` the spec

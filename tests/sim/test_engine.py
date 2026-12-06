@@ -246,8 +246,8 @@ def test_simulator_rejects_invalid_decisions():
                 "recourse": {"capacity_failure": "return_to_depot"},
                 "constraints": {"capacity": {}, "route_duration": {"max": 100}},
             },
-            NotInScopeError,
-            "recourse backlog",
+            ConfigError,
+            "`overtime` weight",
         ),
         (
             {
@@ -256,8 +256,8 @@ def test_simulator_rejects_invalid_decisions():
                 },
                 "constraints": {"capacity": {}, "route_duration": {"max": 100}},
             },
-            NotInScopeError,
-            "time-window recourse",
+            ConfigError,
+            "`overtime` weight",
         ),
         (
             {
