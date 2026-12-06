@@ -41,6 +41,7 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | Number of vehicles first, then distance | `objective: {lexicographic: [vehicles, distance]}` |
 | Maximize served demand / served requests | `served_demand` with a negative weight / `rejected` as a cost |
 | Myopic policy | a baseline that ignores the future, for example `fleetgym.baselines.NearestNeighbor` |
+| Initial routes, a plan given at the start of the day | instance node fields `plan_vehicle`, `plan_order` ({doc}`../concepts/instances`) |
 | Re-optimization | `fleetgym.baselines.pyvrp_reopt.PyVRPReoptimization` (extra `solvers`) |
 | Perfect information, hindsight bound | `fleetgym.baselines.PerfectInformation` |
 | Rollout | `fleetgym.baselines.Rollout` |

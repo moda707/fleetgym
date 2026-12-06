@@ -214,7 +214,13 @@ def episode_instance(base: Instance, scenario: Scenario) -> Instance:
         else None
     )
     sited = sites is not None and bool(np.all(sites >= 0))
-    per_node = sorted(k for k, v in base.extra.items() if not k.startswith("_") and np.ndim(v) > 0)
+    # Initial plans concern the customers known at the start; requests of the day are unplanned.
+    plan_fields = {"plan_vehicle": -1.0, "plan_order": 0.0}
+    per_node = sorted(
+        k
+        for k, v in base.extra.items()
+        if not k.startswith("_") and np.ndim(v) > 0 and k not in plan_fields
+    )
     if per_node and not sited:
         from fleetgym.errors import NotInScopeError
 
@@ -224,6 +230,12 @@ def episode_instance(base: Instance, scenario: Scenario) -> Instance:
             "`sample: rows` or `replay`)"
         )
     fields: dict[str, Any] = {}
+    static_slots = int(np.sum(release <= release[0]))
+    for key, empty in plan_fields.items():
+        if key in base.extra:
+            value = np.full(release.size, empty)
+            value[:static_slots] = np.asarray(base.extra[key], dtype=float)[:static_slots]
+            fields[key] = value
     matrix = None
     if sited:
         assert sites is not None

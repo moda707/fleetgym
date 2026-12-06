@@ -171,6 +171,19 @@ def _at(value: Any, node: int) -> float:
     return float(arr) if arr.ndim == 0 else float(arr[node])
 
 
+def _instance_plans(instance: Instance) -> list[list[int]]:
+    """The instance's initial plans (``plan_vehicle``, ``plan_order``), read independently."""
+    if "plan_vehicle" not in instance.extra or "plan_order" not in instance.extra:
+        return []
+    vehicle = np.asarray(instance.extra["plan_vehicle"], dtype=float)
+    order = np.asarray(instance.extra["plan_order"], dtype=float)
+    planned = [int(n) for n in np.flatnonzero(vehicle >= 0)]
+    plans: list[list[int]] = [[] for _ in range(int(vehicle.max()) + 1)] if planned else []
+    for node in sorted(planned, key=lambda n: (order[n], n)):
+        plans[int(vehicle[node])].append(node)
+    return plans
+
+
 def validate(
     log: EventLog | str | Path,
     spec: ProblemSpec,
@@ -235,6 +248,8 @@ def validate(
     planned = spec.decisions.interface in ("accept_reject", "assign", "plan_choice", "dispatch")
     route_bound = spec.decisions.commitment == "route"  # dispatched routes are driven as planned
     route_plan: dict[int, list[int]] = {}
+    first_plan: dict[int, list[int]] = {}  # each vehicle's first logged plan (instance plans)
+    first_done: set[int] = set()
     # The agent decides on requests and routes (ADR 0028, M18b): served requests must be accepted,
     # and an assigned request is served by its vehicle only.
     agent_requests = spec.decisions.interface.endswith("+next_node")
@@ -791,8 +806,14 @@ def validate(
             node, index = row.get("node"), row.get("vehicle", -1)
             if node is None:
                 route_plan[index] = []
+                if index in first_plan:
+                    first_done.add(index)
+                else:
+                    first_plan[index] = []
                 continue
             route_plan.setdefault(index, []).append(node)
+            if index not in first_done:
+                first_plan.setdefault(index, []).append(node)
             if node not in accepted or node in cancelled:
                 fail("plan", f"vehicle {index} plans {node}, which is not an accepted request", row)
             elif vehicle_bound and accepted[node] != index:
@@ -1016,6 +1037,14 @@ def validate(
     expected = -(sum(weights.get(c, 0.0) * a for c, a in costs.items()) + penalties)
     if not _close(rewards, expected, max(tol, 1e-9)):
         found.append(Violation("reward", f"sum of rewards {rewards}, expected {expected}"))
+    for v, route in enumerate(_instance_plans(instance)):
+        if route and first_plan.get(v) != route:
+            found.append(
+                Violation(
+                    "plan",
+                    f"vehicle {v} starts with plan {first_plan.get(v)}, the instance plans {route}",
+                )
+            )
     report.costs = costs
     report.logged_costs = logged
     report.episode_return = rewards

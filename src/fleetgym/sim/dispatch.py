@@ -46,6 +46,8 @@ _TOL = 1e-9
 class DispatchSimulator(PlannedRoutingSimulator):
     """Periodic dispatch epochs; dispatched requests leave on new, committed routes."""
 
+    supports_instance_plans = False
+
     def __init__(
         self,
         problem: BoundProblem,

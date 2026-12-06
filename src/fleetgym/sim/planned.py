@@ -39,7 +39,7 @@ from fleetgym.eventlog import EventLog
 from fleetgym.network.base import Network
 from fleetgym.plugins import PluginError
 from fleetgym.sim.decisions import Accept, Assign, Decision, OutsourceRequest, Reject, SetPlan
-from fleetgym.sim.engine import Epoch, Simulator, Transition
+from fleetgym.sim.engine import Epoch, Simulator, Transition, instance_plans
 from fleetgym.sim.events import Event, EventKind
 from fleetgym.sim.info_state import DEPOT
 from fleetgym.sim.plan_generators import PlanGenerator, make_plan_generator
@@ -83,6 +83,8 @@ class PlannedRoutingSimulator(Simulator):
     scenario
         The episode's scenario (release, cancellation and overflow times).
     """
+
+    supports_instance_plans = True
 
     option_constraints = frozenset({"outsourcing"})
 
@@ -233,6 +235,7 @@ class PlannedRoutingSimulator(Simulator):
                 queue.push(float(self.cancel[node]), EventKind.CANCELLATION, -1, node)
         for k, t in enumerate(self.overflow):
             queue.push(float(t), EventKind.OVERFLOW_ARRIVAL, -1, k)
+        self._start_instance_plans()
         if self.mandatory_initial:
             initial, self._decision_queue = self._decision_queue, []
             unfit = self._first_unfit(initial, self.rules)
@@ -258,6 +261,46 @@ class PlannedRoutingSimulator(Simulator):
                 accepted = self._accept(node, None, rules=rules)
                 assert accepted, "the dry run found an insertion"
         return self._advance()
+
+    def _start_instance_plans(self) -> None:
+        """Accept the customers the instance plans and start each vehicle on its plan (M19b).
+
+        The plans are checked like a submitted plan (`plan_feasible` from each vehicle's start);
+        an infeasible plan raises `InstanceError`. They are logged as ``accept`` and ``plan``
+        rows, which the validator checks against the instance.
+        """
+        plans = instance_plans(self.problem.instance)
+        if plans is None:
+            return
+        state = self.state
+        name = self.problem.instance.name
+        if len(plans) > len(state.vehicles):
+            raise InstanceError(
+                f"instance {name!r} plans vehicle {len(plans) - 1}; the fleet has "
+                f"{len(state.vehicles)} vehicles"
+            )
+        planned = {n for route in plans for n in route}
+        unknown = sorted(n for n in planned if state.request_status[n] != RequestStatus.PENDING)
+        if unknown:
+            raise InstanceError(f"instance {name!r} plans nodes {unknown} not known at the start")
+        for v, route in zip(state.vehicles, plans, strict=False):
+            if route and not plan_feasible(self.rules, self._anchor(v), route):
+                raise InstanceError(
+                    f"instance {name!r}: the plan {route} of vehicle {v.index} is infeasible"
+                )
+        self._decision_queue = [n for n in self._decision_queue if n not in planned]
+        now = state.time
+        for v, route in zip(state.vehicles, plans, strict=False):
+            for position, node in enumerate(route):
+                state.request_status[node] = RequestStatus.ASSIGNED
+                self.log.append(
+                    "accept", time=now, node=node, vehicle=v.index, value=0.0, action=position
+                )
+            if route:
+                v.plan = list(route)
+                self.log.append("plan", time=now, vehicle=v.index)
+                for position, node in enumerate(route):
+                    self.log.append("plan", time=now, vehicle=v.index, node=node, action=position)
 
     def accept_options(self, node: int) -> tuple[bool, bool]:
         """Whether request ``node`` can be accepted (a feasible insertion exists) and outsourced."""

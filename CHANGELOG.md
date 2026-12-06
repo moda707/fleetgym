@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Initial plans in instances (M19b): the core node fields `plan_vehicle` and `plan_order` start
+  each vehicle on its plan in planned settings (checked; `InstanceError` if infeasible), logged
+  as `plan` rows that the validator checks against the instance.
 - The request population (M19a, ADR 0030): requests at instance nodes
   (`request_class.location: {dist: nodes, weights: ...}`), whole customer records
   (`request_class: {sample: rows, filter: feasible, time_window: from_row | {width: ...}}`), batch

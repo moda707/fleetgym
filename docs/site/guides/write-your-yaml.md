@@ -810,6 +810,9 @@ decisions:
 objective: {distance: 1.0}
 ```
 
+Planned settings (7e to 7h, 7l) can start from routes given by the instance: the node fields
+`plan_vehicle` and `plan_order` ({doc}`../concepts/instances`).
+
 #### 7n. Plans from your own solver
 
 An operations research planner can submit a whole plan instead of an action:

@@ -334,6 +334,16 @@ CORE_SCHEMA = register_schema(
             "tw_open": {"unit": "time", "description": "Earliest service start"},
             "tw_close": {"unit": "time", "description": "Latest service start"},
             "deadline": {"unit": "time", "description": "Latest service start before lateness"},
+            "plan_vehicle": {
+                "type": "int",
+                "min": -1,
+                "description": "Vehicle of the node in the initial plan (-1: not planned)",
+            },
+            "plan_order": {
+                "type": "int",
+                "min": 0,
+                "description": "Position of the node in its vehicle's initial plan",
+            },
         },
         "arc": {
             "distance": {"min": 0, "unit": "distance", "description": "Explicit distance"},

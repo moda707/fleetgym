@@ -19,7 +19,7 @@ An instance follows a schema: typed fields at four levels.
 | Level | Shape | Core fields (`fleetgym/core/1`) |
 | --- | --- | --- |
 | `global` | one value | `max_route_duration`, `shift_start`, `shift_end`, `reload_time`, `cutoff`, `edge_weight_type` |
-| `node` | one value per node (depots first) | `kind`, `x`, `y`, `demand`, `service_time`, `tw_open`, `tw_close`, `deadline` |
+| `node` | one value per node (depots first) | `kind`, `x`, `y`, `demand`, `service_time`, `tw_open`, `tw_close`, `deadline`, `plan_vehicle`, `plan_order` |
 | `arc` | one value per pair of nodes | `distance`, `travel_time` |
 | `vehicle_type` | one row per type | `name`, `capacity`, `count`, `fixed_cost` |
 
@@ -53,6 +53,11 @@ One JSON document per instance (`fleetgym.data.write_instance`, `read_instance`)
 - `distributions` gives the distribution of each uncertain value (and, for dynamic requests, the
   arrival process `arrivals` and the request attributes `request.location`, `request.demand`, ...).
   A parameter that is a field name (`"center": "demand"`) refers to that field of the instance.
+- `plan_vehicle` and `plan_order` give initial plans: each customer's vehicle (-1: not planned)
+  and its position in that vehicle's route. With planned routes (`routing.decide: insertion` or
+  `plan_choice`) the planned customers are accepted at the start and each vehicle starts on its
+  plan; an infeasible plan raises `InstanceError`, and the validator checks the start against
+  the plan. Other settings raise `NotInScopeError`.
 - For `arrivals: {process: replay}`, `distributions.requests` is the day's table of requests, one
   entry per request in each column: `release` (release time) and `site` (a customer node), and
   optionally `demand`, `service_time`, `tw_open` and `tw_close` (else the site's own values):

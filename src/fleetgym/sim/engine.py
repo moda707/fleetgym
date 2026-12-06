@@ -68,7 +68,14 @@ import numpy as np
 from numpy.typing import NDArray
 
 from fleetgym.constraints.base import CONSTRAINT_CLASSES, Constraint
-from fleetgym.errors import ConfigError, FleetGymError, InfeasibleActionError, NotInScopeError
+from fleetgym.data.instance import Instance
+from fleetgym.errors import (
+    ConfigError,
+    FleetGymError,
+    InfeasibleActionError,
+    InstanceError,
+    NotInScopeError,
+)
 from fleetgym.eventlog import EventLog
 from fleetgym.network.base import Network
 from fleetgym.sim.costs import make_cost_components
@@ -104,6 +111,41 @@ def _hard_duration(spec: Any) -> bool:
     """True if the spec has a hard route-duration limit."""
     duration = spec.constraints.items.get("route_duration")
     return duration is not None and duration.model_dump()["mode"] == "hard"
+
+
+#: Node fields of an instance's initial plans (ADR 0029, M19b).
+PLAN_FIELDS = ("plan_vehicle", "plan_order")
+
+
+def instance_plans(instance: Instance) -> list[list[int]] | None:
+    """The instance's initial plan of each vehicle, ordered by ``plan_order`` (None: no plans).
+
+    ``plan_vehicle`` gives each node's vehicle (-1: not planned) and ``plan_order`` its position;
+    ties keep node order.
+
+    Raises
+    ------
+    InstanceError
+        If only one of the two fields is given, a depot is planned, or a vehicle index is negative
+        other than -1.
+    """
+    if "plan_vehicle" not in instance.extra and "plan_order" not in instance.extra:
+        return None
+    if "plan_vehicle" not in instance.extra or "plan_order" not in instance.extra:
+        raise InstanceError(f"instance {instance.name!r}: give `plan_vehicle` and `plan_order`")
+    vehicle = np.asarray(instance.extra["plan_vehicle"], dtype=float)
+    order = np.asarray(instance.extra["plan_order"], dtype=float)
+    if np.any((vehicle < 0) & (vehicle != -1)) or np.any(vehicle != np.round(vehicle)):
+        raise InstanceError(f"instance {instance.name!r}: `plan_vehicle` must be -1 or a vehicle")
+    if np.any(vehicle[: instance.n_depots] >= 0):
+        raise InstanceError(f"instance {instance.name!r}: depots cannot be in a plan")
+    planned = np.flatnonzero(vehicle >= 0)
+    if planned.size == 0:
+        return None
+    plans: list[list[int]] = [[] for _ in range(int(vehicle.max()) + 1)]
+    for node in sorted(planned, key=lambda n: (order[n], n)):
+        plans[int(vehicle[node])].append(int(node))
+    return plans
 
 
 class RecourseLoopError(FleetGymError):
@@ -175,6 +217,8 @@ class Simulator:
     """
 
     option_constraints: frozenset[str] = frozenset()
+    #: Whether the simulator starts from plans given by the instance (``plan_vehicle``).
+    supports_instance_plans: bool = False
 
     def __init__(
         self,
@@ -207,6 +251,11 @@ class Simulator:
         )
         if self.agent_requests:
             self._check_agent_requests()
+        if instance_plans(problem.instance) and not self.supports_instance_plans:
+            raise NotInScopeError(
+                "plans in the instance (`plan_vehicle`, `plan_order`) need planned routes "
+                "(`routing.decide: insertion` or `plan_choice`)"
+            )
         self._check_scope()
         self.mode: Literal["sequential", "on_event"] = (
             "sequential" if spec.decisions.epochs == "sequential" else "on_event"
