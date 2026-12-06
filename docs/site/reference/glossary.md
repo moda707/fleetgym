@@ -51,6 +51,6 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | Rollout | `fleetgym.baselines.Rollout` |
 | Common random numbers | fixed scenarios per seed: every policy sees the same realizations |
 
-Not in this version: pickup and delivery (dial-a-ride, meal delivery; decided at Gate 4),
+Not in this version: pickup and delivery (dial-a-ride, meal delivery; designed, planned for later),
 time-dependent travel times, electric vehicle routing with several customers, and VRP-SDO
 (selection plus routing). Using them raises `NotInScopeError` naming the feature.
