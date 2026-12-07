@@ -8,15 +8,20 @@ from fleetgym.spec.models import FrozenModel
 
 # 1. Loading: a decision before each trip
 def deliverable(info, node, time, parcels, seen=None):
-    """Whether some order of stops delivers ``parcels`` in their windows and returns in time."""
+    """Whether some order of stops delivers ``parcels`` in their windows and returns in time.
+
+    An exact search: fast for the loads of a van, slow for dozens of parcels with wide windows.
+    """
     travel, windows, service = info.travel_times, info.time_windows, info.service_times
     if not parcels:
         return time + travel[node, 0] <= windows[0, 1]
+    if any(time + travel[node, i] > windows[i, 1] for i in parcels):
+        return False  # too late for one of them, whatever the order
     seen = {} if seen is None else seen
     key = (node, parcels)
     if seen.get(key, np.inf) <= time:
         return False  # already failed from here, no later than now
-    for stop in parcels:
+    for stop in sorted(parcels, key=lambda i: windows[i, 1]):  # the most urgent first
         start = max(time + travel[node, stop], windows[stop, 0])
         if start <= windows[stop, 1] and deliverable(
             info, stop, start + service[stop], parcels - {stop}, seen
@@ -81,8 +86,8 @@ class Loading(fg.DecisionLayer):
         return nodes & allowed
 
     def allow_wait(self, state, info, vehicle):
-        """A loaded van leaves."""
-        return not on_board(state, info, vehicle)
+        """Only an empty van at the depot waits: a loaded van leaves, an empty one comes home."""
+        return info.vehicle(vehicle).node == 0 and not on_board(state, info, vehicle)
 
     def observe(self, state, info, vehicle):
         """1 for the parcels on this van, -1 for those on another."""

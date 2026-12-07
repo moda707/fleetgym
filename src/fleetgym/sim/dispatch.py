@@ -233,6 +233,7 @@ class DispatchSimulator(PlannedRoutingSimulator):
 
     def _release(self, node: int, time: float, *, initial: bool = False) -> None:
         self.state.request_status[node] = RequestStatus.PENDING
+        self.state.releases += 1
         self.log.append("request", time=time, node=node)
 
     def _process(self, event: Event) -> None:

@@ -289,7 +289,11 @@ def _draw(
         keep = table["release"] > start if after else table["release"] >= start
         times = table.pop("release")[keep]
         return times, {name: values[keep] for name, values in table.items()}
-    times = arrival_process(problem).sample(streams.generator("dynamics.arrivals"), start, end)
+    if start >= end:  # a fork after the cutoff: no more arrivals
+        times = np.zeros(0)
+    else:
+        rng = streams.generator("dynamics.arrivals")
+        times = arrival_process(problem).sample(rng, start, end)
     if after:
         times = times[times > start]
     sampler = request_sampler(problem)

@@ -14,6 +14,9 @@ All notable changes to this project are documented here. The format follows
   depot in the degree of dynamism.
 
 ### Fixed
+- The information state (`env.simulator.info`, what policies and plugins read) showed the windows, demands,
+  service times, distances and travel times of requests that had not arrived. They are NaN until they do. The
+  default observation and the built-in rules never used them: recorded episodes are unchanged.
 - `fleet.multi_trip: false` holds with requests of the day and agent routing (it was ignored).
 - Requests that arrive at the same moment are all known before a vehicle decides.
 - `NearestNeighbor`, `CheapestInsertion` and `PyVRPReoptimization` work when the agent decides requests

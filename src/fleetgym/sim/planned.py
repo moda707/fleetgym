@@ -122,18 +122,10 @@ class PlannedRoutingSimulator(Simulator):
             if "route_duration" in spec.constraints
             else None
         )
-        self.rules = RouteRules(
-            distances=self._info.distances,
-            travel_times=self._info.travel_times,
-            demands=self._truth["demand"],
-            service_times=self._truth["service_time"],
-            time_windows=instance.time_windows if tw is not None else None,
-            hard_windows=tw is not None and tw.model_dump()["mode"] != "soft",
-            capacity_on=self.capacity_on,
-            max_duration=duration,
-            shift_end=self.shift_end,
-            breaks=self.timing.breaks,
-        )
+        self._rules: tuple[tuple[int, int], RouteRules] | None = None
+        self._max_duration = duration
+        self._use_windows = tw is not None
+        self._hard_windows = tw is not None and tw.model_dump()["mode"] != "soft"
         rule = spec.decisions.routing_rule
         self.routing_rule: RoutingRule | None = (
             make_routing_rule(rule) if rule is not None else None
@@ -164,6 +156,28 @@ class PlannedRoutingSimulator(Simulator):
             spec.dynamics is not None and spec.dynamics.initial_infeasible == "serve_all"
         )
         self.initial_overtime = False  # mandatory requests exceed the time limits: no accepts
+
+    @property
+    def rules(self) -> RouteRules:
+        """Feasibility rules of a plan, from what is known now."""
+        info = self._info
+        key = (id(info), self.state.releases)
+        if self._rules is not None and self._rules[0] == key:
+            return self._rules[1]
+        rules = RouteRules(
+            distances=info.distances,
+            travel_times=info.travel_times,
+            demands=info.demands,
+            service_times=info.service_times,
+            time_windows=info.time_windows if self._use_windows else None,
+            hard_windows=self._hard_windows,
+            capacity_on=self.capacity_on,
+            max_duration=self._max_duration,
+            shift_end=self.shift_end,
+            breaks=self.timing.breaks,
+        )
+        self._rules = (key, rules)
+        return rules
 
     # ------------------------------------------------------------------ scope
 
@@ -618,6 +632,7 @@ class PlannedRoutingSimulator(Simulator):
 
     def _release(self, node: int, time: float, *, initial: bool = False) -> None:
         self.state.request_status[node] = RequestStatus.PENDING
+        self.state.releases += 1
         self.log.append("request", time=time, node=node)
         if self.hold_requests and not initial:
             self._held.append(node)

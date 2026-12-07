@@ -69,6 +69,10 @@ some order of the stops is in time (`deliverable`).
 :end-before: "# 2. A rule"
 ```
 
+`deliverable` is an exact search. It is fast while a van can choose among about a dozen parcels, and can
+take seconds with more than 20 and wide windows. Then let the agent load the parcels **in the order of
+delivery**: `options` only has to check one stop more, and `restrict` follows that order.
+
 To let a driver return with parcels instead, drop `deliverable` and the condition on `allowed[0]`, and
 forget a parcel's van when the van is back at the depot. It is another problem: without a capacity
 limit, loading everything would cost nothing.

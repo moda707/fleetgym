@@ -116,7 +116,9 @@ def check_policy_non_anticipative(
     """Check that a policy's decisions depend only on revealed information.
 
     At every epoch of an episode played by ``make_policy()``, a fresh policy bound to each fork
-    (`FleetGymEnv.fork`, which redraws everything hidden) must choose the same action.
+    (`FleetGymEnv.fork`, which redraws everything hidden) must choose the same action. The fresh
+    policy starts in the middle of the episode, so this works for policies without memory only: one
+    that plans once and then follows its plan over several decisions cannot pass.
 
     Returns
     -------

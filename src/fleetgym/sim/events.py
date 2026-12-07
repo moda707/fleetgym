@@ -2,8 +2,8 @@
 
 Events are ordered by ``(time, priority, seq)``. The priority breaks ties between events at the same
 time in a fixed, documented order, and ``seq`` (insertion order) breaks the remaining ties, so event
-processing is deterministic. All events with time ``<= t`` are processed before a decision epoch at
-time ``t`` is presented.
+processing is deterministic. Requests that arrive or cancel at time ``t`` are all processed before a
+decision at ``t``; vehicles that become free at the same time decide one after the other.
 """
 
 from __future__ import annotations

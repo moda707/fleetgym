@@ -33,8 +33,9 @@ classical construction setting of neural combinatorial optimization). With `when
 all vehicles move concurrently and decide when they become free. With `when: periodic` decisions
 fall every `period` time units.
 
-Everything that happens at one moment is processed before a decision at that moment: requests that
-arrive together are known together.
+Requests that arrive at the same moment are all known before a decision at that moment. Vehicles that
+become free at the same moment decide one after the other: while the first decides, another may still show
+as driving, with `info.vehicle(i).time` equal to now.
 
 ## What the agent sees
 

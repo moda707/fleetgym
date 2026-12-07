@@ -785,7 +785,7 @@ class DynamicsSpec(FrozenModel):
         ``distributions.request.*``; ``rows``: whole customer records), the other keys are its
         parameters.
     cutoff
-        Time after which no requests arrive.
+        Time after which no requests arrive. Left out: the instance's ``cutoff``, if it has one.
     max_requests
         Upper bound on the number of requests released during the day (the customers known at
         the start do not count); observations are padded to it. It does not cut the arrival
@@ -823,6 +823,13 @@ class DynamicsSpec(FrozenModel):
     overflow: Literal["error", "reject"] = "error"
     initial_requests: Literal["instance", "mandatory", "none"] = "instance"
     initial_infeasible: Literal["error", "serve_all"] = "error"
+
+    @field_validator("cutoff", mode="before")
+    @classmethod
+    def _cutoff(cls, value: Any) -> Any:
+        if value == "from_instance":
+            raise ValueError("leave `cutoff` out to use the instance's `cutoff`, or give a number")
+        return value
 
     @model_validator(mode="after")
     def _initial(self) -> DynamicsSpec:

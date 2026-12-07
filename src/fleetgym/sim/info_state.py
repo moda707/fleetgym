@@ -104,14 +104,52 @@ class InformationState:
         )
         self._all_known = np.ones(n, dtype=bool)
         self._all_known.setflags(write=False)
-        self.time_windows: NDArray[np.float64] | None = instance.time_windows
+        self._time_windows: NDArray[np.float64] | None = instance.time_windows
         # Expected times: the network's, or each arc's mean under a general arc distribution.
-        self.travel_times = (
+        self._travel_times: NDArray[np.float64] = (
             np.asarray(self._forecasts["travel_time"], dtype=float)
             if "travel_time" in self._forecasts
             else network.time_matrix()
         )
-        self.distances = network.distance_matrix()
+        self._distances: NDArray[np.float64] = network.distance_matrix()
+        # Requests of the day have slots from the start; a slot is hidden until its request arrives.
+        self._slots = "_release" in instance.extra
+        self._releases = -1
+        self._views: dict[str, NDArray[np.float64]] = {}
+
+    def _visible(self, name: str, values: NDArray[np.float64]) -> NDArray[np.float64]:
+        """``values`` with NaN for requests that have not arrived (kept until one arrives)."""
+        if not self._slots:
+            return values
+        if self._releases != self._state.releases:
+            self._releases, self._views = self._state.releases, {}
+        view = self._views.get(name)
+        if view is None:
+            hidden = self._state.request_status == RequestStatus.NOT_RELEASED
+            view = np.array(values, dtype=float)
+            view[hidden] = np.nan
+            if view.shape == (self.n_nodes, self.n_nodes):
+                view[:, hidden] = np.nan
+            view.setflags(write=False)
+            self._views[name] = view
+        return view
+
+    @property
+    def time_windows(self) -> NDArray[np.float64] | None:
+        """``[open, close]`` per node (NaN: not arrived yet), or ``None`` without windows."""
+        if self._time_windows is None:
+            return None
+        return self._visible("time_windows", self._time_windows)
+
+    @property
+    def travel_times(self) -> NDArray[np.float64]:
+        """Expected travel times between nodes (NaN: not arrived yet)."""
+        return self._visible("travel_times", self._travel_times)
+
+    @property
+    def distances(self) -> NDArray[np.float64]:
+        """Distances between nodes (NaN: not arrived yet)."""
+        return self._visible("distances", self._distances)
 
     def context(self, name: str) -> NDArray[np.float64]:
         """The realized values of the global source ``name`` (revealed at the start, ADR 0031)."""
@@ -126,13 +164,16 @@ class InformationState:
 
     def _known(self, source: str, static: NDArray[np.float64]) -> NDArray[np.float64]:
         if source not in self._forecasts:
-            return static
+            return self._visible(source, static)
         revealed = self._state.revealed[source]
-        return np.where(revealed, self._state.known_values[source], self._forecasts[source])
+        values = np.where(revealed, self._state.known_values[source], self._forecasts[source])
+        if self._slots:
+            values[self._state.request_status == RequestStatus.NOT_RELEASED] = np.nan
+        return values
 
     @property
     def demands(self) -> NDArray[np.float64]:
-        """Demand per node: revealed values, forecasts elsewhere."""
+        """Demand per node: revealed values, forecasts elsewhere (NaN: not arrived yet)."""
         return self._known("demand", self._static_demands)
 
     @property
@@ -148,7 +189,7 @@ class InformationState:
 
     @property
     def service_times(self) -> NDArray[np.float64]:
-        """Service time per node: revealed values, forecasts elsewhere."""
+        """Service time per node: revealed values, forecasts elsewhere (NaN: not arrived yet)."""
         return self._known("service_time", self._static_service)
 
     def known(self, source: str) -> NDArray[np.bool_]:

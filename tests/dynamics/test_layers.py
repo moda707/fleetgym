@@ -182,7 +182,7 @@ def test_a_van_on_the_road_cannot_take_a_new_parcel():
     for action in (1, 1):  # nothing else fits the moment: loading ends by itself
         _, _, _, _, info = env.step(action)
     assert info["time"] == 10.0
-    assert np.flatnonzero(info["action_mask"]).tolist() == [0, wait_action(env)]
+    assert np.flatnonzero(info["action_mask"]).tolist() == [0]  # an empty van comes home
 
 
 def test_parcels_that_cannot_all_be_delivered_cannot_be_loaded_together():

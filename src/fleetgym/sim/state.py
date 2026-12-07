@@ -153,6 +153,8 @@ class SimState:
         The candidate plans offered at the current request epoch (``plan_choice``, ADR 0029).
     layers
         State of each decision layer, by name (ADR 0043).
+    releases
+        Requests released so far (the information state hides the others).
     total_costs
         Costs realized since the start of the episode, by component.
     remaining_demand
@@ -188,6 +190,7 @@ class SimState:
     assigned_to: NDArray[np.int64] = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
     candidates: list[tuple[tuple[int, ...], ...]] = field(default_factory=list)
     layers: dict[str, Any] = field(default_factory=dict)
+    releases: int = 0
 
     def add_cost(self, component: str, amount: float, vehicle: int | None = None) -> None:
         """Record a realized cost (zero amounts are ignored), attributed to ``vehicle`` if given."""

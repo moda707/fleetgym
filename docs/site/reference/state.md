@@ -60,8 +60,10 @@ It fits `next_node` on a problem with time windows. With other decisions, look a
 | `layer(name)` | the state of a decision layer |
 | `problem.instance`, `problem.value("a.b")` | the instance, and a spec value with `from_instance` resolved |
 
-`problem.instance` of a dynamic episode also holds the requests that have not arrived. A policy or
-plugin must not read those; `check_non_anticipativity` finds the ones that do.
+For a request that has not arrived, every value above is NaN (its status is 5). One exception:
+`problem.instance` of a dynamic episode holds the whole day, also the requests that have not arrived. A
+policy or plugin must not read those there; `check_non_anticipativity` (plugins) and
+`check_policy_non_anticipative` (policies) find the ones that do.
 
 **Status of a node** (`fleetgym.sim.state.RequestStatus`): 0 pending, 1 a vehicle is on its way,
 2 served, 3 unserved at the end, 4 the depot, 5 not released yet, 6 rejected, 7 canceled,
@@ -98,6 +100,27 @@ Every array has a fixed size and is padded with zeros. Values are not normalized
 ## `env.scenario`, the realized day
 
 For analysis after an episode, never for a policy. With requests of the day it has the keys
-`request.release`, `request.x`, `request.y`, `request.demand`, `request.service_time`,
+`request.release`, `request.site`, `request.x`, `request.y`, `request.demand`, `request.service_time`,
 `request.tw_open`, `request.tw_close` and `request.cancel`. Each has **one entry per node**: entry 0 is
 the depot, and the release time of an unused slot is infinite.
+
+## `env.event_log`, what happened
+
+One row per event, as a dict that has **only the keys of its kind**: use `row.get("vehicle")` when you go
+through all rows. `env.event_log.of_kind("depart")` gives the rows of one kind, `env.event_log.to_table()`
+an Arrow table with every column. The rows you will need most:
+
+| `kind` | Keys besides `time` |
+| --- | --- |
+| `request` | `node`: a request arrives |
+| `accept`, `reject`, `cancel` | `node` |
+| `layer` | `component` (the layer), `vehicle`, `action` (the option taken) |
+| `depart` | `vehicle`, `from_node`, `node`, `value` (the distance) |
+| `arrive` | `vehicle`, `node` |
+| `service_start`, `service_end` | `vehicle`, `node`; at the start also `quantity` and `load` |
+| `restock` | `vehicle`: it reloads at the depot |
+| `route_end` | `vehicle`, `value` (the route's duration) |
+| `unserved` | `node`, at the end of the day (no `time`) |
+| `cost` | `component`, `amount`, and `vehicle` or `node` if it belongs to one |
+
+The docstring of `fleetgym.eventlog.schema` lists every kind (`help(fleetgym.eventlog.schema)`).

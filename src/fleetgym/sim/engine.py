@@ -714,6 +714,7 @@ class Simulator:
 
     def _release(self, node: int, time: float) -> None:
         self.state.request_status[node] = RequestStatus.PENDING
+        self.state.releases += 1
         self.log.append("request", time=time, node=node)
         if self.agent_requests:
             dyn = self.problem.spec.dynamics
