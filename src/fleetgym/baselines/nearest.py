@@ -69,6 +69,11 @@ class NearestNeighbor(PolicyBase):
             return request_decision(self, info)
         if epoch.kind == "recourse":
             return DEPOT if mask[DEPOT] else int(valid_actions(info)[0])
+        if env.problem_spec.decisions.routing.custom is not None:
+            raise InfeasibleActionError(
+                f"{self.name} chooses nodes; this spec has its own routing decision "
+                f"({env.interface.name})"
+            )
         if epoch.kind != "routing":
             raise InfeasibleActionError(
                 f"{self.name} does not decide the {epoch.kind} layer: decide it in your own "

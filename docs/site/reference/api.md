@@ -30,6 +30,9 @@
 .. autofunction:: fleetgym.register_constraint
 .. autoclass:: fleetgym.Constraint
    :members: init_state, mask, allow_wait, check, update, penalty
+.. autofunction:: fleetgym.register_routing_decision
+.. autoclass:: fleetgym.NextNode
+   :members: size, stops
 .. autofunction:: fleetgym.register_decision_layer
 .. autoclass:: fleetgym.DecisionLayer
    :members: init_state, due, options, apply, restrict, allow_wait, observe

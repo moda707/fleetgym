@@ -136,7 +136,7 @@ Grid: `density`: very_low, low, moderate, high, very_high; `capacity`: 25, 50, 7
 
 Notes:
 
-- The paper's Figure 4 zone layout is not in its text; the example uses a fixed random draw of 15 zones (seed 2109).
+- The example follows the authors' generator (github.com/moda707/vrp-sdo), with the zones of the paper's Figure 4.
 - Vehicles deciding at the same time decide in index order; the paper picks one at random.
 
 ```text

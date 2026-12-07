@@ -262,7 +262,9 @@ def validate(
     mandatory = (
         decides and spec.dynamics is not None and spec.dynamics.initial_requests == "mandatory"
     )
-    waits = planned or dynamic  # vehicles may stay idle before departing or ending
+    static_wait = spec.offers_wait and not dynamic  # waiting for other vehicles' remainders
+    waits = planned or dynamic or static_wait  # vehicles may stay idle before departing or ending
+    idle_costs = "idle" in spec.objective.components()
     release_times = np.asarray(
         instance.extra.get("_release", np.zeros(instance.n_nodes)), dtype=float
     )
@@ -482,7 +484,9 @@ def validate(
             vehicles[index] = _Vehicle(capacity=capacity, free_at=shift_start)
         elif kind == "decision":
             v = vehicles.get(row.get("vehicle", -1))
-            if v is not None and "node" in row:
+            if v is not None and row.get("component") == "via_depot":
+                v.must_go, v.come_back_to = DEPOT, row["node"]  # reload, then that customer
+            elif v is not None and "node" in row:
                 v.expected_target = row["node"]
         elif kind == "depart":
             v = vehicle_of(row)
@@ -505,6 +509,8 @@ def validate(
                     row,
                     vehicle=index,
                 )
+            if idle_costs:
+                charge("idle", time - v.reload_due - v.free_at)
             if v.reload_due:
                 v.free_at += v.reload_due
                 v.reload_due = 0.0
@@ -612,7 +618,7 @@ def validate(
                     row,
                 )
             if v.route_start is None:
-                v.route_start = time
+                v.route_start = shift_start if static_wait else time
                 charge("vehicles", 1.0)
             charge("distance", arc)
             charge("time", travel(origin, target, arc))
@@ -1013,6 +1019,8 @@ def validate(
             if multi_trip and v.restock_trip:
                 fail("restock", f"vehicle {index} ends its route without restocking", row)
             v.at_depot_open = False
+            if idle_costs:
+                charge("idle", time - v.free_at)
             assert v.route_start is not None or found
             duration = time - (v.route_start or 0.0)
             if not _close(row.get("value", math.nan), duration, tol):
@@ -1065,6 +1073,8 @@ def validate(
                 continue
             if v.route_start is not None or v.node != DEPOT:
                 fail("retire", f"vehicle {row['vehicle']} retires after leaving the depot", row)
+            if idle_costs:
+                charge("idle", row["time"] - v.free_at)
             v.retired = True
         elif kind == "unserved":
             node = row["node"]

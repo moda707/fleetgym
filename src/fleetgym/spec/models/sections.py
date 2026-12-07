@@ -52,6 +52,7 @@ from fleetgym.spec.registries import (
     RECOURSE_RULES,
     REQUEST_RULES,
     REQUEST_SAMPLERS,
+    ROUTING_DECISIONS,
     ROUTING_RULES,
     PluginEntry,
 )
@@ -283,7 +284,10 @@ class FleetSpec(FrozenModel):
         Time a reload at the depot takes: a number, or ``from_instance`` (the instance's global
         ``reload_time``). ``None``: reloading is instantaneous.
     end_route
-        ``anytime``: a vehicle at the depot may end its day whenever it wants.
+        ``anytime``: a vehicle at the depot may end its day whenever it wants (with requests of the
+        day: while another vehicle still works, or when nothing is left to do).
+        ``while_others_work``: that rule, also without requests of the day, so the last vehicle
+        serves every customer it can.
         ``when_nothing_reachable``: only when no customer is feasible for it.
     """
 
@@ -293,7 +297,7 @@ class FleetSpec(FrozenModel):
     shift: tuple[float, float] | Literal["from_instance"] | None = None
     multi_trip: bool | None = None
     reload_time: NonNegativeOrRef | None = None
-    end_route: Literal["anytime", "when_nothing_reachable"] = "anytime"
+    end_route: Literal["anytime", "while_others_work", "when_nothing_reachable"] = "anytime"
 
     @field_validator("types", mode="before")
     @classmethod
@@ -911,6 +915,22 @@ PLAN_GENERATORS.register(
 )
 
 
+class RoutingDecisionRef(FlatPluginModel):
+    """A routing decision of the user's own: its name, or ``{name: <name>, **params}``."""
+
+    discriminator: ClassVar[str] = "name"
+    registry = ROUTING_DECISIONS
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        return {
+            "type": ["string", "object"],
+            "description": "A routing decision of your own, by the name it is registered under",
+        }
+
+
 class RequestDecisions(FrozenModel):
     """What happens to a released request (ADR 0028, 0036).
 
@@ -962,7 +982,10 @@ class RoutingDecisions(FrozenModel):
         What is decided. With ``by: agent``: ``next_node`` (the next node of a vehicle),
         ``plan_choice`` (one of the candidate plans a generator proposes for a new request, ADR
         0029), ``dispatch`` (which pending requests leave now; ``builder`` routes them) or
-        ``ev_route`` (the EV module's next station and target battery level). With a rule:
+        ``ev_route`` (the EV module's next station and target battery level), or a decision of
+        your own by its registered name (a class that inherits from `fleetgym.NextNode`), for
+        example the next customer "directly or through the depot"; it has the same settings as
+        ``next_node``. With a rule:
         ``insertion`` (the rule inserts each accepted request into a vehicle's planned route).
         Default: ``next_node`` with the agent, ``insertion`` with a rule.
     by
@@ -993,10 +1016,18 @@ class RoutingDecisions(FrozenModel):
         default): the vehicle is asked again when something happens (a request arrives or cancels,
         another vehicle arrives or finishes a service). A number: it waits exactly that long, then
         decides again; to wait longer, it waits again. ``from_instance``: the instance's ``wait``.
-        Limits on waiting are custom constraints (``Constraint.allow_wait``).
+        Limits on waiting are custom constraints (``Constraint.allow_wait``). Without requests of
+        the day a vehicle waits only if a length is given and ``recourse.capacity_failure`` leaves
+        remainders open: it may then wait while another vehicle is on its way to a customer, whose
+        remainder it could take.
+    wait_at
+        Where a vehicle may wait: ``anywhere`` (the default) or ``depot``.
     """
 
-    decide: Literal["next_node", "plan_choice", "dispatch", "ev_route", "insertion"] = "next_node"
+    decide: (
+        Literal["next_node", "plan_choice", "dispatch", "ev_route", "insertion"]
+        | RoutingDecisionRef
+    ) = "next_node"
     by: Literal["agent"] | RoutingRuleRef = "agent"
     when: Literal["vehicle_free", "sequential", "periodic"] | None = "vehicle_free"
     period: PositiveFloat | None = None
@@ -1005,6 +1036,7 @@ class RoutingDecisions(FrozenModel):
     builder: RoutingRuleRef | None = None
     departure: Literal["drive_first", "wait_first"] | None = None
     wait: Literal["next_event"] | PositiveOrRef | None = None
+    wait_at: Literal["anywhere", "depot"] | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1017,7 +1049,9 @@ class RoutingDecisions(FrozenModel):
         if "decide" not in out:
             out["decide"] = "next_node" if out.get("by", "agent") == "agent" else "insertion"
         decide = out["decide"]
-        if "when" not in out and decide in ROUTING_DECIDE:
+        if not isinstance(decide, str) or decide not in ROUTING_DECIDE:
+            decide = "next_node"  # a decision of the user's own has the settings of `next_node`
+        if "when" not in out:
             out["when"] = ROUTING_DECIDE[decide]
         if decide == "plan_choice" and out.get("generator") is None:
             out["generator"] = {"name": "cheapest_insertions"}
@@ -1026,13 +1060,30 @@ class RoutingDecisions(FrozenModel):
         waits = decide == "next_node" and out["when"] == "vehicle_free"
         if out.get("wait") in (None, "next_event"):  # the default follows the decision
             out["wait"] = "next_event" if waits else None
+        if out.get("wait_at") in (None, "anywhere"):
+            out["wait_at"] = "anywhere" if waits else None
         if decide == "dispatch" and out.get("builder") is None:
             out["builder"] = {"rule": "cheapest_insertion"}
         return out
 
+    @field_validator("decide", mode="before")
+    @classmethod
+    def _own_decision(cls, value: Any) -> Any:
+        if not isinstance(value, str) or value in ROUTING_DECIDE:
+            return value
+        own = ROUTING_DECISIONS.names()
+        if value not in own:
+            raise ValueError(
+                f"unknown routing decision {value!r}; built in: {', '.join(ROUTING_DECIDE)}; "
+                f"registered: {', '.join(own) or 'none'}. Your own must be registered first: "
+                "import the module that does it (command line: `--plugins FILE`)"
+            )
+        return {"name": value}
+
     @model_validator(mode="after")
     def _consistent(self) -> RoutingDecisions:
-        decide, when = self.decide, self.when
+        decide, when = "next_node" if self.custom is not None else self.decide, self.when
+        assert isinstance(decide, str)
         if self.by == "agent" and decide == "insertion":
             raise ValueError("`routing.decide: insertion` is done by a rule: `by: {rule: <name>}`")
         if self.by != "agent" and decide != "insertion":
@@ -1071,18 +1122,29 @@ class RoutingDecisions(FrozenModel):
             raise ValueError("`candidates` and `generator` apply to `decide: plan_choice` only")
         if decide not in ("insertion", "plan_choice") and self.departure is not None:
             raise ValueError("`departure` applies to `decide: insertion | plan_choice` only")
-        if self.wait is not None and (decide, when) != ("next_node", "vehicle_free"):
+        waits = (self.wait, self.wait_at) != (None, None)
+        if waits and (decide, when) != ("next_node", "vehicle_free"):
             raise ValueError(
-                "`wait` applies to `decide: next_node` with `when: vehicle_free` only (the agent "
-                "routes the vehicles)"
+                "`wait` and `wait_at` apply to `decide: next_node` with `when: vehicle_free` only "
+                "(the agent routes the vehicles)"
             )
         if decide != "dispatch" and self.builder is not None:
             raise ValueError("`builder` applies to `decide: dispatch` only")
         return self
 
     @property
+    def custom(self) -> RoutingDecisionRef | None:
+        """The user's own routing decision, if ``decide`` names one."""
+        return self.decide if isinstance(self.decide, RoutingDecisionRef) else None
+
+    @property
     def action(self) -> str | None:
-        """The agent's routing action (``decide``), or None when a rule routes."""
+        """The agent's routing action, or None when a rule routes.
+
+        A decision of the user's own is a variant of ``next_node``.
+        """
+        if isinstance(self.decide, RoutingDecisionRef):
+            return "next_node"
         return None if self.decide == "insertion" else self.decide
 
     @property
@@ -1223,6 +1285,11 @@ class DecisionsSpec(FrozenModel):
         if routing.by != "agent" and (requests is None or requests.by != "agent"):
             raise ValueError(
                 "no decision is taken by the agent: give `requests` or `routing` to the agent"
+            )
+        if routing.custom is not None and (self.layers.items or requests is not None):
+            raise ValueError(
+                f"`routing.decide: {routing.custom.name}` (a decision of your own) cannot be "
+                "combined with `requests` or `layers` yet"
             )
         if self.layers.items and routing.decide != "next_node":
             raise ValueError("`layers` need `routing: {decide: next_node, by: agent}`")
@@ -1550,7 +1617,8 @@ for _name, _description in (
     ("vehicles", "Number of vehicles used"),
     ("lateness", "Total lateness under soft time windows"),
     ("earliness", "Total time served before windows open (soft windows, `early: serve`)"),
-    ("waiting", "Total waiting time"),
+    ("waiting", "Total time vehicles wait at customers for a window to open"),
+    ("idle", "Total time of wait actions (`decisions.routing.wait` with a fixed length)"),
     ("unserved", "Requests left unserved"),
     ("overtime", "Route time beyond a soft duration limit"),
     ("rejected", "Requests rejected"),

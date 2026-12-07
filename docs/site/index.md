@@ -62,6 +62,7 @@ guides/write-your-yaml
 guides/generate-instances
 guides/papers
 guides/build-your-own-variant
+guides/custom-routing
 guides/decision-layers
 guides/stochastic-and-dynamic
 guides/baselines-and-evaluation

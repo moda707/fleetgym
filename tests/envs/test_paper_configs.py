@@ -38,7 +38,7 @@ VCSD = example_module("09_vrp_vcsd")
 
 
 def zone_of(points: np.ndarray) -> np.ndarray:
-    return (np.floor(points[:, 1] / 20) * 5 + np.floor(points[:, 0] / 20)).astype(int)
+    return ((points[:, 1] - 1) // 20 * 5 + (points[:, 0] - 1) // 20).astype(int)
 
 
 def test_vcsd_instances_follow_appendix_b11():
@@ -50,11 +50,14 @@ def test_vcsd_instances_follow_appendix_b11():
         np.testing.assert_array_equal(instance.coords[0], [50.0, 50.0])
         zones = zone_of(instance.coords[1:])
         assert set(zones) <= set(VCSD.ACTIVE_ZONES)
-        counts += [int(np.sum(zones == z)) for z in VCSD.ACTIVE_ZONES]
+        assert len(zones) <= 27  # 1.2 x 23
+        assert len(np.unique(instance.coords, axis=0)) == len(instance.coords)
+        assert (instance.coords == np.round(instance.coords)).all()
+        counts += [int(np.sum(zones == z)) for z in VCSD.ACTIVE_ZONES[:8]]  # before the cap
         demands += instance.demands[1:].tolist()
     observed = np.bincount(counts, minlength=4)
     assert stats.chisquare(observed, np.array([0.1, 0.4, 0.4, 0.1]) * len(counts)).pvalue > 1e-3
-    assert np.mean(counts) * 15 == pytest.approx(22.5, rel=0.03)  # 1.5 customers per zone
+    assert np.mean(counts) == pytest.approx(1.5, rel=0.03)
     assert set(demands) == {5.0, 10.0, 15.0}
     assert np.mean(demands) == pytest.approx(10.0, rel=0.03)
 

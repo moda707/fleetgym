@@ -29,5 +29,9 @@ class Capacity(Constraint):
     ) -> NDArray[np.bool_]:
         """Known demand of each candidate must not exceed ``capacity - load``."""
         v = info.vehicle(vehicle)
-        fits = info.open_demands[candidates] <= v.capacity - v.load
+        free = v.capacity - v.load
+        rule = self.problem.spec.recourse.rules.get("capacity_failure")
+        if rule is not None and rule.name == "split" and free > 0:
+            return np.ones(candidates.shape, dtype=bool)  # it takes what fits
+        fits = info.open_demands[candidates] <= free
         return fits | ~info.demand_known[candidates]

@@ -9,7 +9,8 @@ Event kinds and the columns they use
 ``vehicle_activate``
     ``vehicle``, ``node`` (the depot), ``value`` (vehicle capacity), ``time``.
 ``decision``
-    ``vehicle``, ``action`` (raw action), ``node`` (target node), ``epoch``.
+    ``vehicle``, ``action`` (raw action), ``node`` (target node), ``epoch``; ``component`` is
+    ``via_depot`` when the vehicle reloads at the depot on the way to ``node``.
 ``depart``
     ``vehicle``, ``from_node``, ``node`` (destination), ``time``, ``value`` (arc distance).
 ``arrive``

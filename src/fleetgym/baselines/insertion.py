@@ -77,6 +77,8 @@ class CheapestInsertion(NearestNeighbor):
         env = self.env
         epoch = env.epoch
         mask = info["action_mask"]
+        if env.problem_spec.decisions.routing.custom is not None:
+            return super().act(obs, info)  # explains why it cannot
         if epoch is None or epoch.kind != "routing":
             if epoch is not None and epoch.kind == "requests":
                 return request_decision(self, info)

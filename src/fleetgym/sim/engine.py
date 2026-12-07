@@ -331,7 +331,7 @@ class Simulator:
         self._restock_trips = self.dynamic if self.multi_trip is None else self.multi_trip
         #: Length of one wait (``decisions.routing.wait``); ``None``: until the next event.
         self.wait_length: float | None = None
-        if self.dynamic and spec.decisions.routing.wait not in (None, "next_event"):
+        if spec.offers_wait and spec.decisions.routing.wait not in (None, "next_event"):
             self.wait_length = float(problem.value("decisions.routing.wait"))
             if not self.wait_length > 0:
                 raise ConfigError(
@@ -339,6 +339,11 @@ class Simulator:
                     source=spec.source,
                     key_path="decisions.routing.wait",
                 )
+        self.wait_at_depot = spec.decisions.routing.wait_at == "depot"
+        #: Vehicles wait for the remainders of others; they are on duty from the start of the day.
+        self.static_wait = self.wait_length is not None and not self.dynamic
+        self.charge_idle = "idle" in spec.objective.components()
+        self.last_serves = fleet.end_route == "while_others_work"
         self._init_requests(scenario)
 
     # ------------------------------------------------------------------ setup
@@ -741,9 +746,10 @@ class Simulator:
                 limits.append(float(tw[DEPOT, 1]) - travel)
         if self.shift_end is not None:
             limits.append(self.shift_end - travel)
-        if _hard_duration(self.problem.spec) and v.route_start is not None:
+        start = self.shift_start if self.static_wait else v.route_start
+        if _hard_duration(self.problem.spec) and start is not None:
             limits.append(
-                v.route_start + float(self.problem.value("constraints.route_duration.max")) - travel
+                start + float(self.problem.value("constraints.route_duration.max")) - travel
             )
         return float(min(limits))
 
@@ -757,8 +763,20 @@ class Simulator:
         return self._time_to_wait(vehicle) and self._wait_refused_by(vehicle) is None
 
     def _time_to_wait(self, vehicle: int) -> bool:
-        if not self.dynamic or self.state.vehicles[vehicle].awaiting_recourse is not None:
+        v = self.state.vehicles[vehicle]
+        if not (self.dynamic or self.static_wait) or v.awaiting_recourse is not None:
             return False
+        if self.wait_at_depot and v.node != DEPOT:
+            return False
+        if self.static_wait:
+            # Something can only change when another vehicle reaches a customer.
+            coming = any(
+                w.index != vehicle
+                and w.status in (VehicleStatus.TRAVELING, VehicleStatus.SERVING)
+                and (w.node != DEPOT or w.recourse_target is not None)
+                for w in self.state.vehicles
+            )
+            return coming and self._wake_time(vehicle) <= self.latest_departure(vehicle) + _TOL
         if self.wait_length is None:
             return self.state.time < self._wake_time(vehicle) - _TOL
         return (
@@ -789,9 +807,11 @@ class Simulator:
         name = self._wait_refused_by(vehicle) if self._time_to_wait(vehicle) else None
         if name is not None:
             return f"vehicle {vehicle} cannot wait now: {name} forbids it"
+        if self.wait_at_depot and self.state.vehicles[vehicle].node != DEPOT:
+            return f"vehicle {vehicle} cannot wait now: vehicles wait at the depot only"
         return (
-            f"vehicle {vehicle} cannot wait now: no more requests can arrive, or it could not be "
-            "back in time"
+            f"vehicle {vehicle} cannot wait now: nothing more can come (requests, or the remainder "
+            "of a customer another vehicle visits), or it could not be back in time"
         )
 
     def _work_left(self) -> bool:
@@ -868,7 +888,7 @@ class Simulator:
             depot_allowed, mask[DEPOT] = bool(mask[DEPOT]), False
         if v.node != DEPOT:
             mask[DEPOT] = True
-        elif self.dynamic:
+        elif self.dynamic or self.last_serves:
             mask[DEPOT] = self._can_end(v)
         elif v.used:
             mask[DEPOT] = True
@@ -956,6 +976,30 @@ class Simulator:
         state.active_vehicle = None
         return self._transition()
 
+    def via_depot_mask(self, vehicle: int) -> NDArray[np.bool_]:
+        """Customers ``vehicle``, away from the depot, can serve after reloading there first."""
+        v = self.state.vehicles[vehicle]
+        mask = np.zeros(self.problem.instance.n_nodes, dtype=bool)
+        if v.node == DEPOT or v.awaiting_recourse is not None or not self._restock_trips:
+            return mask
+        candidates = np.flatnonzero(self.state.pending_mask()).astype(np.int64)
+        if not candidates.size:
+            return mask
+        there = dataclasses.replace(
+            v,
+            node=DEPOT,
+            time=v.time + float(self._info.travel_times[v.node, DEPOT]),
+            load=0.0,
+            reload_due=self.reload_time,
+        )
+        self.state.vehicles[vehicle] = there  # constraints judge the vehicle as it will be then
+        try:
+            ok = self._customer_feasibility(vehicle, candidates)
+        finally:
+            self.state.vehicles[vehicle] = v
+        mask[candidates[ok]] = True
+        return mask
+
     def why_cannot_end(self, vehicle: int) -> str:
         """Why ``vehicle``, at the depot, may not retire or end its route now (see `mask`)."""
         v = self.state.vehicles[vehicle]
@@ -969,7 +1013,7 @@ class Simulator:
                 f"vehicle {vehicle} cannot end its route: with end_route when_nothing_reachable, "
                 "a vehicle ends only when no customer is reachable"
             )
-        if self.dynamic:
+        if self.dynamic or self.last_serves:
             return (
                 f"vehicle {vehicle} cannot end its route: it is the last vehicle working "
                 "while customers are pending or requests can still arrive"
@@ -1116,7 +1160,8 @@ class Simulator:
     def _depot_vehicle_decides(self, v: VehicleState) -> bool:
         if self.dynamic:
             return self._work_left() and bool(self.mask(v.index).any() or self.can_wait(v.index))
-        return bool(self.state.pending_mask().any()) and bool(self.mask(v.index)[1:].any())
+        pending = bool(self.state.pending_mask().any())
+        return self.can_wait(v.index) or (pending and bool(self.mask(v.index)[1:].any()))
 
     def _transition(self) -> Transition:
         epoch = self._advance()
@@ -1184,9 +1229,23 @@ class Simulator:
             v.time = max(v.time, state.time)
             v.waiting = True
             v.waits += 1
+            if self.charge_idle:
+                assert self.wait_length is not None
+                self._charge(state.time, "idle", self.wait_length, v.index)
             state.queue.push(self._wake_time(vehicle), EventKind.TIMER, v.index, v.node)
         else:
             v.time = max(v.time, state.time)
+            if isinstance(decision, Dispatch) and decision.via_depot:
+                ok = self.via_depot_mask(vehicle)
+                if not (0 <= decision.node < ok.size and ok[decision.node]):
+                    raise InfeasibleActionError(
+                        f"vehicle {vehicle} cannot serve {decision.node} through the depot now"
+                    )
+                state.request_status[decision.node] = RequestStatus.ASSIGNED  # reserved
+                v.restocking = True
+                v.recourse_target = decision.node
+                self._travel(v, DEPOT)
+                return
             mask = self.mask(vehicle)
             if isinstance(decision, EndRoute):
                 if v.node != DEPOT:
@@ -1304,7 +1363,7 @@ class Simulator:
 
     def _dispatch(self, v: VehicleState, node: int) -> None:
         if v.route_start is None:
-            v.route_start = v.time
+            v.route_start = self.shift_start if self.static_wait else v.time
             v.route = [DEPOT]
             self.state.add_cost("vehicles", 1.0, v.index)
             self.log.append("cost", time=v.time, vehicle=v.index, component="vehicles", amount=1.0)
@@ -1378,8 +1437,12 @@ class Simulator:
         state.time = event.time
         if self.dynamic:
             self._process_dynamic(event)
-            return
-        self._process_vehicle(event)
+        elif event.kind == EventKind.TIMER:  # the end of a wait
+            v = state.vehicles[event.vehicle]
+            v.waiting = False
+            v.time = event.time
+        else:
+            self._process_vehicle(event)
 
     def _process_dynamic(self, event: Event) -> None:
         state = self.state
@@ -1739,7 +1802,10 @@ class Simulator:
         v.reload_due = self.reload_time  # paid only if the vehicle leaves the depot again
         target = v.recourse_target
         v.recourse_target = None
+        if target is not None and self.state.request_status[target] == RequestStatus.CANCELLED:
+            target = None  # cancelled on the way to the depot
         if target is not None:
+            self._reveal(target, Revelation.ON_DEPARTURE, v.index, v.time)
             self._travel(v, target)
         else:
             v.status = VehicleStatus.IDLE
@@ -1799,6 +1865,8 @@ class Simulator:
                 else:
                     self._retire(v)
                 continue
+            if self.can_wait(v.index):
+                return Epoch(v.time, "routing", v.index)
             if not self.state.pending_mask().any() or not self.mask(v.index)[1:].any():
                 if self.unlimited and self.state.pending_mask().any():
                     self.state.fleet_exhausted = True

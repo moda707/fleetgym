@@ -100,6 +100,7 @@ network: {type: matrix}
 | One trip per vehicle | `fleet: {multi_trip: false}`. Write it when requests arrive during the day and the agent routes: there, vehicles reload by default |
 | One vehicle that reloads and continues (single-vehicle VRPSD) | `fleet: {sizing: fixed, multi_trip: true}` with `count: 1` |
 | A vehicle ends its day only when no customer is reachable | `fleet: {end_route: when_nothing_reachable}` |
+| A vehicle may end its day while another still works, so the last one serves everybody | `fleet: {end_route: while_others_work}` |
 | A working day from 0 to 480 | `fleet: {shift: [0, 480]}` |
 | Using fewer vehicles matters | a `vehicles` weight in the objective (step 8) |
 
@@ -233,14 +234,15 @@ constraints:
   route_duration: {mode: hard, max: 300}
 ```
 
-**A soft duration limit, overtime paid double:**
+**A soft duration limit, overtime paid double** (the weight is what overtime costs *on top of* the
+normal cost: 1 + 1 = 2 per unit):
 
 ```yaml
 # base: CVRP-v1
 constraints:
   capacity: {}
   route_duration: {mode: soft, max: 100}
-objective: {distance: 1.0, overtime: 2.0}
+objective: {distance: 1.0, overtime: 1.0}
 ```
 
 ## 4. What is random, and when do you learn it?
@@ -762,6 +764,7 @@ Find the row that describes your policy, then its example below:
 | A whole plan computed by your own solver | 7n |
 | Your own heuristic for the decisions the agent does not take | 7o |
 | Something tied to the routing: which parcels to load before a trip | 7p |
+| The next customer, with actions of your own (directly, or through the depot) | 7q |
 
 The {doc}`../concepts/simulation` page lists the action space of each setting.
 
@@ -916,6 +919,8 @@ The agent drives the vehicles node by node (`routing` epochs); with dynamic requ
 | a number, `wait: 10` | exactly 10 time units later, whatever happens meanwhile. To wait longer, it waits again |
 | `from_instance` | after the instance's `wait` |
 
+Add `wait_at: depot` if vehicles may wait at the depot only.
+
 A wait can run past the window of a customer, so choose a length your deadlines allow. Waiting is masked
 when the vehicle could not be back in time, and once no more requests can arrive. A limit such as "at
 most three waits in a row" is a small constraint of your own ({doc}`build-your-own-variant`, step 4).
@@ -1065,6 +1070,23 @@ decisions:
 objective: {served_demand: -1.0}
 ```
 
+#### 7q. Your own routing decision
+
+Replace `next_node` by a decision of your own, for example the next customer "directly or through the depot"
+(Dastpak, Errico and Jabali). You write a class that inherits from `fg.NextNode`, with two methods, and name it in
+`decide`;
+FleetGym masks the actions and carries them out. The template is in {doc}`custom-routing`.
+
+```yaml
+# needs plugin: direct_or_via_depot (examples/25_custom_routing/plugins.py)
+extends: SVRP-v1
+fleet: {sizing: fixed, multi_trip: true}
+recourse: {capacity_failure: {serve: what_fits, remainder: open}}
+decisions:
+  routing: {decide: direct_or_via_depot, by: agent, when: vehicle_free}
+objective: {distance: 1.0, unserved: 100.0}
+```
+
 ## 8. What do you minimize?
 
 A weighted sum of cost components, or a lexicographic order:
@@ -1074,7 +1096,8 @@ A weighted sum of cost components, or a lexicographic order:
 | Distance driven / time driven | `distance` / `time` |
 | Vehicles used | `vehicles` |
 | Requests rejected / left unserved | `rejected` / `unserved` |
-| Lateness / earliness / waiting / overtime | `lateness` / `earliness` / `waiting` / `overtime` |
+| Lateness / earliness / waiting at customers / overtime | `lateness` / `earliness` / `waiting` / `overtime` |
+| Time spent waiting by choice (`routing.wait: 1`) | `idle` |
 | Outsourcing | `outsourcing` |
 | Demand delivered, as a revenue | `served_demand` with a negative weight |
 

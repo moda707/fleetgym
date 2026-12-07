@@ -322,8 +322,17 @@ class ProblemSpec(FrozenModel):
     def _cross_section_rules(self) -> ProblemSpec:
         if self.decisions.epochs == "sequential" and self.dynamics is not None:
             raise ValueError("`routing.when: sequential` is only allowed without `dynamics`")
-        if self.decisions.routing.wait not in (None, "next_event") and self.dynamics is None:
-            raise ValueError("`routing.wait` needs requests of the day (`dynamics`)")
+        fixed_wait = self.decisions.routing.wait not in (None, "next_event")
+        failure = self.recourse.rules.get("capacity_failure")
+        opens = failure is not None and failure.name == "split"
+        if fixed_wait and self.dynamics is None and not opens:
+            raise ValueError(
+                "`routing.wait` needs something to wait for: requests of the day (`dynamics`), or "
+                "remainders that other vehicles leave open (`capacity_failure: {serve: what_fits, "
+                "remainder: open}`)"
+            )
+        if "idle" in self.objective.components() and not fixed_wait:
+            raise ValueError("the `idle` cost needs a wait of a fixed length (`routing.wait: 1`)")
         reserved = self.reserved_features()
         if reserved and self.meta.status != "planned":
             raise ValueError(
@@ -333,6 +342,13 @@ class ProblemSpec(FrozenModel):
         return self
 
     # ----------------------------------------------------------------------- queries
+
+    @property
+    def offers_wait(self) -> bool:
+        """Whether agent-routed vehicles have a wait action."""
+        if self.decisions.routing.action != "next_node":
+            return False
+        return self.dynamics is not None or self.decisions.routing.wait not in (None, "next_event")
 
     def reserved_features(self) -> tuple[str, ...]:
         """Dotted paths of every reserved (not yet implemented) feature this spec uses."""

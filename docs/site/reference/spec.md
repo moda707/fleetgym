@@ -89,7 +89,7 @@ The fleet: vehicle types, sizing mode and shift.
 | `shift` | list of number or `from_instance` (optional) | none | Start and end of the working day: two numbers, ``from_instance`` (the instance's ``shift_start``, 0 if absent, and ``shift_end``), or ``None`` for no shift limits. |
 | `multi_trip` | true/false (optional) | none | A vehicle that returns to the depot during the day reloads and its route goes on (it may leave again); a full vehicle may only go to the depot. ``false``: returning to the depot ends the route (recourse trips excepted). Not given: ``false``, except that vehicles the agent routes reload when requests arrive during the day (ADR 0015). |
 | `reload_time` | number >= 0 or `from_instance` or `{from_instance: <field>}` (optional) | none | Time a reload at the depot takes: a number, or ``from_instance`` (the instance's global ``reload_time``). ``None``: reloading is instantaneous. |
-| `end_route` | `anytime` \| `when_nothing_reachable` | `anytime` | ``anytime``: a vehicle at the depot may end its day whenever it wants. ``when_nothing_reachable``: only when no customer is feasible for it. |
+| `end_route` | `anytime` \| `while_others_work` \| `when_nothing_reachable` | `anytime` | ``anytime``: a vehicle at the depot may end its day whenever it wants (with requests of the day: while another vehicle still works, or when nothing is left to do). ``while_others_work``: that rule, also without requests of the day, so the last vehicle serves every customer it can. ``when_nothing_reachable``: only when no customer is feasible for it. |
 
 (vehicletypespec)=
 ### fleet.types
@@ -171,7 +171,7 @@ A decision epoch is any moment a decision of the agent falls due; its kind (``re
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
 | `requests` | mapping with `decide`, `by`, `when`, `period` (optional) | none | Decisions on released requests; absent: every released request is accepted (the routing decides whether it is served). |
-| `routing` | mapping with `decide`, `by`, `when`, `period`, `candidates`, `generator`, `builder`, `departure`, `wait` | see the section below | Who routes the vehicles, what the agent decides and when (default: the agent picks the next node of each vehicle when it is free). |
+| `routing` | mapping with `decide`, `by`, `when`, `period`, `candidates`, `generator`, `builder`, `departure`, `wait`, `wait_at` | see the section below | Who routes the vehicles, what the agent decides and when (default: the agent picks the next node of each vehicle when it is free). |
 | `layers` | mapping from the names of your layers to `by`, `when` and their own parameters | (empty) | Your own decisions tied to the routing (``next_node``), for example which parcels a vehicle loads before it leaves. Each is a registered `fleetgym.DecisionLayer`, with who decides (``by``) and when (``when``). |
 | `commitment` | `next_stop` \| `vehicle` \| `route` \| `diversion` | `next_stop` | What a decision fixes: ``next_stop`` (the next destination; planned routes may move requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted for: required by ``decide: assign`` with agent routing, optional with planned routing), ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV module's en-route changes). |
 | `observation` | `{builder: <name>, ...}`, see [observation builder](#catalogue-observation-builders) | `{builder: padded_graph}` | Observation builder (``padded_graph`` by default; custom builders: ADR 0032). |
@@ -195,7 +195,7 @@ How vehicles are routed (ADR 0028, 0036).
 
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
-| `decide` | `next_node` \| `plan_choice` \| `dispatch` \| `ev_route` \| `insertion` | `next_node` | What is decided. With ``by: agent``: ``next_node`` (the next node of a vehicle), ``plan_choice`` (one of the candidate plans a generator proposes for a new request, ADR 0029), ``dispatch`` (which pending requests leave now; ``builder`` routes them) or ``ev_route`` (the EV module's next station and target battery level). With a rule: ``insertion`` (the rule inserts each accepted request into a vehicle's planned route). Default: ``next_node`` with the agent, ``insertion`` with a rule. |
+| `decide` | `next_node` \| `plan_choice` \| `dispatch` \| `ev_route` \| `insertion` or `{name: <name>, ...}`, a routing decision of your own | `next_node` | What is decided. With ``by: agent``: ``next_node`` (the next node of a vehicle), ``plan_choice`` (one of the candidate plans a generator proposes for a new request, ADR 0029), ``dispatch`` (which pending requests leave now; ``builder`` routes them) or ``ev_route`` (the EV module's next station and target battery level), or a decision of your own by its registered name (a class that inherits from `fleetgym.NextNode`), for example the next customer "directly or through the depot"; it has the same settings as ``next_node``. With a rule: ``insertion`` (the rule inserts each accepted request into a vehicle's planned route). Default: ``next_node`` with the agent, ``insertion`` with a rule. |
 | `by` | `agent` or `{rule: <name>, ...}`, see [routing rule](#catalogue-routing-rules) | `agent` | Who decides: ``agent``, or a registered routing rule ``{rule: cheapest_insertion, **params}``. |
 | `when` | `vehicle_free` \| `sequential` \| `periodic` (optional) | `vehicle_free` | When the agent decides: ``vehicle_free`` (each time a vehicle is free to move; vehicles move at the same time; the default for ``next_node``), ``sequential`` (one vehicle builds its whole route, then the next starts; static problems, ``next_node``) or ``periodic`` (every ``period``; ``dispatch``). Not given with a rule (it acts whenever needed) nor with ``plan_choice`` (the plan is chosen with the request decision, at ``requests.when``). |
 | `period` | number > 0.0 (optional) | none | Time between decisions; with ``when: periodic`` only. |
@@ -203,7 +203,8 @@ How vehicles are routed (ADR 0028, 0036).
 | `generator` | `{name: <name>, ...}`, see [plan generator](#catalogue-plan-generators) (optional) | none | ``plan_choice`` only: the plan generator (default ``cheapest_insertions``). |
 | `builder` | `{rule: <name>, ...}`, see [routing rule](#catalogue-routing-rules) (optional) | none | ``dispatch`` only: the routing rule that builds routes from the dispatched requests (default ``cheapest_insertion``). |
 | `departure` | `drive_first` \| `wait_first` (optional) | none | Planned routes (``insertion``, ``plan_choice``) only: when a vehicle leaves for the next stop of its plan. ``drive_first`` (the default): at once, waiting there for the window to open. ``wait_first``: it waits where it is and leaves just in time for the start of service, so the rest of its plan stays open to change for longer. |
-| `wait` | `next_event` or number > 0 or `from_instance` or `{from_instance: <field>}` (optional) | none | ``next_node`` with requests of the day: what the wait action does. ``next_event`` (the default): the vehicle is asked again when something happens (a request arrives or cancels, another vehicle arrives or finishes a service). A number: it waits exactly that long, then decides again; to wait longer, it waits again. ``from_instance``: the instance's ``wait``. Limits on waiting are custom constraints (``Constraint.allow_wait``). |
+| `wait` | `next_event` or number > 0 or `from_instance` or `{from_instance: <field>}` (optional) | none | ``next_node`` with requests of the day: what the wait action does. ``next_event`` (the default): the vehicle is asked again when something happens (a request arrives or cancels, another vehicle arrives or finishes a service). A number: it waits exactly that long, then decides again; to wait longer, it waits again. ``from_instance``: the instance's ``wait``. Limits on waiting are custom constraints (``Constraint.allow_wait``). Without requests of the day a vehicle waits only if a length is given and ``recourse.capacity_failure`` leaves remainders open: it may then wait while another vehicle is on its way to a customer, whose remainder it could take. |
+| `wait_at` | `anywhere` \| `depot` (optional) | none | Where a vehicle may wait: ``anywhere`` (the default) or ``depot``. |
 
 (layerparams)=
 ### decisions.layers.<name>
@@ -453,6 +454,7 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 - **`earliness`**: Total time served before windows open (soft windows, `early: serve`)
 - **`emissions`** (reserved: not implemented in this version): Emissions
 - **`energy`** (reserved: not implemented in this version): Energy cost (EV module)
+- **`idle`**: Total time of wait actions (`decisions.routing.wait` with a fixed length)
 - **`imbalance`** (reserved: not implemented in this version): Workload imbalance
 - **`lateness`**: Total lateness under soft time windows
 - **`outsourcing`**: Outsourcing cost
@@ -463,4 +465,4 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 - **`unserved`**: Requests left unserved
 - **`vehicles`**: Number of vehicles used
 - **`wait`**: EV waiting time at charging stations (ev.shortest_path)
-- **`waiting`**: Total waiting time
+- **`waiting`**: Total time vehicles wait at customers for a window to open

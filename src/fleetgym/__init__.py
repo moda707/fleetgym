@@ -30,6 +30,7 @@ from fleetgym.envs import (
     make_preset,
     make_vec,
 )
+from fleetgym.interfaces.next_node import NextNode, register_routing_decision
 from fleetgym.interfaces.observations import ObservationBuilder, register_observation
 from fleetgym.sim.costs import CostComponent, register_cost_component
 from fleetgym.sim.layers import (
@@ -63,6 +64,7 @@ __all__ = [
     "FleetGymParallelEnv",
     "LayerParams",
     "LayerRule",
+    "NextNode",
     "ObservationBuilder",
     "PlanGenerator",
     "Preset",
@@ -93,5 +95,6 @@ __all__ = [
     "register_recourse",
     "register_request_rule",
     "register_request_sampler",
+    "register_routing_decision",
     "register_routing_rule",
 ]

@@ -28,10 +28,14 @@ __all__ = [
 
 @dataclass(frozen=True)
 class Dispatch:
-    """Send ``vehicle`` to ``node`` (the depot ends its route on arrival)."""
+    """Send ``vehicle`` to ``node`` (the depot ends its route on arrival).
+
+    ``via_depot``: it reloads at the depot on the way. ``node`` is reserved for it at once.
+    """
 
     vehicle: int
     node: int
+    via_depot: bool = False
 
 
 @dataclass(frozen=True)

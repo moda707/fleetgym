@@ -61,6 +61,8 @@ def _problem(spec: ProblemSpec) -> list[str]:
         f"shift {fleet.shift}" if fleet.shift is not None else "no shift limit",
         "multi-trip routes (a depot visit reloads)" if _reloads(spec) else "one route per vehicle",
     ]
+    if fleet.end_route == "while_others_work":
+        extras.append("a vehicle may end its day only while another still works")
     if fleet.end_route == "when_nothing_reachable":
         extras.append("a vehicle ends its day only when no customer is reachable")
     lines.append(f"  Fleet: {fleet.sizing} ({types}); {', '.join(extras)}.")
@@ -181,7 +183,7 @@ def _decisions(spec: ProblemSpec) -> list[str]:
     )
     actions = {
         "next_node": f"routing epoch: the agent picks the vehicle's next node ({depot}"
-        + (f", or waits {_wait(d)}" if spec.dynamics else "")
+        + (f", or waits {_wait(d)}" if spec.offers_wait else "")
         + ").",
         "accept_reject": f"requests epoch: the agent rejects (0) or accepts (1){outsource} "
         f"the released request; the rule {_rule(d)} inserts accepted ones and drives the "
@@ -201,6 +203,8 @@ def _decisions(spec: ProblemSpec) -> list[str]:
         "ev_route": "the EV picks its next station and target battery level.",
     }
     lines.append("  " + actions.get(d.interface, f"composition {d.interface!r}."))
+    if d.routing.custom is not None:
+        lines.append(f"  The routing actions are your own: {d.routing.custom.name}.")
     if d.requests is not None and spec.dynamics is not None:
         initial = spec.dynamics.initial_requests
         known = {
@@ -224,12 +228,13 @@ def _reloads(spec: ProblemSpec) -> bool:
     """Whether a visit to the depot reloads (`fleet.multi_trip` and its default)."""
     if spec.fleet.multi_trip is not None:
         return spec.fleet.multi_trip
-    return spec.dynamics is not None and spec.decisions.routing.decide == "next_node"
+    return spec.dynamics is not None and spec.decisions.routing.action == "next_node"
 
 
 def _wait(d: Any) -> str:
     wait = d.routing.wait
-    return "for the next event" if wait in (None, "next_event") else f"exactly {_value(wait)}"
+    text = "for the next event" if wait in (None, "next_event") else f"exactly {_value(wait)}"
+    return text + (" at the depot" if d.routing.wait_at == "depot" else "")
 
 
 def _rule(d: Any) -> str:

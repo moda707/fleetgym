@@ -38,6 +38,8 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | Split delivery | `remainder: open` |
 | Outsourcing, third-party delivery | `remainder: outsource` (recourse) or the `outsourcing` constraint (requests) |
 | Preventive restocking | a custom recourse rule with `after_service` ({doc}`../guides/build-your-own-variant`) |
+| Preventive unloading or restocking by choice | `fleet: {multi_trip: true}`: go to the depot at any time; in one decision with the next customer: your own routing decision ({doc}`../guides/custom-routing`) |
+| Custom or composite routing actions | `decisions.routing.decide: <your own>` ({doc}`../guides/custom-routing`) |
 | Multi-trip, reloading | `fleet: {multi_trip: true, reload_time: ...}` |
 | Same-day delivery, order release dates, loading at the depot | a decision layer ({doc}`../guides/decision-layers`); holds by itself with `dispatch` |
 | Selecting customers to outsource before the routes (VRP-SDO) | outside FleetGym, with a trained routing policy as cost oracle ({doc}`../guides/policy-as-oracle`) |

@@ -79,6 +79,8 @@ class PyVRPReoptimization(NearestNeighbor):
         env = self.env
         epoch = env.epoch
         mask = info["action_mask"]
+        if env.problem_spec.decisions.routing.custom is not None:
+            return super().act(obs, info)  # explains why it cannot
         if epoch is None or epoch.kind != "routing" or epoch.vehicle is None:
             return super().act(obs, info)
         route = self.route(epoch.vehicle)

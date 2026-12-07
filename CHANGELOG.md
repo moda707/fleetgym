@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows
   depot in the degree of dynamism.
 
 ### Fixed
+- With `capacity_failure: {serve: what_fits, remainder: open}` a vehicle may visit any open customer while it has
+  free capacity. Customers whose known remainder did not fit were masked. Changes episodes of such specs, among them
+  the preset `dastpak2022-vcsd`.
+- The guide's "overtime paid double" charged three times the normal cost: the weight is 1, not 2.
 - The information state (`env.simulator.info`, what policies and plugins read) showed the windows, demands,
   service times, distances and travel times of requests that had not arrived. They are NaN until they do. The
   default observation and the built-in rules never used them: recorded episodes are unchanged.
@@ -22,7 +26,16 @@ All notable changes to this project are documented here. The format follows
 - `NearestNeighbor`, `CheapestInsertion` and `PyVRPReoptimization` work when the agent decides requests
   and routes.
 
+### Changed
+- Example 09 (VRP-VCSD) draws its instances by the rules of the authors' generator (github.com/moda707/vrp-sdo): the
+  real zones of the paper's Figure 4, whole-number locations, at most 1.2 times the average number of customers.
+
 ### Added
+- Routing decisions of your own (ADR 0044): `routing: {decide: <name>}` and `fg.NextNode` as the base class, in place of
+  `next_node`. Example 25: to a customer directly or through the depot.
+- Waiting for remainders without requests of the day: `routing: {wait: 1, wait_at: depot}`, the cost component
+  `idle`, and `fleet.end_route: while_others_work`. `scripts/replicate_vrpsd.py` compares three policies with Table 3
+  of Dastpak, Errico and Jabali (arXiv 2607.16875).
 - Decision layers (ADR 0043): a decision of your own tied to the routing, by the agent or a rule, before a
   vehicle's next move. Example 23: loading parcels at the depot.
 - `MaskableDQN.state_value`, and example 24: a trained routing policy as the cost oracle of a search outside

@@ -56,3 +56,25 @@ A vehicle that returns after the depot closes, after a hard duration limit or af
 because of realized times is not a choice: a `late_return` row records the excess over the
 tightest limit, charged as `overtime` (ADR 0038). Without random times or forced trips, the masks
 keep every route within its limits and neither can happen.
+
+## Splitting a demand
+
+With `{serve: what_fits, remainder: open}` a vehicle with any free capacity may visit any open customer, on
+the first visit and on later ones, and takes what fits. The rest stays open for every vehicle.
+
+A vehicle that is back at the depot while nobody is open normally ends its day. If it should stay ready for
+a remainder that another vehicle may leave, give it a wait action:
+
+```yaml
+# base: SVRP-v1
+fleet: {sizing: fixed, multi_trip: true, end_route: while_others_work}
+constraints: {route_duration: {mode: soft, max: 220}}
+recourse: {capacity_failure: {serve: what_fits, remainder: open}}
+decisions:
+  routing: {decide: next_node, by: agent, when: vehicle_free, wait: 1, wait_at: depot}
+objective: {time: 1.0, idle: 1.0, overtime: 1.0, unserved: 1000.0}
+```
+
+It may wait while another vehicle is on its way to a customer. `idle` charges that time, and it counts
+toward the route duration: these vehicles are on duty from the start of the day. This is the routing
+problem of Dastpak, Errico and Jabali (arXiv 2607.16875).

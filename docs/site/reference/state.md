@@ -52,6 +52,7 @@ It fits `next_node` on a problem with time windows. With other decisions, look a
 | `distances`, `travel_times` | matrices; travel times are the expected ones |
 | `time_windows` | `[open, close]` per node, or `None` |
 | `demands`, `service_times` | per node: the value if known, else the forecast |
+| `open_demands` | what is still to be served: less than `demands` at a customer served in part |
 | `known("demand")` | per node, whether the value is known |
 | `pending()` | which customers can still be served and have no vehicle on the way |
 | `request_status()` | the status of each node (below) |

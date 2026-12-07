@@ -25,6 +25,7 @@ from fleetgym.interfaces.base import INTERFACE_CLASSES, ActionInterface
 from fleetgym.interfaces.composed import RequestsAndNextNode
 from fleetgym.interfaces.dispatch import DispatchInterface
 from fleetgym.interfaces.layers import LayeredInterface
+from fleetgym.interfaces.next_node import ROUTING_DECISION_CLASSES
 from fleetgym.interfaces.observations import ObservationBuilder, context_size, make_observation
 from fleetgym.interfaces.plan_choice import PlanChoice
 from fleetgym.interfaces.rewards import RewardModel
@@ -304,7 +305,12 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             self.interface = INTERFACE_CLASSES.get(interface)(
                 self.max_nodes,
                 self.max_vehicles,
-                wait=spec.dynamics is not None and interface == "next_node",
+                wait=interface == "next_node" and spec.offers_wait,
+            )
+        own = spec.decisions.routing.custom
+        if own is not None:
+            self.interface = ROUTING_DECISION_CLASSES.get(own.name)(
+                self.max_nodes, self.max_vehicles, wait=spec.offers_wait, params=own.params
             )
         if spec.decisions.layers.items:
             self.interface = LayeredInterface(self.interface, spec.decisions.layers.names())
@@ -518,6 +524,8 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             target = {"node": epoch.node}
         else:
             target = {"node": getattr(decision, "node", 0)}
+            if getattr(decision, "via_depot", False):
+                target["component"] = "via_depot"
         sim.log.append(
             "decision", vehicle=epoch.vehicle, action=chosen, epoch=sim.state.epoch_count, **target
         )

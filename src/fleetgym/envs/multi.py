@@ -79,8 +79,10 @@ class _MultiBase:
                 source=spec.source,
                 key_path="decisions.routing",
             )
-        if spec.decisions.layers.items:
-            raise NotInScopeError("decision layers with the multi-agent API")
+        if spec.decisions.layers.items or spec.decisions.routing.custom is not None:
+            raise NotInScopeError(
+                "decision layers and custom routing decisions with the multi-agent API"
+            )
         if spec.fleet.sizing == "unlimited" or spec.decisions.epochs != "on_event":
             raise ConfigError(
                 "multi-agent environments need a fixed or limited fleet and "

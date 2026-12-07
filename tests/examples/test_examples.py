@@ -65,6 +65,7 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
 
 def _remove_plugins() -> None:
     from fleetgym.constraints.base import CONSTRAINT_CLASSES
+    from fleetgym.interfaces.next_node import ROUTING_DECISION_CLASSES
     from fleetgym.sim.layers import DECISION_LAYER_CLASSES, LAYER_RULE_CLASSES
     from fleetgym.sim.recourse import RECOURSE_CLASSES
     from fleetgym.spec.registries import (
@@ -73,11 +74,14 @@ def _remove_plugins() -> None:
         DISTRIBUTIONS,
         LAYER_RULES,
         RECOURSE_RULES,
+        ROUTING_DECISIONS,
     )
     from fleetgym.uncertainty.distributions import DISTRIBUTION_CLASSES
 
     for registry, name in [
         *((r, n) for r in (DECISION_LAYERS, DECISION_LAYER_CLASSES) for n in ("loading",)),
+        (ROUTING_DECISIONS, "direct_or_via_depot"),
+        (ROUTING_DECISION_CLASSES, "direct_or_via_depot"),
         (LAYER_RULES, "earliest_deadline"),
         (LAYER_RULE_CLASSES, "earliest_deadline"),
         (CONSTRAINTS, "max_waits"),
@@ -93,6 +97,8 @@ def _remove_plugins() -> None:
             registry.unregister(name)
     for module in ("plugins", "instances"):  # each example folder has its own
         sys.modules.pop(module, None)
+    sys.path_importer_cache.pop(".", None)  # notebooks import from their own folder, "."
+    importlib.invalidate_caches()
 
 
 def _needs(script: Path) -> None:
