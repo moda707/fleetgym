@@ -1,15 +1,13 @@
 # %% [markdown]
 # # Your own decision layers
 #
-# FleetGym's decisions are about routing. Some problems add a selection of another kind that the
-# routing depends on:
+# FleetGym's decisions are about routing. In some problems another choice is tied to it: in **same-day
+# delivery** a van loads parcels at the depot before each trip, and which ones it takes decides where it
+# can go.
 #
-# - **same-day delivery**: which parcels a van loads before each trip;
-# - **outsourcing**: which customers a third party serves, chosen before the day starts.
-#
-# You write such a decision as a **layer**: a class that says when it is due, what can be chosen, what
-# the choice changes and which routing actions remain. FleetGym combines it with the routing: one
-# agent, one action space, one reward. The layers are in `plugins.py`, next to this file.
+# You write such a choice as a **layer**: a class that says when it is due, what can be chosen, what the
+# choice changes and which routing actions remain. FleetGym combines it with the routing: one agent, one
+# action space, one reward. The layer is in `plugins.py`, next to this file.
 
 # %%
 import sys
@@ -28,7 +26,7 @@ from fleetgym.data import DynamicGenerator
 from fleetgym.testing.validator import validate
 
 # %% [markdown]
-# ## Same-day delivery
+# ## The problem
 #
 # Two vans, orders during the day, one hour to deliver each. The goods are at the depot: a van must
 # be there after the order to load it, and the van that loads a parcel delivers it.
@@ -185,50 +183,3 @@ for row in env.event_log.rows:
     if row["kind"] == "service_start":
         assert van[row["node"]] == row["vehicle"]  # delivered by the van that loaded it
 print(f"{len(van)} parcels checked")
-
-# %% [markdown]
-# ## Outsourcing before the day starts
-#
-# A layer with `when: start_of_day` is asked once, before any vehicle moves. Here the agent picks the
-# customers a third party serves. The layer returns `fg.OutsourceRequest(customer)`; FleetGym closes
-# the request and charges the cost given by the `outsourcing` constraint.
-
-# %%
-outsourcing = fg.make(
-    {
-        "extends": "SVRP-v1",
-        "instance_source": {"type": "files", "paths": [str(days.root)]},
-        "network": {"type": "euclidean", "rounding": "none"},
-        "fleet": {"sizing": "fixed"},
-        "constraints": {"outsourcing": {"cost": "per_customer", "value": 10.0}},
-        "uncertainty": {"demand": {"dist": "poisson", "mean": "from_instance"}},
-        "decisions": {
-            "layers": {"outsource": {"by": "agent", "when": "start_of_day"}},
-            "routing": {"decide": "next_node", "by": "agent", "when": "vehicle_free"},
-        },
-        "objective": {"distance": 1.0, "outsourcing": 1.0, "unserved": 100.0},
-    }
-)
-
-
-class OutsourceFarthest(NearestNeighbor):
-    """Outsource the ``count`` customers farthest from the depot, then drive to the nearest one."""
-
-    def __init__(self, count):
-        super().__init__()
-        self.count = count
-
-    def act(self, obs, info):
-        """The farthest customer while some are left to outsource, then the nearest stop."""
-        if info["epoch_kind"] != "outsource":
-            return super().act(obs, info)
-        state = self.env.simulator.info
-        if np.sum(~state.pending()[1:]) >= self.count:
-            return 0
-        customers = np.flatnonzero(info["action_mask"][1:]) + 1
-        return int(max(customers, key=lambda i: state.distances[0, i]))
-
-
-for count in (0, 5, 10, 20):
-    episodes = [run_episode(outsourcing, OutsourceFarthest(count), seed=s) for s in range(20)]
-    print(f"{count:2d} outsourced: mean cost {np.mean([e.cost for e in episodes]):.0f}")

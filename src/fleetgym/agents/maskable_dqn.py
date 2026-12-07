@@ -69,6 +69,18 @@ class MaskableDQN(DQN):
             return np.array([np.random.choice(np.flatnonzero(m)) for m in mask]), state  # noqa: NPY002
         return self.policy.predict(observation, state, episode_start, deterministic)
 
+    def state_value(self, observation: dict[str, np.ndarray]) -> float | np.ndarray:
+        """The return the network expects from ``observation`` on: its best valid Q-value.
+
+        At the first observation of an episode this estimates the return of the whole episode, so a
+        trained routing policy can price a set of customers without simulating it. One value for one
+        observation, an array for a batch.
+        """
+        obs, batched = self.policy.obs_to_tensor(observation)
+        with torch.no_grad():
+            values = self.q_net(obs).max(dim=1).values.cpu().numpy()
+        return values if batched else float(values[0])
+
     def _sample_action(
         self, learning_starts: int, action_noise: Any = None, n_envs: int = 1
     ) -> tuple[np.ndarray, np.ndarray]:

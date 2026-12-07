@@ -57,9 +57,8 @@ Event kinds and the columns they use
     (`SetPlan`) replaces ``vehicle``'s tentative plan; a row without ``node`` starts the vehicle's
     new plan, the rows with ``node`` follow in order (ADR 0029).
 ``layer``
-    ``component`` (the decision layer's name), ``action`` (the option taken), ``time``, ``vehicle``
-    (absent at the start of the day): a decision of a custom layer, by the agent or a rule. What it
-    closes follows as ``reject`` or ``outsource`` rows with ``component: layer``.
+    ``component`` (the decision layer's name), ``action`` (the option taken), ``time``, ``vehicle``:
+    a decision of a custom layer, by the agent or a rule.
 ``cancel``
     ``node``, ``time``: the customer cancels its request.
 ``conflict``

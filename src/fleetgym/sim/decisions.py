@@ -95,10 +95,10 @@ class Wait:
 
 @dataclass(frozen=True)
 class LayerChoice:
-    """Option ``action`` of decision layer ``layer`` (``vehicle``: none at the start of the day)."""
+    """Option ``action`` of decision layer ``layer``, for ``vehicle``."""
 
     layer: str
-    vehicle: int | None
+    vehicle: int
     action: int
 
 

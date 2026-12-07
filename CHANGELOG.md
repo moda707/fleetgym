@@ -20,8 +20,10 @@ All notable changes to this project are documented here. The format follows
   and routes.
 
 ### Added
-- Decision layers (ADR 0043): decisions of your own combined with the routing, by the agent or a rule,
-  before a vehicle moves or once at the start of the day. Example 23: loading parcels, outsourcing.
+- Decision layers (ADR 0043): a decision of your own tied to the routing, by the agent or a rule, before a
+  vehicle's next move. Example 23: loading parcels at the depot.
+- `MaskableDQN.state_value`, and example 24: a trained routing policy as the cost oracle of a search outside
+  FleetGym (outsourcing with an iterated local search).
 - `decisions.routing.wait`: a wait of a fixed length; `Constraint.allow_wait` for limits on waiting.
 - `--plugins FILE` for every command; `info.release_times`; the core instance fields `wait` and
   `outsourcing_costs`.

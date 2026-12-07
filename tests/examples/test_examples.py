@@ -32,6 +32,7 @@ NEEDS = {
     "06_train_agent": ("sb3_contrib", "matplotlib"),
     "08_render": ("matplotlib",),
     "09_vrp_vcsd": ("sb3_contrib", "matplotlib"),
+    "24_policy_as_oracle": ("sb3_contrib",),
 }
 NETWORK = {
     "10_vrpsd_goodson",
@@ -76,11 +77,7 @@ def _remove_plugins() -> None:
     from fleetgym.uncertainty.distributions import DISTRIBUTION_CLASSES
 
     for registry, name in [
-        *(
-            (r, n)
-            for r in (DECISION_LAYERS, DECISION_LAYER_CLASSES)
-            for n in ("loading", "outsource")
-        ),
+        *((r, n) for r in (DECISION_LAYERS, DECISION_LAYER_CLASSES) for n in ("loading",)),
         (LAYER_RULES, "earliest_deadline"),
         (LAYER_RULE_CLASSES, "earliest_deadline"),
         (CONSTRAINTS, "max_waits"),

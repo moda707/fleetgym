@@ -159,13 +159,9 @@ def _decisions(spec: ProblemSpec) -> list[str]:
         }[d.requests.when]
         lines.append(f"    requests: {when}.")
     for name, layer in d.layers.items.items():
-        moment = {
-            "vehicle_free": "before each routing decision of a vehicle",
-            "start_of_day": "once, before any vehicle moves",
-        }[getattr(layer, "when")]  # noqa: B009 - a plugin's parameter model
         by = getattr(layer, "by")  # noqa: B009
         who = "" if by == "agent" else f", decided by the rule {by.name}"
-        lines.append(f"    {name} (custom layer): {moment}{who}.")
+        lines.append(f"    {name} (custom layer): before each routing decision of a vehicle{who}.")
     if d.routing.by == "agent" and d.routing.when is not None:
         when = {
             "vehicle_free": "whenever a vehicle is free (vehicles move at the same time)",

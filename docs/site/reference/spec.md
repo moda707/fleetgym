@@ -172,7 +172,7 @@ A decision epoch is any moment a decision of the agent falls due; its kind (``re
 | --- | --- | --- | --- |
 | `requests` | mapping with `decide`, `by`, `when`, `period` (optional) | none | Decisions on released requests; absent: every released request is accepted (the routing decides whether it is served). |
 | `routing` | mapping with `decide`, `by`, `when`, `period`, `candidates`, `generator`, `builder`, `departure`, `wait` | see the section below | Who routes the vehicles, what the agent decides and when (default: the agent picks the next node of each vehicle when it is free). |
-| `layers` | mapping from the names of your layers to `by`, `when` and their own parameters | (empty) | Your own decisions of another kind, combined with the routing (``next_node``): which parcels a vehicle loads, which customers are outsourced. Each is a registered `fleetgym.DecisionLayer`, with who decides (``by``) and when (``when``). |
+| `layers` | mapping from the names of your layers to `by`, `when` and their own parameters | (empty) | Your own decisions tied to the routing (``next_node``), for example which parcels a vehicle loads before it leaves. Each is a registered `fleetgym.DecisionLayer`, with who decides (``by``) and when (``when``). |
 | `commitment` | `next_stop` \| `vehicle` \| `route` \| `diversion` | `next_stop` | What a decision fixes: ``next_stop`` (the next destination; planned routes may move requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted for: required by ``decide: assign`` with agent routing, optional with planned routing), ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV module's en-route changes). |
 | `observation` | `{builder: <name>, ...}`, see [observation builder](#catalogue-observation-builders) | `{builder: padded_graph}` | Observation builder (``padded_graph`` by default; custom builders: ADR 0032). |
 
@@ -213,7 +213,7 @@ Parameters every decision layer has (ADR 0043); a layer's own parameters subclas
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
 | `by` | `agent` or `{rule: <name>, ...}`, a layer rule of your own | `agent` | Who decides: ``agent``, or a registered layer rule ``{rule: <name>, **params}`` (the agent then sees routing decisions only). |
-| `when` | `vehicle_free` \| `start_of_day` | `vehicle_free` | ``vehicle_free``: just before each routing decision of a vehicle. ``start_of_day``: once, before any vehicle moves. |
+| `when` | `vehicle_free` | `vehicle_free` | ``vehicle_free``: just before each routing decision of a vehicle (the only value). |
 
 (keyed-recourse)=
 ## recourse

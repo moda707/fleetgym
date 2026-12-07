@@ -172,7 +172,7 @@ class Epoch:
 
     ``kind`` is ``"routing"`` (``vehicle`` chooses its next move), ``"recourse"`` (``vehicle``
     resolves the capacity failure at ``node``) or ``"requests"`` (decide on request ``node``; no
-    vehicle), or the name of a decision layer (``vehicle`` is ``None`` at the start of the day).
+    vehicle), or the name of a decision layer.
     """
 
     time: float
@@ -290,8 +290,8 @@ class Simulator:
         self.layers, self.layer_rules = make_layers(problem)
         self.constraints: list[Constraint] = []
         for name in spec.constraints.names():
-            if name in self.option_constraints or (name == "outsourcing" and self.layers):
-                continue  # an option of request or layer decisions, not a feasibility rule
+            if name in self.option_constraints:
+                continue
             if name not in CONSTRAINT_CLASSES:
                 raise NotInScopeError(f"constraint {name!r} is not implemented in this version")
             self.constraints.append(CONSTRAINT_CLASSES.get(name)(problem, spec.constraints[name]))
@@ -896,7 +896,7 @@ class Simulator:
             )
         return array
 
-    def layer_options(self, name: str, vehicle: int | None) -> NDArray[np.bool_]:
+    def layer_options(self, name: str, vehicle: int) -> NDArray[np.bool_]:
         """The valid actions of layer ``name`` now, one entry per node."""
         layer = next(la for la in self.layers if la.name == name)
         options = self._layer_array(
@@ -909,12 +909,9 @@ class Simulator:
             )
         return options
 
-    def _layer_epoch(self, vehicle: int | None, time: float) -> Epoch | None:
+    def _layer_epoch(self, vehicle: int, time: float) -> Epoch | None:
         """The agent's next layer decision before ``vehicle`` moves; rules decide on the way."""
-        when = "start_of_day" if vehicle is None else "vehicle_free"
         for layer in self.layers:
-            if layer.params.when != when:
-                continue
             state = self.state.layers[layer.name]
             self.state.time = time
             decisions = 0
@@ -934,7 +931,7 @@ class Simulator:
                     )
         return None
 
-    def _decide_layer(self, layer: DecisionLayer, vehicle: int | None, action: int) -> None:
+    def _decide_layer(self, layer: DecisionLayer, vehicle: int, action: int) -> None:
         options = self.layer_options(layer.name, vehicle)
         if not (0 <= action < options.size and options[action]):
             raise InfeasibleActionError(
@@ -943,64 +940,7 @@ class Simulator:
             )
         now = self.state.time
         self.log.append("layer", time=now, vehicle=vehicle, component=layer.name, action=action)
-        effects = layer.apply(self.state.layers[layer.name], self._info, vehicle, action)
-        for effect in effects or ():
-            self._apply_effect(layer, effect, now)
-
-    def _apply_effect(self, layer: DecisionLayer, effect: Any, now: float) -> None:
-        """Close a pending request a layer rejected or outsourced, and charge it."""
-        if not isinstance(effect, (Reject, OutsourceRequest)):
-            raise PluginError(
-                f"decision layer {layer.name!r}: `apply` may return Reject or OutsourceRequest "
-                f"decisions, got {type(effect).__name__}"
-            )
-        node, state = int(effect.node), self.state
-        if not (0 <= node < state.request_status.size and state.pending_mask()[node]):
-            raise InfeasibleActionError(
-                f"the {layer.name} layer closes request {node}, which is not pending"
-            )
-        rejects = isinstance(effect, Reject)
-        component = "rejected" if rejects else "outsourcing"
-        spec = self.problem.spec
-        if component not in spec.objective.components():
-            raise ConfigError(
-                f"the {layer.name} layer can charge `{component}`; give the objective a "
-                f"`{component}` weight",
-                source=spec.source,
-                key_path="objective",
-            )
-        if rejects:
-            state.request_status[node] = RequestStatus.REJECTED
-            self.log.append("reject", time=now, node=node, component="layer")
-            self._charge(now, "rejected", 1.0, node=node)
-            return
-        if "outsourcing" not in spec.constraints:
-            raise ConfigError(
-                f"the {layer.name} layer outsources requests; give their cost in "
-                "`constraints.outsourcing`",
-                source=spec.source,
-                key_path="constraints",
-            )
-        cost = self._outsourcing_cost(node)
-        state.request_status[node] = RequestStatus.OUTSOURCED
-        quantity = float(self._info.demands[node])  # what is known: no hidden demand in the log
-        self.log.append(
-            "outsource", time=now, node=node, quantity=quantity, amount=cost, component="layer"
-        )
-        self._charge(now, "outsourcing", cost, node=node)
-
-    def _outsourcing_cost(self, node: int) -> float:
-        value = np.asarray(self.problem.value("constraints.outsourcing.value"), dtype=float)
-        if value.ndim == 0:
-            return float(value)
-        if node >= value.size:
-            raise ConfigError(
-                "outsourcing costs from the instance cover only its own customers; give a number "
-                "for dynamic requests",
-                source=self.problem.spec.source,
-                key_path="constraints.outsourcing.value",
-            )
-        return float(value[node])
+        layer.apply(self.state.layers[layer.name], self._info, vehicle, action)
 
     def _apply_layer(self, decision: LayerChoice) -> Transition:
         state = self.state
@@ -1830,11 +1770,6 @@ class Simulator:
     def _next_epoch(self) -> Epoch | None:
         if self.state.request_queue:  # requests are decided before vehicles move (ADR 0028)
             return Epoch(self.state.time, "requests", None, self.state.request_queue[0])
-        if self.layers and not self.state.day_started:
-            epoch = self._layer_epoch(None, self.state.time)
-            if epoch is not None:
-                return epoch
-            self.state.day_started = True
         idle = sorted(
             (v for v in self.state.vehicles if v.status == VehicleStatus.IDLE and not v.waiting),
             key=lambda v: (v.time, v.index),

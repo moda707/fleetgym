@@ -1,4 +1,4 @@
-"""Two decision layers, a rule and a limit on waiting: decisions FleetGym does not have built in."""
+"""A loading layer, a rule that can decide it, and a limit on waiting."""
 
 import numpy as np
 
@@ -103,34 +103,7 @@ class EarliestDeadline(fg.LayerRule):
         return int(min(parcels, key=lambda i: info.time_windows[i, 1])) if parcels.size else 0
 
 
-# 3. Outsourcing: a decision once, before the day starts
-@fg.register_decision_layer("outsource")
-class Outsource(fg.DecisionLayer):
-    """Which customers a third party serves, chosen one at a time before any route starts."""
-
-    def init_state(self, info):
-        """Not decided yet."""
-        return {"done": False}
-
-    def due(self, state, info, vehicle):
-        """Until the agent is done or no customer is left."""
-        return not state["done"] and bool(info.pending().any())
-
-    def options(self, state, info, vehicle):
-        """Every customer still to serve; 0: done."""
-        ok = info.pending().copy()
-        ok[0] = True
-        return ok
-
-    def apply(self, state, info, vehicle, action):
-        """FleetGym closes the request and charges `constraints.outsourcing`."""
-        if action == 0:
-            state["done"] = True
-            return None
-        return [fg.OutsourceRequest(action)]
-
-
-# 4. A limit on waiting
+# 3. A limit on waiting
 class MaxWaitsParams(FrozenModel):
     """``max``: waits allowed in a row."""
 

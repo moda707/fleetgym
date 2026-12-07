@@ -74,7 +74,7 @@ and when (`when`); {doc}`../guides/write-your-yaml` (step 7) has an example of e
   arrival window, or when the vehicle must leave to be back in time, whichever is first. With
   `wait: 10` it lasts exactly 10 time units. With `fleet: {multi_trip: false}` a return to the depot
   ends the route.
-- **Your own decisions** (`layers`): which parcels to load, whom to outsource
+- **Your own decisions** (`layers`): for example which parcels to load
   ({doc}`../guides/decision-layers`).
 
 ```yaml

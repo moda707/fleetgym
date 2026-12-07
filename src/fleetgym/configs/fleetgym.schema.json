@@ -369,7 +369,7 @@
     },
     "DecisionsSpec": {
       "additionalProperties": false,
-      "description": "Who decides what, and when (ADR 0028, 0036).\n\nEach decision says what is decided (``decide``), who decides (``by``: ``agent`` or a rule)\nand when (``when``)::\n\n    decisions:\n      requests: {decide: accept_reject, by: agent, when: on_release}\n      routing: {decide: insertion, by: {rule: cheapest_insertion}}\n\nA decision epoch is any moment a decision of the agent falls due; its kind (``requests``,\n``routing`` or ``recourse``, for ``recourse: {remainder: ask}``) is in the observation.\n\nAttributes\n----------\nrequests\n    Decisions on released requests; absent: every released request is accepted (the routing\n    decides whether it is served).\nrouting\n    Who routes the vehicles, what the agent decides and when (default: the agent picks the\n    next node of each vehicle when it is free).\nlayers\n    Your own decisions of another kind, combined with the routing (``next_node``): which\n    parcels a vehicle loads, which customers are outsourced. Each is a registered\n    `fleetgym.DecisionLayer`, with who decides (``by``) and when (``when``).\ncommitment\n    What a decision fixes: ``next_stop`` (the next destination; planned routes may move\n    requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted\n    for: required by ``decide: assign`` with agent routing, optional with planned routing),\n    ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV\n    module's en-route changes).\nobservation\n    Observation builder (``padded_graph`` by default; custom builders: ADR 0032).",
+      "description": "Who decides what, and when (ADR 0028, 0036).\n\nEach decision says what is decided (``decide``), who decides (``by``: ``agent`` or a rule)\nand when (``when``)::\n\n    decisions:\n      requests: {decide: accept_reject, by: agent, when: on_release}\n      routing: {decide: insertion, by: {rule: cheapest_insertion}}\n\nA decision epoch is any moment a decision of the agent falls due; its kind (``requests``,\n``routing`` or ``recourse``, for ``recourse: {remainder: ask}``) is in the observation.\n\nAttributes\n----------\nrequests\n    Decisions on released requests; absent: every released request is accepted (the routing\n    decides whether it is served).\nrouting\n    Who routes the vehicles, what the agent decides and when (default: the agent picks the\n    next node of each vehicle when it is free).\nlayers\n    Your own decisions tied to the routing (``next_node``), for example which parcels a vehicle\n    loads before it leaves. Each is a registered `fleetgym.DecisionLayer`, with who decides\n    (``by``) and when (``when``).\ncommitment\n    What a decision fixes: ``next_stop`` (the next destination; planned routes may move\n    requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted\n    for: required by ``decide: assign`` with agent routing, optional with planned routing),\n    ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV\n    module's en-route changes).\nobservation\n    Observation builder (``padded_graph`` by default; custom builders: ADR 0032).",
       "properties": {
         "requests": {
           "anyOf": [
@@ -1410,8 +1410,7 @@
           "when": {
             "default": "vehicle_free",
             "enum": [
-              "vehicle_free",
-              "start_of_day"
+              "vehicle_free"
             ]
           },
           "by": {}

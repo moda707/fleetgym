@@ -40,7 +40,7 @@ the {doc}`spec`; {doc}`../guides/write-your-yaml` shows how to choose them.
 | Preventive restocking | a custom recourse rule with `after_service` ({doc}`../guides/build-your-own-variant`) |
 | Multi-trip, reloading | `fleet: {multi_trip: true, reload_time: ...}` |
 | Same-day delivery, order release dates, loading at the depot | a decision layer ({doc}`../guides/decision-layers`); holds by itself with `dispatch` |
-| Selecting customers to outsource before the routes | a decision layer with `when: start_of_day` |
+| Selecting customers to outsource before the routes (VRP-SDO) | outside FleetGym, with a trained routing policy as cost oracle ({doc}`../guides/policy-as-oracle`) |
 | Waiting a fixed time, time slots, waiting strategy | `decisions.routing.wait: 10`; the strategy is your policy |
 | Heterogeneous fleet | several entries in `fleet.types` |
 | Fleet size fixed / limited / unlimited | `fleet.sizing` |

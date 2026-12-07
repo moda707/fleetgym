@@ -31,7 +31,6 @@ PATH = Path(__file__).parents[2] / "examples" / "23_decision_layers" / "plugins.
 
 REGISTRIES = {
     "loading": (DECISION_LAYERS, DECISION_LAYER_CLASSES),
-    "outsource": (DECISION_LAYERS, DECISION_LAYER_CLASSES),
     "earliest_deadline": (LAYER_RULES, LAYER_RULE_CLASSES),
     "max_waits": (CONSTRAINTS, CONSTRAINT_CLASSES),
 }
@@ -106,33 +105,6 @@ def make(instance: Instance, *, layers=None, wait=5, requests=None, **kwargs):
         "objective": {"distance": 1.0, "rejected": 50.0, "unserved": 50.0},
     }
     return fg.make(spec, instance=instance, debug=True, **kwargs)
-
-
-def static(customers: int = 3, *, sizing: str = "fixed", layers=None):
-    at = 10.0 * np.arange(customers + 1)
-    instance = Instance(
-        name="static",
-        source="test",
-        demands=np.r_[0.0, np.ones(customers)],
-        coords=np.c_[at, np.zeros(customers + 1)],
-        capacity=10.0,
-        vehicle_types=({"capacity": 10.0} | ({"count": 1} if sizing == "fixed" else {}),),
-        extra={"outsourcing_costs": np.r_[0.0, 7.0 * np.ones(customers)]},
-    )
-    routing = {"decide": "next_node", "by": "agent"}
-    routing["when"] = "vehicle_free" if sizing == "fixed" else "sequential"
-    spec = {
-        "extends": "CVRP-v1",
-        "network": {"rounding": "none"},
-        "fleet": {"sizing": sizing},
-        "constraints": {"outsourcing": {"cost": "per_customer", "value": "from_instance"}},
-        "decisions": {
-            "layers": layers or {"outsource": {"by": "agent", "when": "start_of_day"}},
-            "routing": routing,
-        },
-        "objective": {"distance": 1.0, "outsourcing": 1.0, "unserved": 100.0},
-    }
-    return fg.make(spec, instance=instance, debug=True)
 
 
 def report(env):
@@ -373,54 +345,6 @@ def test_a_leaking_layer_is_caught(plugins):
     finally:
         DECISION_LAYERS.unregister("test_leak")
         DECISION_LAYER_CLASSES.unregister("test_leak")
-
-
-# ---------------------------------------------------------------- outsourcing (start_of_day)
-
-
-@pytest.mark.parametrize("sizing", ["fixed", "unlimited"])
-def test_outsourcing_once_before_the_routes(sizing: str):
-    env = static(sizing=sizing)
-    _, info = env.reset(seed=0)
-    assert (info["epoch_kind"], info["vehicle"]) == ("outsource", None)
-    _, reward, _, _, info = env.step(3)
-    assert reward == -7.0
-    assert info["costs"] == {"outsourcing": 7.0}
-    assert np.flatnonzero(info["action_mask"]).tolist() == [0, 1, 2]
-    _, _, _, _, info = env.step(0)
-    kinds, done = [], False
-    for action in (1, 2, 0):
-        assert not done
-        kinds.append(info["epoch_kind"])
-        _, _, done, _, info = env.step(action)
-    assert done
-    assert kinds == ["routing"] * 3  # never asked again
-    assert info["total_costs"]["outsourcing"] == 7.0
-    assert info["total_costs"]["distance"] == 40.0
-    assert report(env).ok, report(env).violations
-
-
-def test_everything_can_be_outsourced():
-    env = static(2)
-    env.reset(seed=0)
-    env.step(1)
-    _, _, done, _, _ = env.step(2)
-    assert done
-    assert report(env).ok, report(env).violations
-
-
-def test_the_validator_checks_what_a_layer_closes():
-    env = static()
-    env.reset(seed=0)
-    done = False
-    for action in (3, 0, 1, 2, 0):
-        _, _, done, _, _ = env.step(action)
-    assert done
-    log = env.event_log.copy()
-    row = next(r for r in log.rows if r["kind"] == "outsource")
-    row["node"] = 1  # visited later
-    broken = validate(log, env.problem_spec, env.base_instance)
-    assert {v.code for v in broken.violations} & {"double_service", "coverage"}
 
 
 # ---------------------------------------------------------------- errors and limits

@@ -44,6 +44,7 @@ class LayeredInterface(ActionInterface):
         """The layer's options, or the routing mask."""
         if epoch.kind not in self.layers:
             return self.inner.mask(sim, epoch)
+        assert epoch.vehicle is not None
         options = sim.layer_options(epoch.kind, epoch.vehicle)
         mask = np.zeros(self.n_actions, dtype=bool)
         mask[: options.size] = options
@@ -53,6 +54,7 @@ class LayeredInterface(ActionInterface):
         """A `LayerChoice`, or the routing decision."""
         if epoch.kind not in self.layers:
             return self.inner.decode(action, sim, epoch)
+        assert epoch.vehicle is not None
         return LayerChoice(epoch.kind, epoch.vehicle, int(action))
 
     def repair(self, action: Any, mask: NDArray[np.bool_], sim: Simulator, epoch: Epoch) -> Any:

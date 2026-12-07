@@ -569,6 +569,19 @@ class PlannedRoutingSimulator(Simulator):
         )
         return True
 
+    def _outsourcing_cost(self, node: int) -> float:
+        value = np.asarray(self.problem.value("constraints.outsourcing.value"), dtype=float)
+        if value.ndim == 0:
+            return float(value)
+        if node >= value.size:
+            raise ConfigError(
+                "outsourcing costs from the instance cover only its own customers; give a number "
+                "for dynamic requests",
+                source=self.problem.spec.source,
+                key_path="constraints.outsourcing.value",
+            )
+        return float(value[node])
+
     def _anchor(self, v: VehicleState) -> Anchor:
         now = self.state.time
         if v.status in (VehicleStatus.TRAVELING, VehicleStatus.SERVING):

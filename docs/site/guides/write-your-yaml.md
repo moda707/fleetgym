@@ -755,7 +755,7 @@ Find the row that describes your policy, then its example below:
 | Which pending requests leave now, every P time units (dispatch waves) | 7m |
 | A whole plan computed by your own solver | 7n |
 | Your own heuristic for the decisions the agent does not take | 7o |
-| Something else before the routing: which parcels to load, whom to outsource | 7p |
+| Something tied to the routing: which parcels to load before a trip | 7p |
 
 The {doc}`../concepts/simulation` page lists the action space of each setting.
 
@@ -1043,10 +1043,12 @@ decisions:
 
 #### 7p. Add a decision layer
 
-A decision that is not about routing but limits it: which parcels a van loads before a trip, which
-customers are outsourced before the day starts. You write it as a class (`fg.DecisionLayer`) and list it
-under `layers`, with `by` and `when` like every other decision. {doc}`decision-layers` explains it with
-both examples.
+A choice tied to the routing that FleetGym does not have, for example which parcels a van loads before a
+trip. You write it as a class (`fg.DecisionLayer`) and list it under `layers`, with `by` and `when` like
+every other decision: {doc}`decision-layers`.
+
+A decision made once before the routing, such as outsourcing, stays outside the spec; it can use a routing
+policy trained here as its cost oracle ({doc}`policy-as-oracle`).
 
 ```yaml
 # needs plugin: loading (examples/23_decision_layers/plugins.py)

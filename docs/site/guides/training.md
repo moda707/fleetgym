@@ -22,6 +22,11 @@ fleetgym train CVRP-v1 --instances data/train --algo maskable_ppo --policy gat -
 fleetgym eval CVRP-v1 --instances data/test --model runs/cvrp --episodes 64 --reference nearest
 ```
 
+## Use the trained policy elsewhere
+
+`model.state_value(obs)` of a `MaskableDQN` is the return it expects from a state on. At the first state of
+a day it prices a whole set of customers, for example inside a local search: {doc}`policy-as-oracle`.
+
 ## Your own network
 
 Write an encoder (`GraphBatch -> Embeddings`) or a decoder (`Embeddings, GraphBatch -> logits`),

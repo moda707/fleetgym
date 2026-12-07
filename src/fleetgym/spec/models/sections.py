@@ -1104,12 +1104,11 @@ class LayerParams(FrozenModel):
         Who decides: ``agent``, or a registered layer rule ``{rule: <name>, **params}`` (the agent
         then sees routing decisions only).
     when
-        ``vehicle_free``: just before each routing decision of a vehicle. ``start_of_day``: once,
-        before any vehicle moves.
+        ``vehicle_free``: just before each routing decision of a vehicle (the only value).
     """
 
     by: Literal["agent"] | LayerRuleRef = "agent"
-    when: Literal["vehicle_free", "start_of_day"] = "vehicle_free"
+    when: Literal["vehicle_free"] = "vehicle_free"
 
 
 class LayersSpec(FrozenModel):
@@ -1139,7 +1138,7 @@ class LayersSpec(FrozenModel):
         cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
     ) -> JsonSchemaValue:
         # Every layer is a plugin: the schema knows only what all of them share.
-        when = {"enum": ["vehicle_free", "start_of_day"], "default": "vehicle_free"}
+        when = {"enum": ["vehicle_free"], "default": "vehicle_free"}
         return {
             "type": "object",
             "description": "Your own decision layers, by the name they are registered under",
@@ -1169,9 +1168,9 @@ class DecisionsSpec(FrozenModel):
         Who routes the vehicles, what the agent decides and when (default: the agent picks the
         next node of each vehicle when it is free).
     layers
-        Your own decisions of another kind, combined with the routing (``next_node``): which
-        parcels a vehicle loads, which customers are outsourced. Each is a registered
-        `fleetgym.DecisionLayer`, with who decides (``by``) and when (``when``).
+        Your own decisions tied to the routing (``next_node``), for example which parcels a vehicle
+        loads before it leaves. Each is a registered `fleetgym.DecisionLayer`, with who decides
+        (``by``) and when (``when``).
     commitment
         What a decision fixes: ``next_stop`` (the next destination; planned routes may move
         requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted

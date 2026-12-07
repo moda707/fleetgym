@@ -1,12 +1,10 @@
 """Custom decision layers: decisions of another kind, combined with the routing (ADR 0043).
 
-FleetGym's own decisions are routing decisions. Some problems add a selection that the routing
-depends on: which parcels a vehicle loads, which customers are outsourced. Such a decision is a
-**layer**, written by the user and listed in ``decisions.layers``. A layer with ``when:
-vehicle_free`` is asked just before each routing decision of a vehicle, one with ``when:
-start_of_day`` once, before any vehicle moves. While the layer is `DecisionLayer.due`, its decision
-maker (the agent, or a `LayerRule`) picks one of its options at a time; then the routing goes on,
-limited by `DecisionLayer.restrict`.
+FleetGym's own decisions are routing decisions. Some problems add a choice that is tied to the
+routing: which parcels a vehicle loads before it leaves. Such a decision is a **layer**, written by
+the user and listed in ``decisions.layers``. It is asked just before each routing decision of a
+vehicle. While the layer is `DecisionLayer.due`, its decision maker (the agent, or a `LayerRule`)
+picks one of its options at a time; then the routing goes on, limited by `DecisionLayer.restrict`.
 
 Layers and rules see the information state only.
 """
@@ -14,7 +12,7 @@ Layers and rules see the information state only.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
@@ -27,7 +25,6 @@ from fleetgym.spec.models import FrozenModel, LayerParams, NoParams, PluginEntry
 from fleetgym.spec.registries import DECISION_LAYERS, LAYER_RULES
 
 if TYPE_CHECKING:
-    from fleetgym.sim.decisions import OutsourceRequest, Reject
     from fleetgym.sim.info_state import InformationState
 
 __all__ = [
@@ -45,8 +42,7 @@ class DecisionLayer(ABC):
     """Base class of decision layers.
 
     ``state`` is what `init_state` returned: plain data (dicts, lists, arrays), changed in place by
-    `apply`. Clones, forks and saved states copy it. ``vehicle`` is the vehicle about to decide, or
-    ``None`` with ``when: start_of_day``.
+    `apply`. Clones, forks and saved states copy it. ``vehicle`` is the vehicle about to decide.
 
     Parameters
     ----------
@@ -67,22 +63,16 @@ class DecisionLayer(ABC):
         return {}
 
     @abstractmethod
-    def due(self, state: Any, info: InformationState, vehicle: int | None) -> bool:
+    def due(self, state: Any, info: InformationState, vehicle: int) -> bool:
         """Whether there is something to decide now. Asked again after every decision."""
 
     @abstractmethod
-    def options(self, state: Any, info: InformationState, vehicle: int | None) -> NDArray[np.bool_]:
+    def options(self, state: Any, info: InformationState, vehicle: int) -> NDArray[np.bool_]:
         """The valid actions: one entry per node. Entry 0 is the depot, free to mean "done"."""
 
     @abstractmethod
-    def apply(
-        self, state: Any, info: InformationState, vehicle: int | None, action: int
-    ) -> Iterable[Reject | OutsourceRequest] | None:
-        """Record ``action`` in ``state``.
-
-        May return `Reject` or `OutsourceRequest` decisions on pending requests: FleetGym closes
-        those requests and charges ``rejected`` or ``outsourcing``.
-        """
+    def apply(self, state: Any, info: InformationState, vehicle: int, action: int) -> None:
+        """Record ``action`` in ``state``."""
 
     def restrict(
         self, state: Any, info: InformationState, vehicle: int, nodes: NDArray[np.bool_]
@@ -101,7 +91,10 @@ class DecisionLayer(ABC):
     def observe(
         self, state: Any, info: InformationState, vehicle: int | None
     ) -> NDArray[np.floating[Any]] | None:
-        """One number per node for the agent, in ``obs["layers"]`` (default: zeros)."""
+        """One number per node for the agent, in ``obs["layers"]`` (default: zeros).
+
+        ``vehicle`` is ``None`` at request epochs and at the end of the episode.
+        """
         return None
 
 
@@ -124,7 +117,7 @@ class LayerRule(ABC):
         self,
         state: Any,
         info: InformationState,
-        vehicle: int | None,
+        vehicle: int,
         options: NDArray[np.bool_],
     ) -> int:
         """One of the valid ``options`` of the layer whose state is ``state``."""

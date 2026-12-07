@@ -88,7 +88,7 @@ customer and when a service starts or ends) and limit **waiting** with `allow_wa
 
 ```{literalinclude} ../../../examples/23_decision_layers/plugins.py
 :language: python
-:start-at: "# 4. A limit on waiting"
+:start-at: "# 3. A limit on waiting"
 ```
 
 ```yaml

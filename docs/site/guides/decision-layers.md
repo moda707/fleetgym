@@ -1,14 +1,15 @@
 # Your own decision layers
 
 FleetGym's decisions are about routing: where a vehicle goes next, and whether a request is accepted.
-Some problems add a decision of another kind that the routing depends on:
+In some problems another choice is tied to the routing. In **same-day delivery**, a van loads parcels at
+the depot before each trip, and which ones it takes decides where it can go.
 
-| Problem | The extra decision | When |
-| --- | --- | --- |
-| Same-day delivery | which parcels a van loads for its next trip | each time a van is at the depot |
-| Routing with outsourcing | which customers a third party serves | once, before the day starts |
+You write such a choice as a **layer**, and FleetGym combines it with the routing.
 
-You write such a decision as a **layer**, and FleetGym combines it with the routing.
+```{note}
+A decision made once, before any routing (which customers to outsource, for example), does not need a
+layer. Keep it outside FleetGym and let it use the trained routing policy: {doc}`policy-as-oracle`.
+```
 
 ## How it works
 
@@ -36,7 +37,7 @@ objective: {served_demand: -1.0}
 | --- | --- |
 | the layer's name | the name you register; also its epochs' kind in `info["epoch_kind"]` |
 | `by` | `agent` (the default): one policy learns the layer and the routing together, with one reward. `{rule: <name>}`: a heuristic decides the layer, and the agent sees routing decisions only |
-| `when` | `vehicle_free` (the default): before each routing decision of a vehicle. `start_of_day`: once, before any vehicle moves |
+| `when` | `vehicle_free` (the only value): before each routing decision of a vehicle |
 | your own parameters | the fields of your parameter model, a subclass of `fg.LayerParams` |
 
 Several layers are asked in the order they are written.
@@ -44,8 +45,7 @@ Several layers are asked in the order they are written.
 ## What you write
 
 A class that answers these questions. `state` is the layer's own memory (what `init_state` returned),
-`info` is what is known now ({doc}`../reference/state`), and `vehicle` is the vehicle about to decide
-(`None` with `start_of_day`).
+`info` is what is known now ({doc}`../reference/state`), and `vehicle` is the vehicle about to decide.
 
 | Method | Question |
 | --- | --- |
@@ -78,41 +78,17 @@ limit, loading everything would cost nothing.
 ```{literalinclude} ../../../examples/23_decision_layers/plugins.py
 :language: python
 :start-at: "# 2. A rule"
-:end-before: "# 3. Outsourcing"
+:end-before: "# 3. A limit"
 ```
 
 Use it with `loading: {by: {rule: earliest_deadline}}`.
-
-## Example: outsourcing before the day starts
-
-`apply` may return `fg.OutsourceRequest(node)` or `fg.Reject(node)`. FleetGym then closes the request
-and charges `outsourcing` (the cost in `constraints.outsourcing`) or `rejected`; the validator checks
-both.
-
-```{literalinclude} ../../../examples/23_decision_layers/plugins.py
-:language: python
-:start-at: "# 3. Outsourcing"
-:end-before: "# 4. A limit"
-```
-
-```yaml
-# needs plugin: outsource (registered above)
-extends: SVRP-v1
-fleet: {sizing: fixed}
-constraints: {outsourcing: {cost: per_customer, value: from_instance}}   # the field outsourcing_costs
-decisions:
-  layers:
-    outsource: {by: agent, when: start_of_day}
-  routing: {decide: next_node, by: agent, when: vehicle_free}
-objective: {distance: 1.0, outsourcing: 1.0, unserved: 100.0}
-```
 
 ## Run it
 
 Import the file that registers the layer before you build the environment. On the command line, name it
 with `--plugins`: `fleetgym explain my.yaml --plugins plugins.py`.
 
-The script of example 23 plays both problems, with a policy that decides both kinds of epochs:
+Example 23 plays it with a policy that decides both kinds of epochs:
 
 ```{literalinclude} ../../../examples/23_decision_layers/decision_layers.py
 :language: python
@@ -126,7 +102,6 @@ The script of example 23 plays both problems, with a policy that decides both ki
   agent and their rules.
 - Clones, forks and saved states include the layer's state.
 - A layer can only remove routing actions. If nothing is left to do, an error names the layer.
-- The validator checks the physics of the episode and what a layer closes, but it does not know your
-  layer's own rule. Every layer decision is a `layer` row in the event log, so you can check the rule
+- The validator checks the physics of the episode, but it does not know your layer's own rule. Every layer decision is a `layer` row in the event log, so you can check the rule
   yourself; example 23 does it in a few lines.
 - Not in this version: layers with planned routes or `dispatch`, and with the multi-agent API.
