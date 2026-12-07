@@ -6,7 +6,8 @@ The same algorithm, training days and number of steps for every representation::
     python scripts/train_vrpsd.py vrp-sdo/Low_50 --state scaled-vrpsd_attention --steps 2000000
 
 ``--state`` is ``<observation builder>-<network>``: ``padded-mlp``, ``scaled-mlp``, ``scaled-gat``,
-``scaled-attention`` or ``scaled-vrpsd_attention`` (the network of arXiv 2607.16875, example 26).
+``scaled-attention`` or ``scaled-vrpsd_attention`` (example 26: a simplified
+version of the network described in arXiv 2607.16875, not the authors' code).
 Training days are drawn with the rules of the authors' generator (example 09). The 500 public
 customer sets are used for the test only. Training keeps the network that is best on validation
 days, which are drawn like the training days. ``--set`` changes the problem,

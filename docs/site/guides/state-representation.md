@@ -119,8 +119,8 @@ On the command line:
 
 ## The templates
 
-An observation with one more column, and the graph attention network of Dastpak, Errico and Jabali (arXiv
-2607.16875):
+An observation with one more column, and an attention network, simplified from the description in Dastpak, Errico and
+Jabali (arXiv 2607.16875). It is not the authors' code:
 
 ```{literalinclude} ../../../examples/26_state_representation/plugins.py
 :language: python

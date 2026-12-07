@@ -44,7 +44,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 - State representations of your own (ADR 0045): the guide "Your own state representation" and example 26, with an
-  observation that adds a column and the graph attention network of Dastpak, Errico and Jabali as encoder.
+  observation that adds a column and a simplified attention network after Dastpak, Errico and Jabali as encoder.
 - `fg.make(spec, observation=...)`: a built-in observation, a hand-made vector (`fg.vector_observation`) or a class.
 - The observation `scaled_graph`: the state in units for neural networks, the same for customers and vehicles.
 - Graph networks for DQN: `MaskableGraphDQNPolicy`, and `policy_settings("maskable_dqn", "gat")`.

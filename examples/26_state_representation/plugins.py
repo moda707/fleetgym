@@ -57,7 +57,10 @@ class Attention(nn.Module):
 
 @fnn.register("vrpsd_attention")
 class VRPSDAttention(fnn.Encoder):
-    """The graph attention network of Dastpak, Errico and Jabali (arXiv 2607.16875, Section 4.1.3).
+    """A simplified version of the attention network in arXiv 2607.16875, Section 4.1.3.
+
+    Written from the text of the paper (Dastpak, Errico and Jabali). It is not the authors' code, and
+    its results are not those of their method.
 
     Nodes seen among nodes and vehicles, the deciding vehicle seen among the fleet, then the whole graph.
     """

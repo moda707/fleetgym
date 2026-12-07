@@ -9,8 +9,9 @@
 # 2. the **encoder**, the network that reads them: `policy_settings(algorithm, encoder)`.
 #
 # This example trains one algorithm (DQN) on one problem with three representations: padded raw features, a
-# hand-made vector, and the graph attention network that Dastpak, Errico and Jabali (arXiv 2607.16875) designed
-# for such a problem.
+# hand-made vector, and a small attention network. The network is a simplified version of the one that Dastpak,
+# Errico and Jabali (arXiv 2607.16875) describe for such a problem. It is not their code, and the results here are not
+# those of their method.
 
 # %%
 import sys
@@ -122,7 +123,7 @@ for observation in ("padded_graph", "scaled_graph", plugins.WithRivals, hand_mad
 #
 # An encoder receives a `GraphBatch` (`nodes`, `vehicles`, `vehicle`, `globals` and which of them exist) and
 # returns `Embeddings`: `node`, one vector per node, and `context`, one vector for the state. FleetGym puts the
-# head on top: for DQN, a value per node and action. `VRPSDAttention` in `plugins.py` is the paper's network.
+# head on top: for DQN, a value per node and action. `VRPSDAttention` in `plugins.py` is an example.
 #
 # `check_module` finds the usual mistakes: padding that changes the result, or an order of customers that does.
 
@@ -175,7 +176,7 @@ print(f"{'nearest customer':42}{mean_cost(NearestNeighbor()):.0f}")
 for name, observation, encoder in (
     ("padded features, MLP", "padded_graph", "mlp"),
     ("hand-made vector, MLP", hand_made, "mlp"),
-    ("with_rivals, the paper's attention", plugins.WithRivals, "vrpsd_attention"),
+    ("with_rivals, attention", plugins.WithRivals, "vrpsd_attention"),
 ):
     policy = SB3Policy(train(observation, encoder))
     print(f"{'DQN, ' + name:42}{mean_cost(policy, observation):.0f}")
