@@ -43,7 +43,6 @@ from fleetgym.spec.registries import (
     DISTRIBUTIONS,
     FAILURE_TYPES,
     NETWORKS,
-    OBSERVATIONS,
     PLAN_GENERATORS,
     RECOURSE_RULES,
     REQUEST_RULES,
@@ -68,7 +67,6 @@ CATALOGUE: list[tuple[Registry[PluginEntry], str, str]] = [
     (REQUEST_RULES, "Request rules", "catalogue-request-rules"),
     (ROUTING_RULES, "Routing rules", "catalogue-routing-rules"),
     (PLAN_GENERATORS, "Plan generators", "catalogue-plan-generators"),
-    (OBSERVATIONS, "Observation builders", "catalogue-observation-builders"),
     (COST_COMPONENTS, "Cost components", "catalogue-cost-components"),
 ]
 ANCHOR = {id(registry): anchor for registry, _, anchor in CATALOGUE}

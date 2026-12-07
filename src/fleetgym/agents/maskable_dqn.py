@@ -21,7 +21,7 @@ import torch.nn.functional as F
 from stable_baselines3 import DQN
 from stable_baselines3.dqn.policies import MultiInputPolicy, QNetwork
 
-__all__ = ["MaskableDQN", "MaskableDQNPolicy", "MaskedQNetwork"]
+__all__ = ["MaskableDQN", "MaskableDQNPolicy", "MaskableGraphDQNPolicy", "MaskedQNetwork"]
 
 
 class MaskedQNetwork(QNetwork):
@@ -43,13 +43,43 @@ class MaskableDQNPolicy(MultiInputPolicy):
         return MaskedQNetwork(**net_args).to(self.device)
 
 
+class MaskableGraphDQNPolicy(MaskableDQNPolicy):
+    """DQN policy whose state representation is a FleetGym encoder, for example graph attention.
+
+    The encoder embeds the nodes and the state; a Q-value is computed per node and action. Use
+    ``policy_kwargs=dict(features_extractor_kwargs=dict(encoder="gat", embed_dim=64))`` with a
+    registered encoder, or your own (`fleetgym.nn.Encoder`).
+    """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        from fleetgym.nn.policies import GraphFeaturesExtractor
+
+        kwargs.setdefault("features_extractor_class", GraphFeaturesExtractor)
+        kwargs["net_arch"] = []
+        super().__init__(*args, **kwargs)
+
+    def make_q_net(self) -> MaskedQNetwork:
+        """A masked Q-network with the encoder and one value per node and action."""
+        from fleetgym.nn.policies import GraphFeaturesExtractor, QHead
+
+        net = super().make_q_net()
+        extractor = net.features_extractor
+        assert isinstance(extractor, GraphFeaturesExtractor)
+        n_actions = int(self.action_space.n)  # type: ignore[attr-defined]
+        net.q_net = QHead(extractor.max_nodes, extractor.embed_dim, n_actions).to(self.device)  # type: ignore[assignment]
+        return net
+
+
 class MaskableDQN(DQN):
     """DQN that never selects or bootstraps from masked actions.
 
     Use with ``policy=MaskableDQNPolicy`` (the default when ``policy="MaskableDQNPolicy"``).
     """
 
-    policy_aliases = {"MaskableDQNPolicy": MaskableDQNPolicy}  # noqa: RUF012 - SB3 convention
+    policy_aliases = {  # noqa: RUF012 - SB3 convention
+        "MaskableDQNPolicy": MaskableDQNPolicy,
+        "MaskableGraphDQNPolicy": MaskableGraphDQNPolicy,
+    }
 
     def predict(  # pyright: ignore[reportIncompatibleMethodOverride]
         self,

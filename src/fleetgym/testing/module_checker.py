@@ -15,6 +15,9 @@ Requires PyTorch (extra ``sb3``).
 
 from __future__ import annotations
 
+from dataclasses import fields, replace
+from functools import partial
+
 import torch
 
 from fleetgym.errors import FleetGymError
@@ -37,10 +40,11 @@ def synthetic_batch(
     vehicle_features: int = 6,
     global_features: int = 4,
     n_extra: int = 1,
+    n_vehicles: int = 2,
     padding: int = 0,
     seed: int = 0,
 ) -> GraphBatch:
-    """Random graphs with ``n_nodes`` real nodes, then ``padding`` empty slots."""
+    """Random graphs: ``n_nodes`` nodes and ``n_vehicles`` vehicles, each with ``padding`` slots."""
     gen = torch.Generator().manual_seed(seed)
     n = n_nodes + padding
     nodes = torch.zeros(batch, n, node_features)
@@ -50,12 +54,20 @@ def synthetic_batch(
     mask = torch.zeros(batch, n + n_extra, dtype=torch.bool)
     mask[:, :n_nodes] = torch.rand(batch, n_nodes, generator=gen) > 0.4
     mask[:, n:] = True
+    vehicle = torch.rand(batch, vehicle_features, generator=gen)
+    globals_ = torch.rand(batch, global_features, generator=gen)
+    vehicles = torch.zeros(batch, n_vehicles + padding, vehicle_features)
+    vehicles[:, :n_vehicles] = torch.rand(batch, n_vehicles, vehicle_features, generator=gen)
+    vehicle_valid = torch.zeros(batch, n_vehicles + padding, dtype=torch.bool)
+    vehicle_valid[:, :n_vehicles] = True
     return GraphBatch(
         nodes=nodes,
         node_valid=valid,
-        vehicle=torch.rand(batch, vehicle_features, generator=gen),
-        globals=torch.rand(batch, global_features, generator=gen),
+        vehicle=vehicle,
+        globals=globals_,
         action_mask=mask,
+        vehicles=vehicles,
+        vehicle_valid=vehicle_valid,
     )
 
 
@@ -80,11 +92,14 @@ def check_module(
     n_extra: int = 1,
     seed: int = 0,
     atol: float = 1e-5,
+    node_features: int = 10,
+    vehicle_features: int = 6,
+    global_features: int = 4,
 ) -> None:
     """Check an encoder (and decoder) against the module contract.
 
-    The encoder must take inputs of 10 node, 6 vehicle and 4 global features (the FleetGym
-    observation layout). The default decoder is a `PointerDecoder`.
+    The input sizes must be those the encoder was built with. The default decoder is a
+    `PointerDecoder`.
 
     Raises
     ------
@@ -96,7 +111,17 @@ def check_module(
     head: Decoder = decoder if decoder is not None else PointerDecoder(dim, n_extra=n_extra)
     head.eval()
     failures: list[str] = []
-    g = synthetic_batch(batch, n_nodes, n_extra=n_extra, seed=seed)
+    make = partial(
+        synthetic_batch,
+        batch,
+        n_nodes,
+        node_features=node_features,
+        vehicle_features=vehicle_features,
+        global_features=global_features,
+        n_extra=n_extra,
+        seed=seed,
+    )
+    g = make()
     emb, logits = _run(encoder, head, g)
 
     if emb.node.shape != (batch, n_nodes, dim):
@@ -112,11 +137,10 @@ def check_module(
 
     if encoder.equivariant and head.equivariant:
         perm = torch.cat([torch.tensor([0]), 1 + torch.randperm(n_nodes - 1)])
-        permuted = GraphBatch(
+        permuted = replace(
+            g,
             nodes=g.nodes[:, perm],
             node_valid=g.node_valid[:, perm],
-            vehicle=g.vehicle,
-            globals=g.globals,
             action_mask=torch.cat([g.action_mask[:, perm], g.action_mask[:, n_nodes:]], dim=1),
         )
         p_emb, p_logits = _run(encoder, head, permuted)
@@ -128,17 +152,8 @@ def check_module(
         if not _close(p_logits, expected, atol):
             failures.append("logits are not permutation equivariant over customers")
 
-    single_emb, single_logits = _run(
-        encoder,
-        head,
-        GraphBatch(
-            nodes=g.nodes[:1],
-            node_valid=g.node_valid[:1],
-            vehicle=g.vehicle[:1],
-            globals=g.globals[:1],
-            action_mask=g.action_mask[:1],
-        ),
-    )
+    first = GraphBatch(**{f.name: getattr(g, f.name)[:1] for f in fields(g)})
+    single_emb, single_logits = _run(encoder, head, first)
     if not (
         torch.allclose(single_emb.context, emb.context[:1], atol=atol)
         and _close(single_logits, logits[:1], atol)
@@ -150,7 +165,7 @@ def check_module(
             raise ModuleCheckError(f"{type(encoder).__name__}: " + "; ".join(failures))
         return
     pad = 3
-    padded = synthetic_batch(batch, n_nodes, n_extra=n_extra, padding=pad, seed=seed)
+    padded = make(padding=pad)
     pad_emb, pad_logits = _run(encoder, head, padded)
     if not torch.allclose(pad_emb.node[:, :n_nodes], emb.node, atol=atol):
         failures.append("padding slots change the node embeddings")

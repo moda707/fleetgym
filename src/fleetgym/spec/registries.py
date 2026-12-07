@@ -37,7 +37,6 @@ __all__ = [
     "INTERFACES",
     "LAYER_RULES",
     "NETWORKS",
-    "OBSERVATIONS",
     "PLAN_GENERATORS",
     "RECOURSE_RULES",
     "REQUEST_RULES",
@@ -85,7 +84,6 @@ ROUTING_RULES: Registry[PluginEntry] = Registry("routing rule")
 REQUEST_RULES: Registry[PluginEntry] = Registry("request rule")
 REQUEST_SAMPLERS: Registry[PluginEntry] = Registry("request sampler")
 PLAN_GENERATORS: Registry[PluginEntry] = Registry("plan generator")
-OBSERVATIONS: Registry[PluginEntry] = Registry("observation builder")
 #: Users' own routing actions (``decisions.routing.decide: <name>``, ADR 0044).
 ROUTING_DECISIONS: Registry[PluginEntry] = Registry("routing decision")
 #: Users' decision layers (``decisions.layers.<name>``, ADR 0043) and the rules for them.

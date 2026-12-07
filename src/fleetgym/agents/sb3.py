@@ -22,10 +22,9 @@ from fleetgym.baselines.protocol import PolicyBase
 from fleetgym.envs.factory import make
 from fleetgym.spec import ProblemSpec
 
-__all__ = ["ALGORITHMS", "POLICIES", "SB3Policy", "make_sb3_vec", "policy_settings", "sb3_defaults"]
+__all__ = ["ALGORITHMS", "SB3Policy", "make_sb3_vec", "policy_settings", "sb3_defaults"]
 
 ALGORITHMS = ("maskable_ppo", "maskable_dqn")
-POLICIES = ("gat", "attention", "mlp")
 
 
 def make_sb3_vec(
@@ -66,17 +65,26 @@ def sb3_defaults(env_id: str, algo: Literal["maskable_ppo", "maskable_dqn"]) -> 
 def policy_settings(
     algo: Literal["maskable_ppo", "maskable_dqn"], policy: str, *, embed_dim: int = 64
 ) -> tuple[Any, dict[str, Any]]:
-    """The SB3 policy class and ``policy_kwargs`` for ``algo`` and a policy name."""
-    if policy not in POLICIES:
-        raise ValueError(f"unknown policy {policy!r}; known: {', '.join(POLICIES)}")
+    """The SB3 policy class and ``policy_kwargs`` for ``algo`` and a policy name.
+
+    ``policy`` is ``"gat"``, ``"attention"``, ``"mlp"`` or an encoder of your own
+    (`fleetgym.nn.register`).
+    """
+    from fleetgym.nn.registry import MODULES
+
+    if policy not in MODULES:
+        raise ValueError(f"unknown policy {policy!r}; known: {', '.join(MODULES.names())}")
     if algo == "maskable_ppo":
         from fleetgym.nn.policies import MaskableGraphPolicy
 
         extractor = {"encoder": policy, "embed_dim": embed_dim}
         return MaskableGraphPolicy, {"features_extractor_kwargs": extractor}
-    from fleetgym.agents.maskable_dqn import MaskableDQNPolicy
+    from fleetgym.agents.maskable_dqn import MaskableDQNPolicy, MaskableGraphDQNPolicy
 
-    return MaskableDQNPolicy, {"net_arch": [128, 128]}
+    if policy == "mlp":
+        return MaskableDQNPolicy, {"net_arch": [128, 128]}
+    extractor = {"encoder": policy, "embed_dim": embed_dim}
+    return MaskableGraphDQNPolicy, {"features_extractor_kwargs": extractor}
 
 
 class SB3Policy(PolicyBase):

@@ -819,8 +819,8 @@ objective: {distance: 1.0, unserved: 1000.0}
 
 The same decisions, one agent per vehicle (PettingZoo; make it with `fleetgym.make_multi`).
 `api: parallel` lets every free vehicle act at once, `conflict` says who wins when two pick the
-same customer, `reward` whether each agent gets the total or its own costs
-({doc}`../concepts/multi-agent`).
+same customer. How the agents share the reward is not part of the problem: it is an argument of
+`make_multi` ({doc}`../concepts/multi-agent`).
 
 ```yaml
 # base: CVRP-v1
@@ -830,7 +830,7 @@ fleet:
 decisions:
   routing: {decide: next_node, by: agent, when: vehicle_free}
 objective: {distance: 1.0, unserved: 100.0}
-agents: {mode: multi, api: parallel, reward: global, conflict: priority}
+agents: {mode: multi, api: parallel, conflict: priority}
 ```
 
 ### Dynamic problems: the agent decides on requests, a heuristic routes

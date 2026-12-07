@@ -33,6 +33,7 @@ NEEDS = {
     "08_render": ("matplotlib",),
     "09_vrp_vcsd": ("sb3_contrib", "matplotlib"),
     "24_policy_as_oracle": ("sb3_contrib",),
+    "26_state_representation": ("sb3_contrib",),
 }
 NETWORK = {
     "10_vrpsd_goodson",
@@ -66,6 +67,7 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
 def _remove_plugins() -> None:
     from fleetgym.constraints.base import CONSTRAINT_CLASSES
     from fleetgym.interfaces.next_node import ROUTING_DECISION_CLASSES
+    from fleetgym.interfaces.observations import OBSERVATION_CLASSES
     from fleetgym.sim.layers import DECISION_LAYER_CLASSES, LAYER_RULE_CLASSES
     from fleetgym.sim.recourse import RECOURSE_CLASSES
     from fleetgym.spec.registries import (
@@ -82,6 +84,7 @@ def _remove_plugins() -> None:
         *((r, n) for r in (DECISION_LAYERS, DECISION_LAYER_CLASSES) for n in ("loading",)),
         (ROUTING_DECISIONS, "direct_or_via_depot"),
         (ROUTING_DECISION_CLASSES, "direct_or_via_depot"),
+        (OBSERVATION_CLASSES, "with_rivals"),
         (LAYER_RULES, "earliest_deadline"),
         (LAYER_RULE_CLASSES, "earliest_deadline"),
         (CONSTRAINTS, "max_waits"),
@@ -95,6 +98,9 @@ def _remove_plugins() -> None:
     ]:
         if name in registry:
             registry.unregister(name)
+    networks = sys.modules.get("fleetgym.nn.registry")  # loaded only where PyTorch is installed
+    if networks is not None and "vrpsd_attention" in networks.MODULES:
+        networks.MODULES.unregister("vrpsd_attention")
     for module in ("plugins", "instances"):  # each example folder has its own
         sys.modules.pop(module, None)
     sys.path_importer_cache.pop(".", None)  # notebooks import from their own folder, "."

@@ -76,7 +76,8 @@ def _run(args: argparse.Namespace) -> int:
         training = run
     else:
         policy = BASELINES[args.baseline]()
-    result = evaluate(spec, policy, seeds)
+    seen = {"observation": training["observation"]} if "observation" in training else {}
+    result = evaluate(spec, policy, seeds, **seen)
     reference = evaluate(spec, BASELINES[args.reference](), seeds) if args.reference else None
     card = report_card(result, reference=reference, training=training)
     if args.out is not None:

@@ -22,15 +22,31 @@ from sb3_contrib.common.maskable.policies import MaskableActorCriticPolicy
 from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
 from torch import nn
 
-from fleetgym.nn.adapters import to_graph_batch
+from fleetgym.errors import ConfigError
+from fleetgym.interfaces.observations import SCALED_LIMIT
+from fleetgym.nn.adapters import GLOBAL_KEYS, to_graph_batch
 from fleetgym.nn.base import Embeddings
-from fleetgym.nn.decoders import PointerDecoder
+from fleetgym.nn.decoders import NodeValues, PointerDecoder
 from fleetgym.nn.registry import get_module
 
-__all__ = ["GraphFeaturesExtractor", "MaskableGraphPolicy", "PointerHead", "ValueHead"]
+__all__ = [
+    "GraphFeaturesExtractor",
+    "MaskableGraphPolicy",
+    "PointerHead",
+    "QHead",
+    "ValueHead",
+    "split_actions",
+]
 
 
 def _sizes(space: gym.spaces.Dict) -> tuple[int, int, int, int, int]:
+    missing = [k for k in ("nodes", "node_valid", "vehicle", "globals") if k not in space.spaces]
+    if missing:
+        raise ConfigError(
+            f"a graph network needs an observation with nodes; this one has no {missing}. Use "
+            '`observation="scaled_graph"` (or a subclass), or an MLP for a vector: '
+            '`policy_settings("maskable_dqn", "mlp")`, or SB3\'s "MultiInputPolicy" for PPO'
+        )
     nodes = space["nodes"].shape
     assert nodes is not None
     vehicle = space["vehicle"].shape
@@ -39,7 +55,13 @@ def _sizes(space: gym.spaces.Dict) -> tuple[int, int, int, int, int]:
     assert vehicle is not None
     assert globals_ is not None
     assert mask is not None
-    return int(nodes[0]), int(nodes[1]), int(vehicle[0]), int(globals_[0]), int(mask[0])
+    node_f, global_f = int(nodes[1]), int(globals_[0])
+    if "layers" in space.spaces:  # what `to_graph_batch` appends
+        node_f += space["layers"].shape[1]  # type: ignore[index]
+    for key in GLOBAL_KEYS:
+        if key in space.spaces:
+            global_f += gym.spaces.flatdim(space[key])
+    return int(nodes[0]), node_f, int(vehicle[0]), global_f, int(mask[0])
 
 
 class GraphFeaturesExtractor(BaseFeaturesExtractor):
@@ -53,6 +75,9 @@ class GraphFeaturesExtractor(BaseFeaturesExtractor):
         Registered encoder name (``"gat"``, ``"attention"``, ``"mlp"``) or class.
     embed_dim
         Embedding size.
+    normalize
+        Normalize the observation (`to_graph_batch`). Default: only if it is not scaled already (the
+        builder ``scaled_graph``).
     **encoder_kwargs
         Passed to the encoder.
     """
@@ -62,20 +87,29 @@ class GraphFeaturesExtractor(BaseFeaturesExtractor):
         observation_space: gym.spaces.Dict,
         encoder: str | type = "gat",
         embed_dim: int = 64,
+        normalize: bool | None = None,
         **encoder_kwargs: Any,
     ) -> None:
         max_nodes, node_f, vehicle_f, global_f, _ = _sizes(observation_space)
         super().__init__(observation_space, features_dim=max_nodes * embed_dim + embed_dim)
         cls = get_module(encoder) if isinstance(encoder, str) else encoder
         self.max_nodes, self.embed_dim = max_nodes, embed_dim
+        nodes = observation_space["nodes"]
+        assert isinstance(nodes, gym.spaces.Box)
+        self.normalize = float(nodes.high.max()) > SCALED_LIMIT if normalize is None else normalize
         self.encoder = cls(
             node_f, vehicle_f, global_f, embed_dim, max_nodes=max_nodes, **encoder_kwargs
         )
 
     def forward(self, observations: dict[str, torch.Tensor]) -> torch.Tensor:
         """Flattened ``[node embeddings, context]``."""
-        emb = self.encoder(to_graph_batch(observations))
+        emb = self.encoder(to_graph_batch(observations, normalize=self.normalize))
         return torch.cat([emb.node.flatten(1), emb.context], dim=-1)
+
+
+def split_actions(n_actions: int, max_nodes: int) -> tuple[int, int]:
+    """Actions per node and actions that belong to no node, for ``n_actions`` in total."""
+    return n_actions // max_nodes, n_actions % max_nodes
 
 
 def _unpack(latent: torch.Tensor, max_nodes: int, embed_dim: int) -> Embeddings:
@@ -89,11 +123,26 @@ class PointerHead(nn.Module):
     def __init__(self, max_nodes: int, embed_dim: int, n_actions: int) -> None:
         super().__init__()
         self.max_nodes, self.embed_dim = max_nodes, embed_dim
-        self.decoder = PointerDecoder(embed_dim, n_extra=n_actions - max_nodes)
+        per_node, n_extra = split_actions(n_actions, max_nodes)
+        self.decoder = PointerDecoder(embed_dim, n_extra=n_extra, per_node=per_node)
 
     def forward(self, latent: torch.Tensor) -> torch.Tensor:
         """Logits ``(B, n_actions)``; SB3 applies the mask."""
         return self.decoder.logits(_unpack(latent, self.max_nodes, self.embed_dim))
+
+
+class QHead(nn.Module):
+    """Q-values from the unpacked features (`NodeValues`)."""
+
+    def __init__(self, max_nodes: int, embed_dim: int, n_actions: int) -> None:
+        super().__init__()
+        self.max_nodes, self.embed_dim = max_nodes, embed_dim
+        per_node, n_extra = split_actions(n_actions, max_nodes)
+        self.values = NodeValues(embed_dim, n_extra=n_extra, per_node=per_node)
+
+    def forward(self, latent: torch.Tensor) -> torch.Tensor:
+        """Unmasked Q-values ``(B, n_actions)``."""
+        return self.values(_unpack(latent, self.max_nodes, self.embed_dim))
 
 
 class ValueHead(nn.Module):

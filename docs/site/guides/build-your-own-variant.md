@@ -142,7 +142,7 @@ parameter model) on a subclass of the kind's base class.
 | `fg.register_request_sampler` | `fg.RequestSampler`: `sample(problem, times, streams, travel_times)` | `dynamics.request_class.sample` |
 | `fg.register_request_rule` | `fg.RequestRule`: `accept(info, node)` | `decisions.requests.by` (`{rule: <name>}`) |
 | `fg.register_plan_generator` | `fg.PlanGenerator`: `propose(info, rules, anchors, plans, node, vehicles, k, rng)` | `decisions.routing.generator` (`{name: <name>}`) |
-| `fg.register_observation` | `fg.ObservationBuilder`: `space`, `build(info, epoch, action_mask)` | `decisions.observation.builder` |
+| `fg.register_observation` | `fg.ObservationBuilder`: `space`, `build(info, epoch, action_mask)` | not in the spec: `fg.make(spec, observation=...)` ({doc}`state-representation`) |
 | `fg.register_cost_component` | `fg.CostComponent`: `cost(row, info)` | its name in `objective` |
 
 ```python

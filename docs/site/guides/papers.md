@@ -683,7 +683,7 @@ fleet: {sizing: fixed, multi_trip: true, end_route: when_nothing_reachable}
 decisions:
   routing: {decide: next_node, by: agent, when: vehicle_free}
 objective: {distance: 1.0, unserved: 100.0}
-agents: {mode: multi, api: aec, reward: global}
+agents: {mode: multi, api: aec}
 ```
 
 Grid: `size`: vrp10, vrp20, vrp50, vrp80. Default: `{'size': 'vrp20'}`.

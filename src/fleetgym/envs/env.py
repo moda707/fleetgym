@@ -26,7 +26,12 @@ from fleetgym.interfaces.composed import RequestsAndNextNode
 from fleetgym.interfaces.dispatch import DispatchInterface
 from fleetgym.interfaces.layers import LayeredInterface
 from fleetgym.interfaces.next_node import ROUTING_DECISION_CLASSES
-from fleetgym.interfaces.observations import ObservationBuilder, context_size, make_observation
+from fleetgym.interfaces.observations import (
+    ObservationBuilder,
+    ObservationLike,
+    context_size,
+    make_observation,
+)
 from fleetgym.interfaces.plan_choice import PlanChoice
 from fleetgym.interfaces.rewards import RewardModel
 from fleetgym.network.base import Network, build_network
@@ -213,6 +218,11 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         Vehicle slots in observations; defaults to ``max_nodes``.
     debug
         Check simulator invariants after every step.
+    observation
+        How the agent sees the state: ``"padded_graph"`` (raw values), ``"scaled_graph"`` (in units
+        for networks), ``{"name": "scaled_graph", "distance": 100}`` (with parameters), a vector of
+        your own (`fleetgym.vector_observation`) or a subclass of `ObservationBuilder`. It is not
+        part of the problem: the spec and its hash do not depend on it.
 
     Notes
     -----
@@ -236,6 +246,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         max_nodes: int | None = None,
         max_vehicles: int | None = None,
         debug: bool = False,
+        observation: ObservationLike = "padded_graph",
     ) -> None:
         super().__init__()
         if spec.meta.status == "planned":
@@ -314,7 +325,9 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             )
         if spec.decisions.layers.items:
             self.interface = LayeredInterface(self.interface, spec.decisions.layers.names())
+        self.observation = observation
         self.observations: ObservationBuilder = make_observation(
+            observation,
             spec.decisions,
             self.max_nodes,
             self.max_vehicles,
@@ -800,6 +813,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             max_nodes=self.max_nodes,
             max_vehicles=self.max_vehicles,
             debug=self.debug,
+            observation=self.observation,
         )
         if self._sim is not None:
             twin.set_state(self.get_state())

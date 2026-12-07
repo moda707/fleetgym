@@ -31,7 +31,12 @@ from fleetgym.envs import (
     make_vec,
 )
 from fleetgym.interfaces.next_node import NextNode, register_routing_decision
-from fleetgym.interfaces.observations import ObservationBuilder, register_observation
+from fleetgym.interfaces.observations import (
+    ObservationBuilder,
+    ScaledGraphObservation,
+    register_observation,
+    vector_observation,
+)
 from fleetgym.sim.costs import CostComponent, register_cost_component
 from fleetgym.sim.layers import (
     DecisionLayer,
@@ -73,6 +78,7 @@ __all__ = [
     "RequestRule",
     "RequestSampler",
     "RoutingRule",
+    "ScaledGraphObservation",
     "Scenario",
     "__version__",
     "load_preset",
@@ -97,4 +103,5 @@ __all__ = [
     "register_request_sampler",
     "register_routing_decision",
     "register_routing_rule",
+    "vector_observation",
 ]

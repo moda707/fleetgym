@@ -5,8 +5,8 @@ Example::
     fleetgym train CVRP-v1 --instances data/cvrp --algo maskable_ppo --policy gat \
         --steps 100000 --seed 0 --out runs/cvrp
 
-Writes ``<out>/model.zip`` and ``<out>/run.json`` (environment, spec hash, algorithm, policy,
-hyperparameters, seed, steps, package versions).
+Writes ``<out>/model.zip`` and ``<out>/run.json`` (environment, spec hash, algorithm, observation,
+policy, hyperparameters, seed, steps, package versions).
 """
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ import argparse
 import json
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 from fleetgym.cli.common import add_instances_argument, load_with_instances
 
@@ -28,7 +30,18 @@ def add_parser(subparsers: Any) -> None:
     )
     parser.add_argument("env", help="environment ID or YAML config")
     parser.add_argument("--algo", choices=("maskable_ppo", "maskable_dqn"), default="maskable_ppo")
-    parser.add_argument("--policy", choices=("gat", "attention", "mlp"), default="gat")
+    parser.add_argument(
+        "--policy",
+        default="gat",
+        help="gat, attention, mlp, or an encoder registered in a file given with --plugins",
+    )
+    parser.add_argument(
+        "--observation",
+        type=yaml.safe_load,
+        default="padded_graph",
+        help="what the agent sees: padded_graph, scaled_graph, '{name: scaled_graph, distance: "
+        "100}', or one registered in a file given with --plugins",
+    )
     parser.add_argument("--steps", type=int, default=100_000, help="training steps")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--n-envs", type=int, default=4)
@@ -45,7 +58,7 @@ def _run(args: argparse.Namespace) -> int:
 
     spec = load_with_instances(args.env, args.instances)
     env_id = spec.id or str(args.env)
-    vec = make_sb3_vec(spec, args.n_envs, seed=args.seed)
+    vec = make_sb3_vec(spec, args.n_envs, seed=args.seed, observation=args.observation)
     policy, policy_kwargs = policy_settings(args.algo, args.policy, embed_dim=args.embed_dim)
     hyper = sb3_defaults(env_id, args.algo)
     if args.algo == "maskable_ppo":
@@ -66,6 +79,7 @@ def _run(args: argparse.Namespace) -> int:
         "env": env_id,
         "spec_hash": spec.content_hash(),
         "algo": args.algo,
+        "observation": args.observation,
         "policy": args.policy,
         "embed_dim": args.embed_dim,
         "hyperparameters": hyper,

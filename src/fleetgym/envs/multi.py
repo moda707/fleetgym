@@ -5,13 +5,13 @@ epoch acts. `FleetGymParallelEnv` (PettingZoo Parallel) asks every vehicle that 
 once; busy vehicles send the no-op action (the last one). Both run on the single-agent
 `FleetGymEnv` and its simulator, so dynamics, masks, costs and the validator are shared.
 
-Rewards (``agents.reward``)
----------------------------
+Rewards (the argument ``reward``, not part of the problem: ADR 0045)
+--------------------------------------------------------------------
 * ``global``: every agent receives the step's total reward.
 * ``individual``: each agent receives the reward of the costs attributed to its vehicle, plus an
   equal share of the costs attributed to no vehicle (unserved and rejected requests), so individual
   rewards add up to the total.
-* ``mixed``: ``reward_mix * global + (1 - reward_mix) * individual``.
+* a number ``w`` in [0, 1]: ``w * global + (1 - w) * individual``.
 
 Conflicts (Parallel API, ``agents.conflict``)
 ---------------------------------------------
@@ -26,7 +26,7 @@ keeps its decision and is asked again in the next step, at the same time. Confli
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
 
 import gymnasium as gym
 import numpy as np
@@ -50,7 +50,10 @@ from fleetgym.sim.state import VehicleStatus
 from fleetgym.spec.models import ProblemSpec
 from fleetgym.uncertainty.streams import StreamFactory
 
-__all__ = ["FleetGymAECEnv", "FleetGymParallelEnv", "agent_name"]
+__all__ = ["AgentReward", "FleetGymAECEnv", "FleetGymParallelEnv", "agent_name"]
+
+#: How the agents share the reward: both, or the weight of the global reward in [0, 1].
+AgentReward = Literal["global", "individual"] | float
 
 Obs = dict[str, NDArray[Any]]
 
@@ -71,7 +74,17 @@ def _vehicle(agent: str) -> int:
 class _MultiBase:
     """Shared setup: the wrapped single-agent env, agents, rewards and the global state."""
 
-    def __init__(self, spec: ProblemSpec, env_kwargs: Mapping[str, Any]) -> None:
+    def __init__(
+        self, spec: ProblemSpec, env_kwargs: Mapping[str, Any], reward: AgentReward
+    ) -> None:
+        shares = {"global": 1.0, "individual": 0.0}
+        share = shares.get(reward) if isinstance(reward, str) else float(reward)
+        if share is None or not 0.0 <= share <= 1.0:
+            raise ValueError(
+                "reward must be 'global', 'individual' or the weight of the global reward in "
+                f"[0, 1], got {reward!r}"
+            )
+        self.global_share = share
         if spec.decisions.interface != "next_node":
             raise ConfigError(
                 "multi-agent environments need `decisions.routing.decide: next_node` by the agent "
@@ -102,10 +115,7 @@ class _MultiBase:
                 key_path="fleet.types",
             )
         self.possible_agents = [agent_name(i) for i in range(n)]
-        agents = spec.agents
-        self.reward_mode = agents.reward
-        self.reward_mix = agents.reward_mix if agents.reward_mix is not None else 1.0
-        self.conflict = agents.conflict
+        self.conflict = spec.agents.conflict
         obs = self.env.observations
         size = (
             obs.max_nodes * (NODE_FEATURES + 1)
@@ -143,7 +153,7 @@ class _MultiBase:
         if not agents:
             return {}
         model = self.env.reward_model
-        if self.reward_mode == "global":
+        if self.global_share == 1.0:
             return dict.fromkeys(agents, float(total))
         costs: dict[str, float] = dict(info.get("costs", {}))
         own: dict[int, dict[str, float]] = info.get("vehicle_costs", {})
@@ -153,9 +163,9 @@ class _MultiBase:
                 shared[component] = shared.get(component, 0.0) - amount
         share = float(model(shared)) / len(agents)
         individual = {a: float(model(own.get(_vehicle(a), {}))) + share for a in agents}
-        if self.reward_mode == "individual":
+        if self.global_share == 0.0:
             return individual
-        mix = self.reward_mix
+        mix = self.global_share
         return {a: mix * float(total) + (1 - mix) * individual[a] for a in agents}
 
     def _done(self, agent: str) -> bool:
@@ -172,14 +182,19 @@ class FleetGymAECEnv(_MultiBase, AECEnv[str, Obs, int]):  # pyright: ignore[repo
     ----------
     spec
         A spec with ``next_node``, ``on_event`` epochs and a fixed or limited fleet.
+    reward
+        ``"global"`` (every agent receives the total reward), ``"individual"`` (its own costs) or a
+        number in [0, 1], the weight of the global reward in a mix of both.
     **env_kwargs
         Passed to `FleetGymEnv` (``instance``, ``max_nodes``, ``invalid_action``, ...).
     """
 
     metadata = {"render_modes": ["ansi"], "name": "fleetgym_aec_v0", "is_parallelizable": True}  # noqa: RUF012
 
-    def __init__(self, spec: ProblemSpec, **env_kwargs: Any) -> None:
-        _MultiBase.__init__(self, spec, env_kwargs)
+    def __init__(
+        self, spec: ProblemSpec, *, reward: AgentReward = "global", **env_kwargs: Any
+    ) -> None:
+        _MultiBase.__init__(self, spec, env_kwargs, reward)
         AECEnv.__init__(self)
         self.render_mode = self.env.render_mode
         self.agents = []
@@ -270,6 +285,9 @@ class FleetGymParallelEnv(_MultiBase, ParallelEnv[str, Obs, int]):
     ----------
     spec
         A spec with ``next_node``, ``on_event`` epochs and a fixed or limited fleet.
+    reward
+        ``"global"`` (every agent receives the total reward), ``"individual"`` (its own costs) or a
+        number in [0, 1], the weight of the global reward in a mix of both.
     conflict_penalty
         Penalty of a rejected joint action; required with ``agents.conflict: reject``.
     **env_kwargs
@@ -279,11 +297,16 @@ class FleetGymParallelEnv(_MultiBase, ParallelEnv[str, Obs, int]):
     metadata = {"render_modes": ["ansi"], "name": "fleetgym_parallel_v0"}  # noqa: RUF012
 
     def __init__(
-        self, spec: ProblemSpec, *, conflict_penalty: float | None = None, **env_kwargs: Any
+        self,
+        spec: ProblemSpec,
+        *,
+        reward: AgentReward = "global",
+        conflict_penalty: float | None = None,
+        **env_kwargs: Any,
     ) -> None:
         if env_kwargs.get("invalid_action") == "penalize":
             raise ValueError("the Parallel API supports invalid_action 'mask' or 'repair'")
-        _MultiBase.__init__(self, spec, env_kwargs)
+        _MultiBase.__init__(self, spec, env_kwargs, reward)
         if (self.conflict == "reject") != (conflict_penalty is not None):
             raise ValueError(
                 "conflict_penalty is required with `agents.conflict: reject`, and only then"
@@ -292,6 +315,7 @@ class FleetGymParallelEnv(_MultiBase, ParallelEnv[str, Obs, int]):
         self.render_mode = self.env.render_mode
         self.noop = self.env.interface.n_actions
         self._builder = make_observation(
+            self.env.observation,
             self.env.problem_spec.decisions,
             self.env.max_nodes,
             self.env.max_vehicles,

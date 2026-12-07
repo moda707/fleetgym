@@ -487,15 +487,10 @@ def test_reserved_cost_component():
 # ------------------------------------------------------------------ agents, network, ev
 
 
-def test_agents_rules():
-    assert (
-        make(agents={"mode": "multi", "reward": "mixed", "reward_mix": 0.5}).agents.reward_mix
-        == 0.5
-    )
-    with pytest.raises(ValidationError, match="reward_mix"):
-        make(agents={"reward": "mixed"})
-    with pytest.raises(ValidationError, match="reward_mix"):
-        make(agents={"reward_mix": 0.3})
+def test_sharing_the_reward_is_not_part_of_the_problem():
+    for agents in ({"mode": "multi", "reward": "individual"}, {"reward_mix": 0.3}):
+        with pytest.raises(ValidationError, match="not part of the problem"):
+            make(agents=agents)
 
 
 def test_network_variants_and_reserved_time_model():

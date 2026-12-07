@@ -132,7 +132,8 @@ def make_multi(
     overrides
         Dotted-path overrides.
     **env_kwargs
-        Passed to the environment (``instance``, ``conflict_penalty`` for Parallel, ...).
+        Passed to the environment (``reward``: ``"global"``, ``"individual"`` or the weight of the
+        global reward; ``observation``; ``instance``; ``conflict_penalty`` for Parallel; ...).
     """
     spec = load_spec(env, overrides=overrides)
     chosen = api or spec.agents.api

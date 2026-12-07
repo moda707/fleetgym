@@ -3,7 +3,7 @@
   "$defs": {
     "AgentsSpec": {
       "additionalProperties": false,
-      "description": "Single- or multi-agent setup.\n\nAttributes\n----------\nmode\n    ``single``: one agent decides for every vehicle. ``multi``: one agent per vehicle\n    (PettingZoo).\napi\n    ``aec``: agents act one at a time. ``parallel``: every vehicle that needs a decision acts\n    at once.\nreward\n    ``global``: every agent receives the total reward. ``individual``: each agent receives its\n    own costs. ``mixed``: ``reward_mix * global + (1 - reward_mix) * individual``.\nreward_mix\n    Weight of the global reward, in [0, 1]; required with ``reward: mixed`` and only then.\nconflict\n    Parallel API, two vehicles choosing the same customer at once: ``priority`` (the lowest\n    vehicle index wins), ``distance`` (the nearest wins), ``lottery`` (a random winner) or\n    ``reject`` (no decision of that step is applied; every agent is penalized).",
+      "description": "Single- or multi-agent setup.\n\nAttributes\n----------\nmode\n    ``single``: one agent decides for every vehicle. ``multi``: one agent per vehicle\n    (PettingZoo).\napi\n    ``aec``: agents act one at a time. ``parallel``: every vehicle that needs a decision acts\n    at once.\nconflict\n    Parallel API, two vehicles choosing the same customer at once: ``priority`` (the lowest\n    vehicle index wins), ``distance`` (the nearest wins), ``lottery`` (a random winner) or\n    ``reject`` (no decision of that step is applied; every agent is penalized).",
       "properties": {
         "mode": {
           "default": "single",
@@ -22,30 +22,6 @@
           ],
           "title": "Api",
           "type": "string"
-        },
-        "reward": {
-          "default": "global",
-          "enum": [
-            "global",
-            "individual",
-            "mixed"
-          ],
-          "title": "Reward",
-          "type": "string"
-        },
-        "reward_mix": {
-          "anyOf": [
-            {
-              "maximum": 1.0,
-              "minimum": 0.0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Reward Mix"
         },
         "conflict": {
           "default": "priority",
@@ -369,7 +345,7 @@
     },
     "DecisionsSpec": {
       "additionalProperties": false,
-      "description": "Who decides what, and when (ADR 0028, 0036).\n\nEach decision says what is decided (``decide``), who decides (``by``: ``agent`` or a rule)\nand when (``when``)::\n\n    decisions:\n      requests: {decide: accept_reject, by: agent, when: on_release}\n      routing: {decide: insertion, by: {rule: cheapest_insertion}}\n\nA decision epoch is any moment a decision of the agent falls due; its kind (``requests``,\n``routing`` or ``recourse``, for ``recourse: {remainder: ask}``) is in the observation.\n\nAttributes\n----------\nrequests\n    Decisions on released requests; absent: every released request is accepted (the routing\n    decides whether it is served).\nrouting\n    Who routes the vehicles, what the agent decides and when (default: the agent picks the\n    next node of each vehicle when it is free).\nlayers\n    Your own decisions tied to the routing (``next_node``), for example which parcels a vehicle\n    loads before it leaves. Each is a registered `fleetgym.DecisionLayer`, with who decides\n    (``by``) and when (``when``).\ncommitment\n    What a decision fixes: ``next_stop`` (the next destination; planned routes may move\n    requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted\n    for: required by ``decide: assign`` with agent routing, optional with planned routing),\n    ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV\n    module's en-route changes).\nobservation\n    Observation builder (``padded_graph`` by default; custom builders: ADR 0032).",
+      "description": "Who decides what, and when (ADR 0028, 0036).\n\nEach decision says what is decided (``decide``), who decides (``by``: ``agent`` or a rule)\nand when (``when``)::\n\n    decisions:\n      requests: {decide: accept_reject, by: agent, when: on_release}\n      routing: {decide: insertion, by: {rule: cheapest_insertion}}\n\nA decision epoch is any moment a decision of the agent falls due; its kind (``requests``,\n``routing`` or ``recourse``, for ``recourse: {remainder: ask}``) is in the observation.\n\nAttributes\n----------\nrequests\n    Decisions on released requests; absent: every released request is accepted (the routing\n    decides whether it is served).\nrouting\n    Who routes the vehicles, what the agent decides and when (default: the agent picks the\n    next node of each vehicle when it is free).\nlayers\n    Your own decisions tied to the routing (``next_node``), for example which parcels a vehicle\n    loads before it leaves. Each is a registered `fleetgym.DecisionLayer`, with who decides\n    (``by``) and when (``when``).\ncommitment\n    What a decision fixes: ``next_stop`` (the next destination; planned routes may move\n    requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted\n    for: required by ``decide: assign`` with agent routing, optional with planned routing),\n    ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV\n    module's en-route changes).",
       "properties": {
         "requests": {
           "anyOf": [
@@ -398,9 +374,6 @@
           ],
           "title": "Commitment",
           "type": "string"
-        },
-        "observation": {
-          "$ref": "#/$defs/ObservationSpec"
         }
       },
       "title": "DecisionsSpec",
@@ -1651,20 +1624,6 @@
         }
       },
       "type": "object"
-    },
-    "ObservationSpec": {
-      "anyOf": [
-        {
-          "additionalProperties": false,
-          "description": "Padded node, vehicle and global feature arrays",
-          "properties": {
-            "builder": {
-              "const": "padded_graph"
-            }
-          },
-          "type": "object"
-        }
-      ]
     },
     "PlanGeneratorRef": {
       "anyOf": [

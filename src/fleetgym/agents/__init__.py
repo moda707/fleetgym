@@ -6,7 +6,12 @@ from fleetgym.agents.callbacks import (
     ScenarioEval,
     validation_episode,
 )
-from fleetgym.agents.maskable_dqn import MaskableDQN, MaskableDQNPolicy, MaskedQNetwork
+from fleetgym.agents.maskable_dqn import (
+    MaskableDQN,
+    MaskableDQNPolicy,
+    MaskableGraphDQNPolicy,
+    MaskedQNetwork,
+)
 from fleetgym.agents.sb3 import SB3Policy, make_sb3_vec, policy_settings, sb3_defaults
 
 __all__ = [
@@ -14,6 +19,7 @@ __all__ = [
     "LearningCurves",
     "MaskableDQN",
     "MaskableDQNPolicy",
+    "MaskableGraphDQNPolicy",
     "MaskedQNetwork",
     "SB3Policy",
     "ScenarioEval",

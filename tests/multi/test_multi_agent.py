@@ -210,10 +210,9 @@ def test_parallel_action_checks():
             env.step(actions)
 
 
-@pytest.mark.parametrize("mode", ["individual", "mixed"])
-def test_individual_rewards_add_up(mode):
-    extra: dict[str, Any] = {"reward": mode} | ({"reward_mix": 0.25} if mode == "mixed" else {})
-    env = FleetGymParallelEnv(spec(**extra), instance=LINE)
+@pytest.mark.parametrize("reward", ["individual", 0.25])
+def test_individual_rewards_add_up(reward):
+    env = FleetGymParallelEnv(spec(), instance=LINE, reward=reward)
     obs, _ = env.reset(seed=0)
     reward_sum, split = 0.0, False
     while env.agents:
@@ -227,13 +226,19 @@ def test_individual_rewards_add_up(mode):
         split |= len(set(np.round(list(rewards.values()), 9))) > 1
         reward_sum += sum(rewards.values())
     assert split  # the vehicles' own costs differ
-    if mode == "individual":
+    if reward == "individual":
         # Individual rewards add up to the total reward (only distance costs here).
         assert reward_sum == pytest.approx(-env.env.simulator.state.total_costs["distance"])
 
 
+@pytest.mark.parametrize("reward", ["team", -0.1, 1.5])
+def test_wrong_rewards_are_refused(reward):
+    with pytest.raises(ValueError, match="weight of the global reward"):
+        FleetGymAECEnv(spec(), instance=LINE, reward=reward)
+
+
 def test_aec_rewards_and_state():
-    env = FleetGymAECEnv(spec(reward="individual"), instance=LINE)
+    env = FleetGymAECEnv(spec(), instance=LINE, reward="individual")
     env.reset(seed=0)
     state = env.state()
     assert state.shape == env.state_space.shape and env.state_space.contains(state)

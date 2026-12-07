@@ -14,6 +14,11 @@ All notable changes to this project are documented here. The format follows
   depot in the degree of dynamism.
 
 ### Fixed
+- `policy_settings("maskable_dqn", "gat")` returned a flat network without a word, and `policy_settings` and `fleetgym
+  train` refused encoders registered by users.
+- The graph networks did not see the other vehicles, the kind of epoch, the context sources or the decision layers.
+  Saved models with a graph network must be trained again.
+- With several actions per node (example 25), the graph policy scored all but the first without looking at the node.
 - With `capacity_failure: {serve: what_fits, remainder: open}` a vehicle may visit any open customer while it has
   free capacity. Customers whose known remainder did not fit were masked. Changes episodes of such specs, among them
   the preset `dastpak2022-vcsd`.
@@ -27,6 +32,10 @@ All notable changes to this project are documented here. The format follows
   and routes.
 
 ### Changed
+- The observation is no longer part of the spec (ADR 0045): `decisions.observation` is removed, use
+  `fg.make(spec, observation=...)`. Neither is the way agents share the reward: `agents.reward` and `agents.reward_mix`
+  are removed, use `fg.make_multi(spec, reward=...)` with `"global"`, `"individual"` or the weight of the global reward.
+  Every spec hash changes; episodes do not.
 - 20 to 50% more steps per second (M25): the spec's hash is computed once per episode, the fixed part of the
   observation is kept, and spec parameters are read directly. Episodes are unchanged. Measurements and a comparison
   with RL4CO and MAEnvs4VRP: `benchmarks/`.
@@ -34,6 +43,12 @@ All notable changes to this project are documented here. The format follows
   real zones of the paper's Figure 4, whole-number locations, at most 1.2 times the average number of customers.
 
 ### Added
+- State representations of your own (ADR 0045): the guide "Your own state representation" and example 26, with an
+  observation that adds a column and the graph attention network of Dastpak, Errico and Jabali as encoder.
+- `fg.make(spec, observation=...)`: a built-in observation, a hand-made vector (`fg.vector_observation`) or a class.
+- The observation `scaled_graph`: the state in units for neural networks, the same for customers and vehicles.
+- Graph networks for DQN: `MaskableGraphDQNPolicy`, and `policy_settings("maskable_dqn", "gat")`.
+- `scripts/train_vrpsd.py` trains DQN on the instances of arXiv 2607.16875 with different state representations.
 - Routing decisions of your own (ADR 0044): `routing: {decide: <name>}` and `fg.NextNode` as the base class, in place of
   `next_node`. Example 25: to a customer directly or through the depot.
 - Waiting for remainders without requests of the day: `routing: {wait: 1, wait_at: depot}`, the cost component

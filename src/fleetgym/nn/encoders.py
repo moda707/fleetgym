@@ -47,7 +47,8 @@ class MLPEncoder(Encoder):
     def forward(self, g: GraphBatch) -> Embeddings:
         """Context from the flattened input; node embeddings from each node's features."""
         flat = (g.nodes * g.node_valid.unsqueeze(-1)).flatten(1)
-        context = torch.tanh(self.flat(torch.cat([flat, g.vehicle, g.globals], dim=-1)))
+        context = self.flat(torch.cat([flat, g.vehicle, g.globals], dim=-1))
+        context = torch.tanh(context + self.fleet_context(g))
         h = self.node(g.nodes) * g.node_valid.unsqueeze(-1)
         return Embeddings(node=h, context=context)
 

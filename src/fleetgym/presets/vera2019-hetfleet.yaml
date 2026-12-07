@@ -16,7 +16,7 @@ spec:
   decisions:
     routing: {decide: next_node, by: agent, when: vehicle_free}
   objective: {distance: 1.0, unserved: 100.0}
-  agents: {mode: multi, api: aec, reward: global}
+  agents: {mode: multi, api: aec}
 grid:
   size: [vrp10, vrp20, vrp50, vrp80]
 default: {size: vrp20}

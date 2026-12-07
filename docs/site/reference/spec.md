@@ -31,10 +31,10 @@ Keys left out take their default.
 | `constraints` | mapping, see [constraints](#keyed-constraints) | (empty) | Constraints by name (capacity, time windows, route duration, outsourcing, your own). |
 | `uncertainty` | mapping, see [uncertainty](#keyed-uncertainty) | (empty) | Uncertain parameters by source (``demand``, ``service_time``, ``travel_time``): their distribution and when they are revealed. Absent: everything is known. |
 | `dynamics` | mapping with `arrivals`, `request_class`, `cutoff`, `cancellations`, `max_requests`, `overflow`, `initial_requests`, `initial_infeasible` (optional) | none | Requests released during the day. Absent: every request is known at the start. |
-| `decisions` | mapping with `requests`, `routing`, `layers`, `commitment`, `observation` | see the section below | When decisions are taken, who takes which (the agent or a rule) and what they commit. |
+| `decisions` | mapping with `requests`, `routing`, `layers`, `commitment` | see the section below | When decisions are taken, who takes which (the agent or a rule) and what they commit. |
 | `recourse` | mapping, see [recourse](#keyed-recourse) | (empty) | What happens on a failure (``capacity_failure``), by failure type. |
 | `objective` | mapping, see [objective](#keyed-objective) | required | Weighted cost components, or a lexicographic order. |
-| `agents` | mapping with `mode`, `api`, `reward`, `reward_mix`, `conflict` | `{mode: single, api: aec, reward: global, conflict: priority}` | Single agent, or one agent per vehicle. |
+| `agents` | mapping with `mode`, `api`, `conflict` | `{mode: single, api: aec, conflict: priority}` | Single agent, or one agent per vehicle. |
 | `ev` | `Any` | none | Reserved for the EV module (not in this version). |
 
 (meta)=
@@ -174,7 +174,6 @@ A decision epoch is any moment a decision of the agent falls due; its kind (``re
 | `routing` | mapping with `decide`, `by`, `when`, `period`, `candidates`, `generator`, `builder`, `departure`, `wait`, `wait_at` | see the section below | Who routes the vehicles, what the agent decides and when (default: the agent picks the next node of each vehicle when it is free). |
 | `layers` | mapping from the names of your layers to `by`, `when` and their own parameters | (empty) | Your own decisions tied to the routing (``next_node``), for example which parcels a vehicle loads before it leaves. Each is a registered `fleetgym.DecisionLayer`, with who decides (``by``) and when (``when``). |
 | `commitment` | `next_stop` \| `vehicle` \| `route` \| `diversion` | `next_stop` | What a decision fixes: ``next_stop`` (the next destination; planned routes may move requests between vehicles), ``vehicle`` (a request stays with the vehicle it was accepted for: required by ``decide: assign`` with agent routing, optional with planned routing), ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV module's en-route changes). |
-| `observation` | `{builder: <name>, ...}`, see [observation builder](#catalogue-observation-builders) | `{builder: padded_graph}` | Observation builder (``padded_graph`` by default; custom builders: ADR 0032). |
 
 (requestdecisions)=
 ### decisions.requests
@@ -240,8 +239,6 @@ Single- or multi-agent setup.
 | --- | --- | --- | --- |
 | `mode` | `single` \| `multi` | `single` | ``single``: one agent decides for every vehicle. ``multi``: one agent per vehicle (PettingZoo). |
 | `api` | `aec` \| `parallel` | `aec` | ``aec``: agents act one at a time. ``parallel``: every vehicle that needs a decision acts at once. |
-| `reward` | `global` \| `individual` \| `mixed` | `global` | ``global``: every agent receives the total reward. ``individual``: each agent receives its own costs. ``mixed``: ``reward_mix * global + (1 - reward_mix) * individual``. |
-| `reward_mix` | number >= 0.0 <= 1.0 (optional) | none | Weight of the global reward, in [0, 1]; required with ``reward: mixed`` and only then. |
 | `conflict` | `priority` \| `distance` \| `lottery` \| `reject` | `priority` | Parallel API, two vehicles choosing the same customer at once: ``priority`` (the lowest vehicle index wins), ``distance`` (the nearest wins), ``lottery`` (a random winner) or ``reject`` (no decision of that step is applied; every agent is penalized). |
 
 ## Catalogue
@@ -438,11 +435,6 @@ For `instance_source: {type: collection, collection: <name>, name: <instance>}`;
 ### Plan generators
 
 - **`cheapest_insertions`**: The K cheapest feasible insertions of the request into the current plans
-
-(catalogue-observation-builders)=
-### Observation builders
-
-- **`padded_graph`**: Padded node, vehicle and global feature arrays
 
 (catalogue-cost-components)=
 ### Cost components

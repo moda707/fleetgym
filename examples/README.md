@@ -35,6 +35,7 @@ mapping the paper's definitions to the model and the instances).
 | `22_dvrp_joe_lau/` | preset `joelau2020-dvrpsc`: planned routes that change as orders arrive, whole routes as actions, soft windows and a lunch hour (Joe and Lau 2020; synthetic days) | |
 | `23_decision_layers/` | **a decision of your own, tied to the routing**: loading parcels at the depot (same-day delivery); waiting in fixed steps | |
 | `25_custom_routing/` | **your own routing decision** in place of `next_node`: to a customer directly or through the depot (Dastpak, Errico and Jabali); split demands, waiting at the depot | |
+| `26_state_representation/` | **your own state representation**: an observation with a column of your own, and the graph attention network of Dastpak, Errico and Jabali as encoder, compared with padded features under the same DQN | `fleetgym[sb3]` |
 | `24_policy_as_oracle/` | **a trained routing policy used outside FleetGym**: a DQN learns to route any set of customers, then prices sets for an iterated local search that decides on outsourcing | `fleetgym[sb3]` |
 | `18_evspp_dastpak/` | preset `dastpak2023-evsppoi`: an EV's shortest path over charging stations with queues and occupancy indicators (Dastpak et al. 2023) | |
 

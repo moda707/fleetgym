@@ -37,42 +37,50 @@ actions stand for: slot 0 is the current plans (action 0), slot ``i`` candidate 
 ``candidate_valid`` ``(K + 1,)``
     1 for slots that hold a plan.
 
-Values are raw (not normalized); wrappers normalize. Infinite capacities are reported as 0.
+Values are raw (not normalized); to train a network, use ``scaled_graph``
+(`ScaledGraphObservation`). Infinite capacities are reported as 0.
 
-Custom builders subclass `ObservationBuilder`, register with `register_observation` and are chosen
-by ``decisions.observation.builder`` (ADR 0032). Builders read the information state only.
+The observation is not part of the problem, so it is not in the spec: it is the ``observation``
+argument of `fleetgym.make` (ADR 0045). It takes the name of a builder, a dictionary with the name
+and parameters, a subclass of `ObservationBuilder`, or a vector of your own (`vector_observation`).
+Builders read the information state only.
 """
 
 from __future__ import annotations
 
 import itertools
 from abc import ABC, abstractmethod
-from collections.abc import Callable
-from typing import Any, ClassVar
+from collections.abc import Callable, Mapping
+from typing import Annotated, Any, ClassVar
 
 import gymnasium as gym
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
+from pydantic import Field, ValidationError
 
 from fleetgym.data.instance import Instance
 from fleetgym.errors import ConfigError
-from fleetgym.plugins import Registry
+from fleetgym.plugins import PluginError, Registry
 from fleetgym.sim.engine import Epoch
 from fleetgym.sim.info_state import DEPOT, InformationState
 from fleetgym.sim.state import RequestStatus
-from fleetgym.spec.models import DecisionsSpec, FrozenModel, NoParams, PluginEntry, ProblemSpec
-from fleetgym.spec.registries import OBSERVATIONS
+from fleetgym.spec.models import DecisionsSpec, FrozenModel, NoParams, ProblemSpec
 
 __all__ = [
     "EPOCH_KINDS",
     "GLOBAL_FEATURES",
     "NODE_FEATURES",
     "OBSERVATION_CLASSES",
+    "SCALED_LIMIT",
     "VEHICLE_FEATURES",
     "ObservationBuilder",
+    "ObservationLike",
     "PaddedGraphObservation",
+    "ScaledGraphObservation",
+    "ScaledGraphParams",
     "make_observation",
     "register_observation",
+    "vector_observation",
 ]
 
 #: Order of the one-hot ``epoch_kind`` observation.
@@ -83,6 +91,8 @@ GLOBAL_FEATURES = 4
 
 
 _FLOAT32_MAX = float(np.finfo(np.float32).max)
+#: Bound of the values of ``scaled_graph`` (a space above it holds raw values).
+SCALED_LIMIT = 1e6
 
 
 def _box(shape: tuple[int, ...]) -> gym.spaces.Box:
@@ -106,10 +116,11 @@ class ObservationBuilder(ABC):
     n_actions
         Length of the action mask (include it as ``action_mask``: masked algorithms read it).
     params
-        The builder's parameters from ``decisions.observation``.
+        The builder's parameters, an instance of its ``params_model``.
     """
 
-    name: ClassVar[str]
+    name: ClassVar[str] = ""
+    params_model: ClassVar[type[FrozenModel]] = NoParams
 
     def __init__(
         self,
@@ -128,7 +139,7 @@ class ObservationBuilder(ABC):
         self.max_nodes = max_nodes
         self.max_vehicles = max_vehicles
         self.n_actions = n_actions
-        self.params: Any = params if params is not None else NoParams()
+        self.params: Any = params if params is not None else self.params_model()
         self.candidates = candidates  # plan slots (K + 1) with `plan_choice`, else 0
 
     @property
@@ -143,16 +154,19 @@ class ObservationBuilder(ABC):
         """Observation at ``epoch`` (``None`` at the end of the episode)."""
 
 
-#: Implementations of the builders named in ``decisions.observation.builder``.
-OBSERVATION_CLASSES: Registry[type[ObservationBuilder]] = Registry(
-    "observation builder implementation"
-)
+#: What `fleetgym.make` accepts as ``observation``.
+ObservationLike = str | Mapping[str, Any] | type[ObservationBuilder]
+
+#: The builders by name.
+OBSERVATION_CLASSES: Registry[type[ObservationBuilder]] = Registry("observation")
 
 
 def register_observation(
-    name: str, *, params: type[FrozenModel] = NoParams, description: str = ""
+    name: str, *, params: type[FrozenModel] | None = None
 ) -> Callable[[type[ObservationBuilder]], type[ObservationBuilder]]:
-    """Register a custom observation builder: its spec parameter model and its class.
+    """Give a custom observation builder a name, for example for the command line.
+
+    ``params`` is the model of its parameters (default: those of the class it inherits from).
 
     Examples
     --------
@@ -168,17 +182,68 @@ def register_observation(
     """
 
     def decorator(cls: type[ObservationBuilder]) -> type[ObservationBuilder]:
-        if name in OBSERVATIONS:
-            raise ConfigError(f"observation builder {name!r} is already registered")
-        OBSERVATIONS.register(name, PluginEntry(params, description=description))
         OBSERVATION_CLASSES.register(name, cls)
         cls.name = name
+        if params is not None:
+            cls.params_model = params
         return cls
 
     return decorator
 
 
+def vector_observation(
+    features: Callable[[InformationState, Epoch], ArrayLike], size: int
+) -> type[ObservationBuilder]:
+    """An observation that is a vector of your own: ``obs["state"]`` (and the action mask).
+
+    Parameters
+    ----------
+    features
+        ``features(info, epoch)`` returns the ``size`` numbers that describe the state, computed
+        from what is known (``info``). ``epoch.vehicle`` is the deciding vehicle and, at request
+        epochs, ``epoch.node`` the request. It is not called at the end of an episode (zeros).
+    size
+        Length of the vector.
+
+    Examples
+    --------
+    >>> def load_and_time(info, epoch):  # doctest: +SKIP
+    ...     vehicle = info.vehicle(epoch.vehicle)
+    ...     return [vehicle.load / vehicle.capacity, info.time / 480]
+    >>> env = fg.make("SVRP-v1", observation=fg.vector_observation(load_and_time, size=2))
+    ... # doctest: +SKIP
+    """
+    if size < 1:
+        raise ValueError(f"size must be positive, got {size}")
+
+    class VectorObservation(ObservationBuilder):
+        name = getattr(features, "__name__", "vector")
+
+        @property
+        def space(self) -> gym.spaces.Dict:
+            return gym.spaces.Dict(
+                {"state": _box((size,)), "action_mask": _flag((self.n_actions,))}
+            )
+
+        def build(
+            self, info: InformationState, epoch: Epoch | None, action_mask: NDArray[np.bool_]
+        ) -> dict[str, NDArray[Any]]:
+            state = np.zeros(size, dtype=np.float32)
+            if epoch is not None:
+                values = np.asarray(features(info, epoch), dtype=np.float32)
+                if values.shape != (size,) or not np.isfinite(values).all():
+                    raise PluginError(
+                        f"observation {self.name!r} must return {size} finite numbers, got "
+                        f"shape {values.shape}: {values}"
+                    )
+                state[:] = values
+            return {"state": state, "action_mask": action_mask.astype(np.int8)}
+
+    return VectorObservation
+
+
 def make_observation(
+    observation: ObservationLike,
     decisions: DecisionsSpec,
     max_nodes: int,
     max_vehicles: int,
@@ -186,17 +251,38 @@ def make_observation(
     *,
     context: int = 0,
 ) -> ObservationBuilder:
-    """The builder chosen by ``decisions.observation``.
+    """The builder ``observation`` stands for, sized for an environment.
 
     ``context`` is the number of values of the spec's global sources (``obs["context"]``).
     """
-    spec = decisions.observation
+    given: dict[str, Any] = {}
+    if isinstance(observation, Mapping):
+        given = dict(observation)
+        if "name" not in given:
+            raise ConfigError(
+                "an observation with parameters needs its name, for example "
+                '{"name": "scaled_graph", "distance": 100}'
+            )
+        observation = given.pop("name")
+    if isinstance(observation, str):
+        cls = OBSERVATION_CLASSES.get(observation)
+    elif isinstance(observation, type) and issubclass(observation, ObservationBuilder):
+        cls = observation
+    else:
+        raise ConfigError(
+            "`observation` must be a name, a dictionary with a name and parameters, a subclass of "
+            f"ObservationBuilder or vector_observation(function, size), got {observation!r}"
+        )
+    try:
+        params = cls.params_model.model_validate(given)
+    except ValidationError as error:
+        raise ConfigError(f"observation {cls.name or cls.__name__!r}: {error}") from error
     routing = decisions.routing
     slots = routing.candidates + 1 if routing.candidates is not None else 0
     names = decisions.layers.names()
     extra: dict[str, Any] = {"layers": names} if names else {}
-    return OBSERVATION_CLASSES.get(spec.name)(
-        max_nodes, max_vehicles, n_actions, spec.params, candidates=slots, context=context, **extra
+    return cls(
+        max_nodes, max_vehicles, n_actions, params, candidates=slots, context=context, **extra
     )
 
 
@@ -341,3 +427,123 @@ class PaddedGraphObservation(ObservationBuilder):
             **(self._candidates(info) if self.candidates else {}),
             **({"context": info.context_vector().astype(np.float32)} if self.context else {}),
         }
+
+
+_Unit = Annotated[float, Field(gt=0.0)] | None
+
+
+class ScaledGraphParams(FrozenModel):
+    """Units of ``scaled_graph``; ``None``: taken from the instance.
+
+    Attributes
+    ----------
+    distance
+        Divides coordinates and distances. Default: the distance to the farthest customer. Required
+        with requests of the day, whose locations are not known at the start.
+    load
+        Divides demands and loads. Default: the largest vehicle capacity.
+    time
+        Divides times. Default: the longest route, else the depot's closing time, the end of the
+        shift, or the travel time to the farthest customer.
+    """
+
+    distance: _Unit = None
+    load: _Unit = None
+    time: _Unit = None
+
+
+@OBSERVATION_CLASSES.register("scaled_graph")
+class ScaledGraphObservation(PaddedGraphObservation):
+    """`PaddedGraphObservation` in units a neural network can use, the same for nodes and vehicles.
+
+    Distances are divided by ``distance``, loads by ``load`` and times by ``time``. Coordinates are
+    relative to the depot; windows of customers and the times in ``vehicles`` are relative to now.
+    Nodes have two more columns: the distance from the deciding vehicle and the distance to the
+    depot. Without parameters the units are the farthest customer, the largest capacity, and the
+    longest route (else the depot's closing time, the end of the shift, or the travel time to the
+    farthest customer). With requests of the day ``distance`` must be given: the farthest customer
+    is not known at the start.
+    """
+
+    name = "scaled_graph"
+    params_model = ScaledGraphParams
+    _units: tuple[Instance, float, float, float] | None = None
+
+    @property
+    def space(self) -> gym.spaces.Dict:
+        """The observation space: two more node columns, and bounded values."""
+        spaces = dict(super().space.spaces)
+
+        def box(shape: tuple[int, ...]) -> gym.spaces.Box:
+            return gym.spaces.Box(-SCALED_LIMIT, SCALED_LIMIT, shape=shape, dtype=np.float32)
+
+        spaces["nodes"] = box((self.max_nodes, NODE_FEATURES + 2))
+        spaces["vehicle"] = box((VEHICLE_FEATURES,))
+        spaces["vehicles"] = box((self.max_vehicles, VEHICLE_FEATURES))
+        spaces["globals"] = box((GLOBAL_FEATURES,))
+        return gym.spaces.Dict(spaces)
+
+    def _scales(self, info: InformationState) -> tuple[float, float, float]:
+        """Units of distance, load and time, fixed for the episode."""
+        instance = info.problem.instance
+        if self._units is not None and self._units[0] is instance:
+            return self._units[1:]
+        p, problem = self.params, info.problem
+        if p.distance is None and problem.spec.dynamics is not None:
+            raise ConfigError(
+                "with requests of the day the farthest customer is not known at the start; give "
+                'the unit: `observation={"name": "scaled_graph", "distance": 100}`'
+            )
+        distance = p.distance or float(info.distances[DEPOT].max()) or 1.0
+        capacities = [t.capacity for t in problem.vehicle_types if t.capacity is not None]
+        load = p.load or (max(capacities) if capacities else 0.0) or 1.0
+        time = p.time
+        if time is None and "route_duration" in problem.spec.constraints:
+            time = float(problem.value("constraints.route_duration.max"))
+        windows = info.time_windows
+        if time is None and windows is not None and np.isfinite(windows[DEPOT, 1]):
+            time = float(windows[DEPOT, 1])
+        if time is None and problem.shift is not None:
+            time = problem.shift[1]
+        if time is None and problem.spec.dynamics is None:
+            time = float(info.travel_times[DEPOT].max())
+        self._units = (instance, distance, float(load), float(time or distance))
+        return self._units[1:]
+
+    def build(
+        self, info: InformationState, epoch: Epoch | None, action_mask: NDArray[np.bool_]
+    ) -> dict[str, NDArray[Any]]:
+        """Observation at ``epoch`` (``None`` at the end of the episode)."""
+        distance, load, time = self._scales(info)
+        obs = super().build(info, epoch, action_mask)
+        n, now = info.n_nodes, info.time
+        raw, known = obs["nodes"], obs["node_valid"][:, None]
+        nodes = np.zeros((self.max_nodes, NODE_FEATURES + 2), dtype=np.float32)
+        depot = raw[DEPOT, 0:2].copy()
+        nodes[:, 0:2] = (raw[:, 0:2] - depot) / distance
+        nodes[:, 2] = raw[:, 2] / load
+        if info.time_windows is not None:
+            nodes[:, 3:5] = np.clip((raw[:, 3:5] - now) / time, -2.0, 2.0)
+        nodes[:, 5] = raw[:, 5] / time
+        nodes[:, 6:10] = raw[:, 6:10]
+        here = DEPOT
+        if epoch is not None and epoch.vehicle is not None:
+            here = info.vehicle(epoch.vehicle).node
+        nodes[:n, 10] = np.nan_to_num(info.distances[here]) / distance
+        nodes[:n, 11] = np.nan_to_num(info.distances[:, DEPOT]) / distance
+        obs["nodes"] = nodes * known
+        vehicle, fleet, totals = obs["vehicle"], obs["vehicles"], obs["globals"]
+        if epoch is not None and epoch.vehicle is not None:
+            vehicle[0:2] = (vehicle[0:2] - depot) / distance
+            vehicle[2] /= load
+            vehicle[3:5] /= time
+        exists = obs["vehicle_valid"][:, None]
+        fleet[:, 0] /= 4.0
+        fleet[:, 1:3] = (fleet[:, 1:3] - depot) / distance
+        fleet[:, 3] /= load
+        fleet[:, 4] = (fleet[:, 4] - now) / time
+        obs["vehicles"] = fleet * exists
+        totals[:] = totals / (time, self.max_nodes, self.max_vehicles, 1.0)
+        if self.candidates:
+            obs["candidate_costs"] /= distance
+        return obs

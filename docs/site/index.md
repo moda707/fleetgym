@@ -67,6 +67,7 @@ guides/decision-layers
 guides/stochastic-and-dynamic
 guides/baselines-and-evaluation
 guides/training
+guides/state-representation
 guides/policy-as-oracle
 guides/visualization
 ```

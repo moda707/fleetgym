@@ -47,7 +47,6 @@ from fleetgym.spec.registries import (
     INTERFACES,
     LAYER_RULES,
     NETWORKS,
-    OBSERVATIONS,
     PLAN_GENERATORS,
     RECOURSE_RULES,
     REQUEST_RULES,
@@ -868,19 +867,6 @@ ROUTING_RULES.register(
     PluginEntry(_NoParams, description="Insert at the cheapest feasible position"),
 )
 
-OBSERVATIONS.register(
-    "padded_graph",
-    PluginEntry(_NoParams, description="Padded node, vehicle and global feature arrays"),
-)
-
-
-class ObservationSpec(FlatPluginModel):
-    """Observation builder, flat in YAML: ``{builder: padded_graph}``."""
-
-    discriminator: ClassVar[str] = "builder"
-    registry = OBSERVATIONS
-
-
 #: Shorthand interfaces whose routing is done by a rule (``decisions.routing`` names it).
 INTERFACES_NEEDING_ROUTING = frozenset({"accept_reject", "assign"})
 
@@ -1246,17 +1232,12 @@ class DecisionsSpec(FrozenModel):
         for: required by ``decide: assign`` with agent routing, optional with planned routing),
         ``route`` (a dispatched route is fixed in full: ``dispatch``); ``diversion`` (the EV
         module's en-route changes).
-    observation
-        Observation builder (``padded_graph`` by default; custom builders: ADR 0032).
     """
 
     requests: RequestDecisions | None = None
     routing: RoutingDecisions = Field(default_factory=RoutingDecisions)
     layers: LayersSpec = Field(default_factory=LayersSpec)
     commitment: Literal["next_stop", "vehicle", "route", "diversion"] = "next_stop"
-    observation: ObservationSpec = Field(
-        default_factory=lambda: ObservationSpec.model_validate({"builder": "padded_graph"})
-    )
 
     @model_validator(mode="before")
     @classmethod
@@ -1269,6 +1250,11 @@ class DecisionsSpec(FrozenModel):
             "epochs": "use `routing.when` (`vehicle_free`, `sequential` or `periodic`)",
             "period": "use `routing.period`",
         }
+        if "observation" in data:
+            raise ValueError(
+                "`decisions.observation` was removed (ADR 0045): how the agent sees the state is "
+                'not part of the problem; use `fleetgym.make(spec, observation="scaled_graph")`'
+            )
         for key, hint in moved.items():
             if key in data:
                 raise ValueError(f"`decisions.{key}` was removed (ADR 0036): {hint}")
@@ -1751,11 +1737,6 @@ class AgentsSpec(FrozenModel):
     api
         ``aec``: agents act one at a time. ``parallel``: every vehicle that needs a decision acts
         at once.
-    reward
-        ``global``: every agent receives the total reward. ``individual``: each agent receives its
-        own costs. ``mixed``: ``reward_mix * global + (1 - reward_mix) * individual``.
-    reward_mix
-        Weight of the global reward, in [0, 1]; required with ``reward: mixed`` and only then.
     conflict
         Parallel API, two vehicles choosing the same customer at once: ``priority`` (the lowest
         vehicle index wins), ``distance`` (the nearest wins), ``lottery`` (a random winner) or
@@ -1764,12 +1745,15 @@ class AgentsSpec(FrozenModel):
 
     mode: Literal["single", "multi"] = "single"
     api: Literal["aec", "parallel"] = "aec"
-    reward: Literal["global", "individual", "mixed"] = "global"
-    reward_mix: Annotated[float, Field(ge=0.0, le=1.0)] | None = None
     conflict: Literal["priority", "distance", "lottery", "reject"] = "priority"
 
-    @model_validator(mode="after")
-    def _mix(self) -> AgentsSpec:
-        if (self.reward == "mixed") != (self.reward_mix is not None):
-            raise ValueError("`reward_mix` is required with mixed rewards and only then")
-        return self
+    @model_validator(mode="before")
+    @classmethod
+    def _removed_keys(cls, data: Any) -> Any:
+        for key in ("reward", "reward_mix"):
+            if isinstance(data, Mapping) and key in data:
+                raise ValueError(
+                    f"`agents.{key}` was removed (ADR 0045): how agents share the cost is not part "
+                    'of the problem; use `fleetgym.make_multi(spec, reward="individual")`'
+                )
+        return data

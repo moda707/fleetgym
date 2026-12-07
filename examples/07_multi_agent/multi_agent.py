@@ -40,10 +40,10 @@ spec = fg.load_spec(
         "fleet": {"sizing": "fixed"},
         "decisions": {"routing": {"decide": "next_node", "by": "agent", "when": "vehicle_free"}},
         "objective": {"distance": 1.0, "unserved": 100.0},
-        "agents": {"mode": "multi", "api": "parallel", "reward": "global", "conflict": "priority"},
+        "agents": {"mode": "multi", "api": "parallel", "conflict": "priority"},
     }
 )
-env = fg.make_multi(spec, api="parallel")
+env = fg.make_multi(spec, api="parallel", reward="global")  # or "individual": its own costs
 observations, infos = env.reset(seed=0)
 print("agents:", env.agents)
 
