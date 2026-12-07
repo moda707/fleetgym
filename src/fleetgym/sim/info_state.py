@@ -55,6 +55,11 @@ def after_breaks(start: Any, breaks: Sequence[tuple[float, float]]) -> Any:
     """``start`` moved to the end of the break it falls in (scalars or arrays; breaks sorted)."""
     if not breaks:
         return start
+    if isinstance(start, float):
+        for low, high in breaks:
+            if low <= start < high:
+                start = high
+        return float(start)
     out = np.asarray(start, dtype=float)
     for low, high in breaks:
         out = np.where((out >= low) & (out < high), high, out)

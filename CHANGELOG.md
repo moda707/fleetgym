@@ -27,6 +27,9 @@ All notable changes to this project are documented here. The format follows
   and routes.
 
 ### Changed
+- 20 to 50% more steps per second (M25): the spec's hash is computed once per episode, the fixed part of the
+  observation is kept, and spec parameters are read directly. Episodes are unchanged. Measurements and a comparison
+  with RL4CO and MAEnvs4VRP: `benchmarks/`.
 - Example 09 (VRP-VCSD) draws its instances by the rules of the authors' generator (github.com/moda707/vrp-sdo): the
   real zones of the paper's Figure 4, whole-number locations, at most 1.2 times the average number of customers.
 

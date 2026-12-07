@@ -381,6 +381,11 @@ class Instance:
 
     def content_hash(self) -> str:
         """Versioned SHA-256 of every field except ``name``, ``source`` and ``meta``."""
+        if "_hash" not in self.__dict__:  # immutable: computed once
+            object.__setattr__(self, "_hash", self._content_hash())
+        return self.__dict__["_hash"]
+
+    def _content_hash(self) -> str:
         data = {
             "demands": self.demands,
             "coords": self.coords,

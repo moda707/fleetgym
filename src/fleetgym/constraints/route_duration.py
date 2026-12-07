@@ -33,7 +33,7 @@ class RouteDuration(Constraint):
         self, state: Any, info: InformationState, vehicle: int, candidates: NDArray[np.int64]
     ) -> NDArray[np.bool_]:
         """Candidates from which the vehicle can still return in time (a soft limit masks none)."""
-        if self.params.model_dump()["mode"] == "soft":
+        if self.params.mode == "soft":
             return np.ones(candidates.shape, dtype=bool)
         v = info.vehicle(vehicle)
         # With waits for other vehicles' remainders, vehicles are on duty from the start of the day.

@@ -18,6 +18,7 @@ import dataclasses
 import fnmatch
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -111,7 +112,7 @@ class BoundProblem:
     dynamics: DynamicsSpec | None = None
     """``spec.dynamics`` with every part the spec leaves out taken from the instance."""
 
-    @property
+    @cached_property
     def spec_hash(self) -> str:
         """Content hash of the spec."""
         return self.spec.content_hash()

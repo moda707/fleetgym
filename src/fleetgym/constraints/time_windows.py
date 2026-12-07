@@ -31,7 +31,7 @@ class TimeWindows(Constraint):
     @property
     def soft(self) -> bool:
         """Whether lateness is allowed (and charged)."""
-        return self.params.model_dump()["mode"] == "soft"
+        return self.params.mode == "soft"
 
     def mask(
         self, state: Any, info: InformationState, vehicle: int, candidates: NDArray[np.int64]
@@ -45,7 +45,7 @@ class TimeWindows(Constraint):
             ok &= arrival >= tw[candidates, 0]
         if not self.soft:
             ok &= start <= tw[candidates, 1]
-            if self.params.model_dump()["depot"] == "enforce":
+            if self.params.depot == "enforce":
                 back = end + info.travel_times[candidates, DEPOT]
                 ok &= back <= tw[DEPOT, 1]
         return ok

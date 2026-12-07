@@ -54,6 +54,7 @@ import gymnasium as gym
 import numpy as np
 from numpy.typing import NDArray
 
+from fleetgym.data.instance import Instance
 from fleetgym.errors import ConfigError
 from fleetgym.plugins import Registry
 from fleetgym.sim.engine import Epoch
@@ -209,6 +210,7 @@ class PaddedGraphObservation(ObservationBuilder):
     """Padded dictionary observations (the layout in the module docstring)."""
 
     name = "padded_graph"
+    _fixed: tuple[Instance, NDArray[np.float32]] | None = None
 
     @property
     def space(self) -> gym.spaces.Dict:
@@ -281,14 +283,17 @@ class PaddedGraphObservation(ObservationBuilder):
         n = instance.n_nodes
         coords = instance.coords if instance.coords is not None else np.zeros((n, 2))
 
-        nodes = np.zeros((self.max_nodes, NODE_FEATURES), dtype=np.float32)
-        nodes[:n, 0:2] = coords
+        if self._fixed is None or self._fixed[0] is not instance:  # what an episode never changes
+            fixed = np.zeros((self.max_nodes, NODE_FEATURES), dtype=np.float32)
+            fixed[:n, 0:2] = coords
+            fixed[: instance.n_depots, 7] = 1.0
+            self._fixed = (instance, fixed)
+        nodes = self._fixed[1].copy()
         nodes[:n, 2] = info.open_demands
         if info.time_windows is not None:
             nodes[:n, 3:5] = info.time_windows
         nodes[:n, 5] = info.service_times
         nodes[:n, 6] = status == RequestStatus.PENDING
-        nodes[:n, 7] = np.arange(n) < instance.n_depots
         nodes[:n, 8] = info.demand_known
         if epoch is not None and epoch.kind == "requests" and epoch.node is not None:
             nodes[epoch.node, 9] = 1.0
