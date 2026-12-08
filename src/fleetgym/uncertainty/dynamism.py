@@ -1,4 +1,4 @@
-"""Degree of dynamism of a set of requests (design §7, dynamism knobs).
+"""Degree of dynamism of a set of requests (dynamism knobs).
 
 Definitions used here (check against the papers before comparing published values):
 

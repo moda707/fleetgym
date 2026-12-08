@@ -1,4 +1,4 @@
-"""The `plan_choice` action interface (ADR 0028, 0029; the route-based MDP's action).
+"""The `plan_choice` action interface (the route-based MDP's action).
 
 At each request epoch the plan generator proposes up to K fleet plans that include the request.
 ``Discrete(K + 1)``: action ``0`` keeps the current plans and rejects the request (always

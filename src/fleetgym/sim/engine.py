@@ -1,6 +1,6 @@
 """The `Simulator`: advances events and stops at decision epochs.
 
-Semantics (ADRs 0009 and 0013)
+Semantics
 ------------------------------
 * A vehicle starts idle at the depot at the shift start (``fleet.shift[0]``, else 0).
 * ``Dispatch(v, j)`` departs immediately: distance and travel time are charged at departure, the
@@ -26,13 +26,13 @@ Semantics (ADRs 0009 and 0013)
 * With the objective component ``served_demand``, each service records the quantity delivered
   (a revenue: its negative weight turns it into a reward when the demand is delivered).
 
-Split recourse (ADR 0021)
+Split recourse
 -------------------------
 * At a capacity failure the vehicle serves what fits; the customer is pending again with the demand
   left (``failure`` row with component ``split``), for any vehicle.
 * The rule never forces travel, so it may be combined with route-duration and shift limits.
 
-Fleet behaviors (ADR 0023)
+Fleet behaviors
 --------------------------
 * ``fleet.multi_trip``: a trip to the depot during the day reloads the vehicle and its route goes
   on; a full vehicle may only go to the depot.
@@ -42,7 +42,7 @@ Fleet behaviors (ADR 0023)
 * ``fleet.end_route: when_nothing_reachable``: a vehicle at the depot may end its day only when no
   customer is feasible for it.
 
-Dynamic requests with ``next_node`` (ADR 0015)
+Dynamic requests with ``next_node``
 -----------------------------------------------
 * Requests are released at their arrival time and become pending customers (accepted
   automatically); a cancellation removes a pending request; a vehicle driving to a cancelled request
@@ -127,7 +127,7 @@ def _hard_duration(spec: Any) -> bool:
     return duration is not None and duration.model_dump()["mode"] == "hard"
 
 
-#: Node fields of an instance's initial plans (ADR 0029, M19b).
+#: Node fields of an instance's initial plans.
 PLAN_FIELDS = ("plan_vehicle", "plan_order")
 
 
@@ -223,7 +223,7 @@ class Simulator:
     Raises
     ------
     NotInScopeError
-        For features of later milestones or on the recourse backlog.
+        For features that are not available in this version.
     ConfigError
         For unsupported combinations, such as an unlimited fleet with ``on_event`` epochs.
     ScenarioMismatchError
@@ -256,7 +256,7 @@ class Simulator:
                 key_path="objective",
             )
         requests = spec.decisions.requests
-        #: The agent decides on requests and routes (ADR 0028, M18b).
+        #: The agent decides on requests and routes.
         self.agent_requests = (
             requests is not None and requests.by == "agent" and spec.decisions.routing.by == "agent"
         )
@@ -286,7 +286,7 @@ class Simulator:
             breaks=self._breaks(tw_params, waiting),
         )
         self.travel_uncertain = "travel_time" in spec.uncertainty
-        #: The user's decision layers, and the rules of those the agent does not decide (ADR 0043).
+        #: The user's decision layers, and the rules of those the agent does not decide.
         self.layers, self.layer_rules = make_layers(problem)
         self.constraints: list[Constraint] = []
         for name in spec.constraints.names():
@@ -304,7 +304,7 @@ class Simulator:
             self.recourse = RECOURSE_CLASSES.get(rule.name)(
                 problem, rule.params, "recourse.capacity_failure"
             )
-        #: The rule for a vehicle that arrives after a hard window closes (M22a, ADR 0038).
+        #: The rule for a vehicle that arrives after a hard window closes.
         self.tw_recourse: RecourseRule | None = None
         if "time_window_failure" in spec.recourse.rules:
             rule = spec.recourse.rules["time_window_failure"]
@@ -418,7 +418,7 @@ class Simulator:
             )
 
     def _check_time_recourse(self, tw: Any) -> None:
-        """What realized times can break, and what the spec must say about it (ADR 0038).
+        """What realized times can break, and what the spec must say about it.
 
         A vehicle can arrive after a hard window closes when travel times are random or a
         capacity recourse forces a trip (a come-back); it can return after a hard limit (the
@@ -488,7 +488,7 @@ class Simulator:
                 )
 
     def _breaks(self, tw_params: dict[str, Any], waiting: bool) -> tuple[tuple[float, float], ...]:
-        """The service breaks of the instance, when the time windows use them (M21)."""
+        """The service breaks of the instance, when the time windows use them."""
         if tw_params.get("breaks", "none") == "none":
             return ()
         spec, instance = self.problem.spec, self.problem.instance
@@ -507,7 +507,7 @@ class Simulator:
         return tuple((float(a), float(b)) for a, b in pairs)
 
     def _check_travel_time(self, hard_time: bool) -> None:
-        """Stochastic travel times: the supported setting (proposal 0002, ADR 0025)."""
+        """Stochastic travel times: the supported setting."""
         spec = self.problem.spec
         path = "uncertainty.travel_time"
         dist = self.problem.distributions["travel_time"]
@@ -525,7 +525,7 @@ class Simulator:
                 key_path="network.time_rounding",
             )
         if dist.name != "gamma_per_distance":
-            return  # each arc's mean is its expected time (ADR 0040)
+            return  # each arc's mean is its expected time
         params = dist.params.model_dump()
         mean_per_distance = float(params["shape"]) * float(params["scale"])
         if abs(mean_per_distance * float(network["speed"]) - 1.0) > 1e-9:
@@ -537,7 +537,7 @@ class Simulator:
                 key_path=path,
             )
         if spec.dynamics is not None:
-            raise NotInScopeError("stochastic travel times with dynamic requests (M22b)")
+            raise NotInScopeError("stochastic travel times with dynamic requests")
 
     def _values(
         self, scenario: Scenario | None
@@ -568,7 +568,7 @@ class Simulator:
         dists = distributions(problem, context_values(scenario))
         for name, uncertain in spec.local_uncertainty.items():
             truth[name] = np.asarray(scenario[name], dtype=float)
-            if name == "travel_time":  # per arc; masks use the expected times (ADR 0040)
+            if name == "travel_time":  # per arc; masks use the expected times
                 truth[name] = truth[name].reshape(n, n).copy()  # forks redraw arcs in progress
                 if dists[name].name != "gamma_per_distance":  # its mean is the network's time
                     forecasts[name] = expected_arc_times(problem, dists[name])
@@ -693,7 +693,7 @@ class Simulator:
         self._push_exogenous(now, strict=True)
 
     def _check_agent_requests(self) -> None:
-        """Scope of agent request decisions with agent routing (M18b)."""
+        """Scope of agent request decisions with agent routing."""
         spec = self.problem.spec
         requests = spec.decisions.requests
         assert requests is not None
@@ -1172,7 +1172,7 @@ class Simulator:
         """Return and clear the costs realized since the last epoch, in total and per vehicle.
 
         Custom cost components are charged first, for the event-log rows added since the last
-        call (ADR 0032).
+        call.
         """
         state = self.state
         if self.custom_costs:
@@ -1560,7 +1560,7 @@ class Simulator:
             heapq.heapify(queue.heap)
 
     def _redraw_longer(self, arc: int, draw: float, elapsed: float) -> float:
-        """A draw of ``arc``'s travel time given that it exceeds ``elapsed`` (ADR 0040).
+        """A draw of ``arc``'s travel time given that it exceeds ``elapsed``.
 
         Keeps ``draw`` (the fork's own draw) if it is longer; otherwise draws again from a stream
         keyed by the scenario and the arc, so forks are reproducible.
@@ -1716,7 +1716,7 @@ class Simulator:
         return start > close + _TOL * max(1.0, abs(close))
 
     def _window_missed(self, v: VehicleState, node: int, arrival: float, start: float) -> None:
-        """``v`` arrived at ``node`` after its hard window closed: apply the rule (ADR 0038)."""
+        """``v`` arrived at ``node`` after its hard window closed: apply the rule."""
         assert self.tw_recourse is not None
         v.time = arrival
         remaining = float(self.state.remaining_demand[node])
@@ -1835,7 +1835,7 @@ class Simulator:
             self._process(self.state.queue.pop())
 
     def _next_epoch(self) -> Epoch | None:
-        if self.state.request_queue:  # requests are decided before vehicles move (ADR 0028)
+        if self.state.request_queue:  # requests are decided before vehicles move
             return Epoch(self.state.time, "requests", None, self.state.request_queue[0])
         idle = sorted(
             (v for v in self.state.vehicles if v.status == VehicleStatus.IDLE and not v.waiting),

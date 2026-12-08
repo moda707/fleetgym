@@ -1,18 +1,18 @@
-"""Request arrival processes (design §7).
+"""Request arrival processes.
 
 * ``poisson``: homogeneous Poisson process with ``rate`` arrivals per time unit, sampled from
   exponential inter-arrival times.
 * ``nhpp``: nonhomogeneous Poisson process with a piecewise-constant rate profile, sampled by
   thinning (Lewis and Shedler): candidates from a homogeneous process at the maximum rate, each kept
   with probability ``rate(t) / max_rate``.
-* ``batch``: ``per_period`` requests at each ``offset + k * period`` (ADR 0030).
-* ``per_customer``: each customer calls with its own probability in its own period (ADR 0041).
+* ``batch``: ``per_period`` requests at each ``offset + k * period``.
+* ``per_customer``: each customer calls with its own probability in its own period.
 * ``replay``: the instance's request table, reproduced exactly (`fleetgym.uncertainty.requests`).
 
-Arrivals are generated on ``[start, end)``; the cutoff truncates the window (plan Q25: requests
+Arrivals are generated on ``[start, end)``; the cutoff truncates the window (requests
 after the cutoff are not generated).
 
-Custom processes subclass `ArrivalProcess` and register with `register_arrival_process` (ADR 0032).
+Custom processes subclass `ArrivalProcess` and register with `register_arrival_process`.
 """
 
 from __future__ import annotations

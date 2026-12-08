@@ -1,4 +1,4 @@
-"""Gate 1: exhaustive search through the environment finds the brute-force optimum."""
+"""Exhaustive search through the environment finds the brute-force optimum."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 from fleetgym.envs import FleetGymEnv
 from fleetgym.spec import load_spec
 from fleetgym.testing.strategies import instances
-from tests.gate1.oracle import Rules, brute_force, route_feasible
+from tests.acceptance.oracle import Rules, brute_force, route_feasible
 
 CVRP = {
     "fleet": {"types": [{"name": "v", "capacity": "from_instance"}]},

@@ -1,6 +1,6 @@
-"""Built-in encoders (design §20): MLP, dense graph attention (GAT), Attention Model.
+"""Built-in encoders: MLP, dense graph attention (GAT), Attention Model.
 
-`GATEncoder` is a dense, mask-aware pure-torch implementation (plan Q31): every valid node attends
+`GATEncoder` is a dense, mask-aware pure-torch implementation: every valid node attends
 to every valid node, so no edge list (and no torch-geometric) is needed.
 """
 

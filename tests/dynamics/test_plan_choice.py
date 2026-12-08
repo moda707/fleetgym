@@ -1,4 +1,4 @@
-"""`plan_choice`: the agent picks among candidate plans (ADR 0028, 0029; M18d)."""
+"""`plan_choice`: the agent picks among candidate plans."""
 
 import numpy as np
 import pytest

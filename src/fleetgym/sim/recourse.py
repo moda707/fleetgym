@@ -1,6 +1,6 @@
 """Recourse rules: what happens when revealed information makes planned service impossible.
 
-Design: ``docs/recourse.md`` and ADR 0013. In this version the only failure type is
+In this version the only failure type is
 ``capacity_failure``: at service start, the demand still to deliver at a customer exceeds the
 vehicle's free capacity. The simulator then
 

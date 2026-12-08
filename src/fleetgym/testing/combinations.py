@@ -1,4 +1,4 @@
-"""Feature fragments and their pairwise composition (M22d): what FleetGym supports together.
+"""Feature fragments and their pairwise composition: what FleetGym supports together.
 
 Each feature is a spec fragment; `compose` merges a base model with any set of features (and the
 features they need). `classify` builds the composed environment and reports whether the
@@ -174,7 +174,7 @@ EXCLUSIVE = frozenset(
 def _merge(base: dict[str, Any], fragment: Mapping[str, Any]) -> dict[str, Any]:
     out = copy.deepcopy(base)
     for key, value in fragment.items():
-        if key in ("requests", "routing"):  # a decision is replaced whole (ADR 0036)
+        if key in ("requests", "routing"):  # a decision is replaced whole
             out[key] = copy.deepcopy(value)
         elif isinstance(value, Mapping) and isinstance(out.get(key), Mapping):
             out[key] = _merge(out[key], value)

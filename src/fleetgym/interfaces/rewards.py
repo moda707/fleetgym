@@ -2,7 +2,7 @@
 
 The reward of a step is the negative weighted sum of the costs realized during the step, so the
 episode return is the negative total cost. A lexicographic objective ``[c_1, ..., c_L]`` is
-scalarized with weights ``LEXICOGRAPHIC_BASE ** (L - k)`` for ``c_k`` (ADR 0009); every component is
+scalarized with weights ``LEXICOGRAPHIC_BASE ** (L - k)`` for ``c_k``; every component is
 still reported separately in ``info["costs"]``, and benchmarks compare components lexicographically.
 """
 

@@ -4,7 +4,7 @@
 vehicle drives from an origin to a far destination and recharges on the way at public charging
 stations, each shared with other EVs. It has its own environment, `EVShortestPathEnv`
 (`fleetgym.make_ev("EVSPP-v1", instance=...)`; `fleetgym.make_any` and the presets pick it for
-specs with `ev.shortest_path`), its own simulator and an independent validator. Design: proposal 0003, ADR 0026.
+specs with `ev.shortest_path`), its own simulator and an independent validator.
 
 ```yaml
 id: EVSPP-v1

@@ -1,4 +1,4 @@
-"""Merge rules for ``extends`` (implementation plan §3.3, ADR 0006).
+"""Merge rules for ``extends`` (implementation plan §3.3).
 
 * Maps merge deeply; scalars and lists in the child replace the parent's.
 * ``constraints`` merges by name (it is a map keyed by constraint name).
@@ -9,7 +9,7 @@
   ``rule`` in one and ``remainder`` in the other (two spellings of one choice) is replaced too.
 * ``objective`` is always replaced, never merged.
 * ``decisions`` written in the other form than the parent's (the ``interface:`` shorthand or the
-  full ``requests``/``routing`` form, ADR 0028) replaces the parent's decision keys of that form.
+  full ``requests``/``routing`` form) replaces the parent's decision keys of that form.
 * ``meta`` and ``id`` are never inherited.
 """
 
@@ -103,7 +103,7 @@ def merge_configs(parent: Mapping[str, Any], child: Mapping[str, Any]) -> dict[s
 def _decisions_base(parent: Mapping[str, Any], child: Mapping[str, Any]) -> dict[str, Any]:
     """The parent's decisions, without each decision whose ``decide`` the child changes.
 
-    ``decide`` is the discriminator of ``requests`` and ``routing`` (ADR 0036): a child that
+    ``decide`` is the discriminator of ``requests`` and ``routing``: a child that
     decides something else replaces the parent's decision instead of merging into it, so keys of
     the parent's setting (``when``, ``candidates``, ``builder``, ...) do not leak into the child's.
     A child ``by`` that switches between the agent and a rule does the same for ``routing``.

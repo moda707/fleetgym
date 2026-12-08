@@ -10,12 +10,12 @@ At a recourse epoch (``agent_decides``), the vehicle is at the failing customer 
 (the depot) means ``return_to_depot`` (restock and come back), and action ``i`` (stay) means
 ``outsource`` the rest. The mask allows only the rule's options.
 
-With dynamic requests (ADR 0015) there is one more action, ``max_nodes``: **wait** until the next
+With dynamic requests there is one more action, ``max_nodes``: **wait** until the next
 event, or for the fixed time ``routing.wait``. Choosing the depot from a customer returns there to
 reload (the route goes on, unless ``fleet.multi_trip: false``); choosing the depot at the depot ends
 the vehicle's route.
 
-**Your own routing decision** (ADR 0044) inherits from `NextNode`. Override `size` (how many
+**Your own routing decision** inherits from `NextNode`. Override `size` (how many
 actions) and `stops` (what each means); masking, waiting and execution stay. Register it with
 `register_routing_decision` and name it in the spec, ``routing: {decide: <name>}``.
 """

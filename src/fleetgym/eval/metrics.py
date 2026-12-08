@@ -1,4 +1,4 @@
-"""Episode and summary metrics (design §23): mean with a 95% CI, CVaR, service rates."""
+"""Episode and summary metrics: mean with a 95% CI, CVaR, service rates."""
 
 from __future__ import annotations
 

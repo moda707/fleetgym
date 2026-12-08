@@ -1,4 +1,4 @@
-"""Plan generators: candidate plans for `plan_choice` (ADR 0028, 0029, 0032).
+"""Plan generators: candidate plans for `plan_choice`.
 
 At a request epoch with ``routing.decide: plan_choice``, the generator named in
 ``routing.generator`` proposes up to K fleet plans that include the request; the agent picks one

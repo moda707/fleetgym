@@ -1,4 +1,4 @@
-"""Checks for custom neural network modules (design §20, customization contract).
+"""Checks for custom neural network modules (customization contract).
 
 `check_module(encoder, decoder)` runs the pair on synthetic `GraphBatch` inputs and checks:
 

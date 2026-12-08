@@ -1,4 +1,4 @@
-"""Baselines for the EV shortest path with occupancy indicators (M14, ADR 0026).
+"""Baselines for the EV shortest path with occupancy indicators.
 
 * `EVGreedy`: drive to the destination when it is reachable; otherwise to the reachable station
   closest to the destination, and charge to full there (waiting if needed).

@@ -1,6 +1,6 @@
 """Paper presets: a published problem setting, its grid of instances, and where they come from.
 
-A preset (ADR 0023) names a model (a spec, usually extending a registered family), cites the paper,
+A preset names a model (a spec, usually extending a registered family), cites the paper,
 lists the paper's grid (for example density x capacity), and says where each grid point's instances
 come from: a benchmark collection (downloaded and verified), or a folder of instance files the user
 provides. FleetGym ships no generated instances; each paper's example notebook has a function that

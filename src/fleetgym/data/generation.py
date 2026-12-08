@@ -1,4 +1,4 @@
-"""Instance generators: one structure for every way of producing instances (ADR 0034).
+"""Instance generators: one structure for every way of producing instances.
 
 A generator builds instances (data, distribution parameters, request tables) and writes them as
 an instance set. Subclass the class closest to your data and override its hooks:

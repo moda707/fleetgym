@@ -1,4 +1,4 @@
-"""Request rules: who decides on released requests when the agent does not (ADR 0028, 0032).
+"""Request rules: who decides on released requests when the agent does not.
 
 A rule named in ``decisions.requests.by: {rule: <name>, **params}`` decides on each request
 when it is released. With ``decide: accept_reject`` and agent routing (``next_node``), an

@@ -16,7 +16,7 @@ uv run pre-commit install
 
 ```bash
 uv run pytest                                   # default suite (no slow or network tests)
-uv run pytest -m "slow or network" tests/gate1  # benchmark replication and the 10,000-rollout gate
+uv run pytest -m "slow or network" tests/acceptance  # benchmark replication and 10,000 validated rollouts
 uv run ruff check . && uv run ruff format --check .
 uv run pyright
 ```
@@ -36,8 +36,8 @@ Build the documentation with `uv sync --extra docs --extra viz` and
 `uv run sphinx-build -W -b html docs/site docs/_build/html`.
 
 ## Ground rules
-- Read [`docs/DESIGN.md`](docs/DESIGN.md) for the architecture and [`docs/adr/`](docs/adr/) for
-  decisions already made. To change a decision, propose a new ADR instead of editing code around it.
+- Read [the design page](docs/site/reference/design-decisions.md) first. To change one of its rules, open an issue
+  before you write code.
 - Modules import only from lower layers (enforced by `tests/architecture/test_layers.py`). The
   validator in `fleetgym.testing.validator` stays independent of the simulator.
 - Write tests with the change: unit tests, determinism (same spec and seed give the same
@@ -45,7 +45,7 @@ Build the documentation with `uv sync --extra docs --extra viz` and
 - Changing an environment's dynamics or defaults changes its spec hash: bump its `-vN` and update
   `tests/golden/`.
 - Benchmark numbers (published costs, parameters, conventions) come from the original files or
-  papers, never from memory. Cite the source in the manifest or ADR.
+  papers, never from memory. Cite the source.
 - No silent fallbacks: raise a `FleetGymError` subclass. Config errors name the file and the dotted
   key path.
 - NumPy-style docstrings on public objects; American English.

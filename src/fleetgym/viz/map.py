@@ -1,4 +1,4 @@
-"""Map view of an episode, drawn from its event log (design §21).
+"""Map view of an episode, drawn from its event log.
 
 Customers are colored by their status at time ``t`` (pending, served, unserved, rejected or
 outsourced, cancelled; requests not released yet are not drawn), routes are drawn per vehicle from

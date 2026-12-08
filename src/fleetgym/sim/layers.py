@@ -1,4 +1,4 @@
-"""Custom decision layers: decisions of another kind, combined with the routing (ADR 0043).
+"""Custom decision layers: decisions of another kind, combined with the routing.
 
 FleetGym's own decisions are routing decisions. Some problems add a choice that is tied to the
 routing: which parcels a vehicle loads before it leaves. Such a decision is a **layer**, written by

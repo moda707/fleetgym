@@ -1,4 +1,4 @@
-"""The EV shortest path with charging-station occupancy (M14, proposal 0003, ADR 0026)."""
+"""The EV shortest path with charging-station occupancy."""
 
 from __future__ import annotations
 

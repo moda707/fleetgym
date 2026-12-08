@@ -1,4 +1,4 @@
-"""Decision layers and routing in one action space (ADR 0043).
+"""Decision layers and routing in one action space.
 
 At an epoch of a layer (``info["epoch_kind"]`` is its name), action ``i`` is the layer's option
 ``i``: one per node, with 0 free to mean "done". At every other epoch the actions are those of the

@@ -1,4 +1,4 @@
-"""Abstract module hierarchy (design §20): encoders, decoders, embeddings.
+"""Abstract module hierarchy: encoders, decoders, embeddings.
 
 Subclass `Encoder` (``GraphBatch -> Embeddings``) or `Decoder`
 (``Embeddings, GraphBatch -> logits``), register it with `fleetgym.nn.register`, and check it with

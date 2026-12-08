@@ -1,7 +1,7 @@
 """Instances: the `Instance` container, schemas, file formats, instance sets and solutions (L1).
 
 Instances come from files, instance sets or benchmark collections, or from generators you write
-by subclassing the classes of `fleetgym.data.generation` (ADR 0034); FleetGym ships no numbers.
+by subclassing the classes of `fleetgym.data.generation`; FleetGym ships no numbers.
 """
 
 from fleetgym.data.generation import (

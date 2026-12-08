@@ -1,4 +1,4 @@
-"""Request decisions and `next_node` routing by the same agent (ADR 0028, M18b).
+"""Request decisions and `next_node` routing by the same agent.
 
 One ``Discrete(n)`` action space serves both epoch kinds; ``n`` is the larger part's size and
 the mask disables the rest. At a **request** epoch (``obs["epoch_kind"]`` says which):

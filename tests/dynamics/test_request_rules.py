@@ -1,4 +1,4 @@
-"""Request rules with agent routing (`requests.by: {rule: ...}`, ADR 0028 and 0032)."""
+"""Request rules with agent routing (`requests.by: {rule: ...}`)."""
 
 import numpy as np
 import pytest

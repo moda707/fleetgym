@@ -21,7 +21,7 @@ Layout of `PaddedGraphObservation` (all ``float32`` except masks, which are ``in
 ``action_mask`` ``(n_actions,)``
     1 for valid actions.
 ``epoch_kind`` ``(3,)``
-    One-hot kind of the current epoch: routing, request, recourse (all 0 at the end; ADR 0028),
+    One-hot kind of the current epoch: routing, request, recourse (all 0 at the end),
     then one entry per decision layer.
 ``layers`` ``(max_nodes, n_layers)``
     With decision layers only: what each layer shows about each node (`DecisionLayer.observe`).
@@ -41,7 +41,7 @@ Values are raw (not normalized); to train a network, use ``scaled_graph``
 (`ScaledGraphObservation`). Infinite capacities are reported as 0.
 
 The observation is not part of the problem, so it is not in the spec: it is the ``observation``
-argument of `fleetgym.make` (ADR 0045). It takes the name of a builder, a dictionary with the name
+argument of `fleetgym.make`. It takes the name of a builder, a dictionary with the name
 and parameters, a subclass of `ObservationBuilder`, or a vector of your own (`vector_observation`).
 Builders read the information state only.
 """

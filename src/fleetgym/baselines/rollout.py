@@ -1,4 +1,4 @@
-"""Rollout policy over non-anticipative forks (design §18; Secomandi 2001, Goodson et al. 2013).
+"""Rollout policy over non-anticipative forks (Secomandi 2001, Goodson et al. 2013).
 
 At each epoch, every valid action is evaluated by ``n_samples`` simulations: fork the environment
 (`FleetGymEnv.fork`, which redraws everything not yet revealed), apply the action, and complete the

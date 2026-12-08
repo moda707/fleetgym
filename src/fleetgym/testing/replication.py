@@ -1,4 +1,4 @@
-"""Model-fidelity replication: replay published solutions through an environment (design §5.2).
+"""Model-fidelity replication: replay published solutions through an environment.
 
 A best-known solution is turned into an action sequence for the ``next_node`` interface (route
 by route, each followed by a return to the depot) and replayed. The replay must be feasible (every

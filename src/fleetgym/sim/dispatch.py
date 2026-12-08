@@ -1,4 +1,4 @@
-"""`DispatchSimulator`: periodic dispatching of pending requests (ADR 0028, M18e).
+"""`DispatchSimulator`: periodic dispatching of pending requests.
 
 ``routing: {decide: dispatch, by: agent, when: periodic, period: P, builder: {rule: ...}}`` with
 ``commitment: route`` (the EURO-NeurIPS dynamic setting, cross-checked against the official

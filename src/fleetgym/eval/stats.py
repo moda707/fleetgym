@@ -1,4 +1,4 @@
-"""Paired comparisons of two policies on the same scenarios (design §23)."""
+"""Paired comparisons of two policies on the same scenarios."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""The `dispatch` action interface (ADR 0028, M18e).
+"""The `dispatch` action interface.
 
 ``MultiBinary(max_nodes)``: entry ``i`` is 1 to dispatch request ``i`` now, 0 to let it wait.
 The mask follows sb3-contrib's convention for multi-binary actions: two entries per slot,

@@ -1,4 +1,4 @@
-"""Deterministic train, validation and test scenario sets (design §23, common random numbers).
+"""Deterministic train, validation and test scenario sets (common random numbers).
 
 The seeds of a split are derived from the environment ID and the split name, so every policy faces
 the same scenarios, and splits do not overlap (checked). Test seeds must never be used for training

@@ -1,4 +1,4 @@
-"""Custom observation builders registered with `fleetgym.register_observation` (ADR 0032)."""
+"""Custom observation builders registered with `fleetgym.register_observation`."""
 
 import gymnasium as gym
 import numpy as np

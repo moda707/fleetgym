@@ -1,4 +1,4 @@
-"""FleetGym against the official EURO-NeurIPS 2022 environment (M23).
+"""FleetGym against the official EURO-NeurIPS 2022 environment.
 
 ``tests/fixtures/euro_neurips/runs.json`` holds runs of the official environment and baselines
 (recorded by ``record.py`` next to it). Replaying the same orders and routes must give the same

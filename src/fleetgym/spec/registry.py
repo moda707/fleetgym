@@ -1,4 +1,4 @@
-"""Registry of environment configs, built by scanning config folders (ADR 0002).
+"""Registry of environment configs, built by scanning config folders.
 
 Folders scanned:
 

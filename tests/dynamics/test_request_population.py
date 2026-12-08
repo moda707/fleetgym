@@ -1,8 +1,8 @@
-"""The request population: sites, whole records, the feasibility filter, batch and replay (M19a).
+"""The request population: sites, whole records, the feasibility filter, batch and replay.
 
-ADR 0030: requests at instance nodes (`location: {dist: nodes}`), whole customer records
+Requests at instance nodes (`location: {dist: nodes}`), whole customer records
 (`sample: rows`), `infeasible: redraw`, `arrivals: {process: batch | replay}`, matrix networks with
-dynamic requests, and custom samplers (`fg.register_request_sampler`, ADR 0032).
+dynamic requests, and custom samplers (`fg.register_request_sampler`).
 """
 
 import numpy as np

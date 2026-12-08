@@ -1,4 +1,4 @@
-"""The `assign` action interface (design §12, plan Q26).
+"""The `assign` action interface.
 
 At each request epoch the agent picks the vehicle for the released request: action ``v`` inserts
 it into vehicle ``v``'s plan (by the routing rule, masked when infeasible or when the vehicle does

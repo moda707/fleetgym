@@ -1,4 +1,4 @@
-"""Samplers for the distributions declared in specs (design §6).
+"""Samplers for the distributions declared in specs.
 
 Each class implements the parameterization stated in its spec model
 (`fleetgym.spec.models.distributions`). Parameters may be scalars or per-element arrays (for example
@@ -533,7 +533,7 @@ class Nodes(Distribution):
 class KDE(Distribution):
     """Gaussian kernel density estimate (``scipy.stats.gaussian_kde``) of one-dimensional ``data``.
 
-    Multi-dimensional data (for example locations) is used by dynamic request classes (M6).
+    Multi-dimensional data (for example locations) is used by dynamic request classes.
     """
 
     name = "kde"

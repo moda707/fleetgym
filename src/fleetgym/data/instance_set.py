@@ -1,4 +1,4 @@
-"""Instance sets: a folder of FleetGym instance files with a manifest (ADR 0023).
+"""Instance sets: a folder of FleetGym instance files with a manifest.
 
 A set holds many instances of one schema, such as a paper's test set or a user's training data
 (FleetGym ships no instance generators: producing instances is the user's task). The manifest

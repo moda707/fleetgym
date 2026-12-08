@@ -1,4 +1,4 @@
-"""Periodic dispatch (`routing.action: dispatch`, ADR 0028, M18e)."""
+"""Periodic dispatch (`routing.action: dispatch`)."""
 
 import gymnasium as gym
 import numpy as np

@@ -24,7 +24,7 @@ grid:
 default: {ev: bmw, density: moderate, mix: PU2, utilization: medium, kappa: 1}
 instances: {folder: "{ev}-{density}-{mix}-{utilization}-k{kappa}"}
 notes:
-  - The EV leaves the origin fully charged, and every queue starts in its steady state (the user's choices; the paper does not state them).
+  - The EV leaves the origin fully charged, and every queue starts in its steady state (our choices; the paper does not state them).
   - The EV cannot join a full station (kappa EVs present); if no other node is reachable it joins anyway.
   - Target battery levels are a grid of B / 20 plus each station's breakpoints (the paper's target level is continuous).
   - "Table 3 of the paper lists PM1 as 55% Slow while the text says PM2; Section 5.3 (PM2 = 45, 45, 10) settles it: PM1 = 55, 42, 3."

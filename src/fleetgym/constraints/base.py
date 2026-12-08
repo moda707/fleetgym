@@ -2,7 +2,7 @@
 
 A constraint answers, for the vehicle about to decide, which candidate customers keep the plan
 feasible (`mask`), and reports soft-violation costs (`penalty`). It sees only the
-`InformationState` (ADR 0009): never the scenario, so masks cannot use future information.
+`InformationState`: never the scenario, so masks cannot use future information.
 
 Masks are evaluated for customer candidates only; returning to the depot is never masked by a
 constraint, which is why every hard constraint must look ahead far enough that a vehicle can always

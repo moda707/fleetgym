@@ -1,4 +1,4 @@
-"""Training callbacks (design §19): validation, cost logging and learning curves (ADR 0027)."""
+"""Training callbacks: validation, cost logging and learning curves."""
 
 from __future__ import annotations
 
@@ -214,7 +214,7 @@ def validation_episode(model: BaseAlgorithm, env: gym.Env, seed: int) -> tuple[f
     """Play the model's deterministic policy for one episode; return ``(return, loss, steps)``.
 
     The return is the sum of the rewards of ``env``. The loss is the algorithm's own critic loss on
-    the episode's transitions (ADR 0027):
+    the episode's transitions:
 
     * on-policy algorithms (PPO, MaskablePPO, A2C): the value loss, the mean squared error between
       ``V(s)`` and the GAE(lambda) returns computed with the model's ``gamma`` and ``gae_lambda``
@@ -274,7 +274,7 @@ def validation_episode(model: BaseAlgorithm, env: gym.Env, seed: int) -> tuple[f
 
 
 class LearningCurves(BaseCallback):
-    """Record learning curves: SB3's training logs and periodic validation (ADR 0027).
+    """Record learning curves: SB3's training logs and periodic validation.
 
     ``curves`` maps a name to ``[(step, value), ...]``. It holds every value SB3 logs (for example
     ``rollout/ep_rew_mean``, ``train/loss``, ``train/value_loss``), and four standard curves:

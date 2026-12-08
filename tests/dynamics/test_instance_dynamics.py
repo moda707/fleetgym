@@ -1,4 +1,4 @@
-"""Dynamic-request numbers given by instances (ADR 0023)."""
+"""Dynamic-request numbers given by instances."""
 
 from __future__ import annotations
 

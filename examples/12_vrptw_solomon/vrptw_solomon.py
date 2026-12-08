@@ -18,7 +18,7 @@
 # | Euclidean, double precision | `network: {type: euclidean, rounding: none}` |
 #
 # Replaying a best-known solution through the environment must reproduce its published cost: the
-# Gate 1 test suite does this for all 56 instances.
+# test suite does this for all 56 instances.
 
 # %%
 import fleetgym as fg

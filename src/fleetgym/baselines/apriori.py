@@ -1,6 +1,6 @@
 """A priori route policy: follow a fixed customer order and let the recourse rule handle failures.
 
-This is the classical a priori optimization setting for stochastic demands (design §18, "a priori
+This is the classical a priori optimization setting for stochastic demands ("a priori
 route with recourse"): the route is fixed before any demand is revealed, and the spec's recourse
 rule (for example ``return_to_depot``) repairs failures. The exact-expectation tests use it.
 """

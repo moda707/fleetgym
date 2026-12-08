@@ -1,4 +1,4 @@
-"""Model features added for the setting of Ulmer, Goodson, Mattfeld and Hennig (ADR 0024).
+"""Model features added for the setting of Ulmer, Goodson, Mattfeld and Hennig.
 
 Clustered request locations (``normal_mixture``), travel times rounded up to whole units
 (``network.time_rounding: ceil``), requests known at the start that must be served

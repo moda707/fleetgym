@@ -1,4 +1,4 @@
-"""Nearest-neighbor policy (design §18, myopic rule).
+"""Nearest-neighbor policy (myopic rule).
 
 * Vehicle epochs (``next_node``): the nearest valid customer (ties: lowest index); without one,
   wait if waiting is offered, else return to the depot (or the first valid action).

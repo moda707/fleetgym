@@ -1,4 +1,4 @@
-"""``obs["epoch_kind"]``: one-hot kind of the current epoch (ADR 0028)."""
+"""``obs["epoch_kind"]``: one-hot kind of the current epoch."""
 
 import numpy as np
 import pytest

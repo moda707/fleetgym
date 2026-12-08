@@ -1,4 +1,4 @@
-"""The paper examples' instances follow their papers, and the presets run on them (ADR 0023).
+"""The paper examples' instances follow their papers, and the presets run on them.
 
 Numbers are from the papers: Dastpak, Errico and Jabali (arXiv 2109.10200, Appendices B.1.1 and
 B.1.2), Kool et al. (arXiv 1803.08475, Appendix C.1), Vera and Abad (arXiv 1912.03341, Table 1).

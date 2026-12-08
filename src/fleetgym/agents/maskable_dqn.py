@@ -1,4 +1,4 @@
-"""DQN with action masking in selection and targets (design §19).
+"""DQN with action masking in selection and targets.
 
 SB3's DQN has no action masking. `MaskableDQN` reads the mask from the observation
 (``obs["action_mask"]``, present in every FleetGym observation):

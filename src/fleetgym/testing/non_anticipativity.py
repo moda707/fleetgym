@@ -1,4 +1,4 @@
-"""Check that what the agent sees never depends on unrevealed data (design §22).
+"""Check that what the agent sees never depends on unrevealed data.
 
 At every decision epoch of an episode, `check_non_anticipativity` forks the environment
 (`FleetGymEnv.fork`), which keeps the state and every revealed value but redraws everything still

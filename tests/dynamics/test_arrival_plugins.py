@@ -1,4 +1,4 @@
-"""Custom arrival processes registered with `fleetgym.register_arrival_process` (ADR 0032)."""
+"""Custom arrival processes registered with `fleetgym.register_arrival_process`."""
 
 import numpy as np
 import pytest

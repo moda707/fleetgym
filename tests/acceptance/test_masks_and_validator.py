@@ -1,4 +1,4 @@
-"""Gate 1: masks agree with an independent oracle and the validator accepts every rollout."""
+"""Masks agree with an independent oracle and the validator accepts every rollout."""
 
 import numpy as np
 import pytest
@@ -9,8 +9,8 @@ import fleetgym as fg
 from fleetgym.envs import FleetGymEnv
 from fleetgym.testing.strategies import problems, random_masked_rollout
 from fleetgym.testing.validator import validate
+from tests.acceptance.oracle import Rules, route_feasible
 from tests.families import make_env
-from tests.gate1.oracle import Rules, route_feasible
 from tests.registered import registered
 
 
@@ -66,8 +66,8 @@ def test_validator_accepts_registered_config_rollouts(env_id: str):
 
 
 @pytest.mark.slow
-def test_gate1_ten_thousand_rollouts():
-    """Gate 1: 10,000 random masked rollouts across configs and random problems, all valid."""
+def test_ten_thousand_rollouts():
+    """10,000 random masked rollouts across configs and random problems, all valid."""
     count = 0
     for env_id in fg.REGISTRY.ids(agents="single"):
         env = make_env(env_id)

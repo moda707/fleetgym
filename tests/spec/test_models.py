@@ -513,7 +513,7 @@ def test_ev_section_is_reserved_and_opaque():
 
 def test_instance_source_variants():
     with pytest.raises(ValidationError, match="does not match any of the expected tags"):
-        make(instance_source={"type": "generator", "name": "uniform"})  # no generators (ADR 0023)
+        make(instance_source={"type": "generator", "name": "uniform"})  # no generators
     files = make(instance_source={"type": "files", "paths": ["a.vrp"], "format": "vrplib"})
     assert files.instance_source is not None and files.instance_source.type == "files"
     with pytest.raises(ValidationError):

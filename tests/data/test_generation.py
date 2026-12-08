@@ -1,4 +1,4 @@
-"""Instance generators (ADR 0034): pipeline, hooks, streams, combination and provenance."""
+"""Instance generators: pipeline, hooks, streams, combination and provenance."""
 
 import json
 

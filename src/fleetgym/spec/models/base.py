@@ -171,7 +171,7 @@ NonNegativeOrRef = Annotated[float, Field(ge=0)] | InstanceRef
 
 
 class SourceRef(FrozenModel):
-    """The realized value of a global uncertainty source, as a parameter (ADR 0031).
+    """The realized value of a global uncertainty source, as a parameter.
 
     YAML form: ``{source: <name>}``, for example ``mean: {source: weather}``: the parameter takes
     the value the source ``weather`` (``scope: global``, ``size: 1``) drew in this episode.

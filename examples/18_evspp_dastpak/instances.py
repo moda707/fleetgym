@@ -14,7 +14,7 @@ Dastpak, Errico, Jabali and Malucelli, arXiv 2305.11773, Section 5.1 and 5.3:
 As in Section 5.3, one set of locations is drawn for the Moderate density; High adds stations to it
 and Low removes some; one technology assignment is drawn for PM2 and changed into PM1 (3% of the
 stations from Normal and 7% from Fast to Slow) and PM3 (35% of the stations from Slow: 20% to Normal,
-15% to Fast). The EV leaves the origin fully charged (the user's choice).
+15% to Fast). The EV leaves the origin fully charged (our choice).
 """
 
 from __future__ import annotations

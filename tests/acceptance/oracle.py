@@ -1,6 +1,6 @@
-"""Independent route oracle and brute-force solver for Gate 1 tests.
+"""Independent route oracle and brute-force solver for the acceptance tests.
 
-Written from the rules in ADR 0009 without using FleetGym's simulator, network or constraints.
+Written without using FleetGym's simulator, network or constraints.
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ def route_feasible(instance: Instance, rules: Rules, route: Sequence[int]) -> bo
                 return False
             if rules.waiting_allowed:
                 start = max(t, float(tw[node, 0]))
-                for low, high in rules.breaks:  # no service starts during a break (M21)
+                for low, high in rules.breaks:  # no service starts during a break
                     if low <= start < high:
                         start = high
             if not rules.soft and start > tw[node, 1] + 1e-9:

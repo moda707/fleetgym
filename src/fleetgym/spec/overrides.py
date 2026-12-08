@@ -1,4 +1,4 @@
-"""Dotted-path overrides such as ``fleet.types.0.count=8`` (ADR 0006).
+"""Dotted-path overrides such as ``fleet.types.0.count=8``.
 
 The design proposes Hydra for command-line overrides; Hydra is not a FleetGym dependency, so this
 small parser covers the same syntax:

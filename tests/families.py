@@ -1,6 +1,6 @@
 """Registered families with the test suite's instance sets (``tests/fixtures/sets``).
 
-FleetGym ships no instance generators and no data (ADR 0023): a family needs instances. The tests
+FleetGym ships no instance generators and no data: a family needs instances. The tests
 use small committed sets built by ``tests/fixtures/sets/build.py``.
 """
 

@@ -477,7 +477,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             )
             if "travel_time" in self.spec_.uncertainty:
                 raise NotInScopeError("random travel times with dynamic requests")
-            if self.spec_.uncertainty:  # the requests' values, given the requests (M22b)
+            if self.spec_.uncertainty:  # the requests' values, given the requests
                 requests = Scenario(base_problem.spec_hash, base_problem.instance_hash, values)
                 slots = bind(self.spec_, episode_instance(instance, requests))
                 values = {**values, **sample_scenario(slots, self._episode_seed).values}
@@ -590,7 +590,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
     def _step_dispatch(
         self, action: Any
     ) -> tuple[dict[str, NDArray[Any]], SupportsFloat, bool, bool, dict[str, Any]]:
-        """`step` with a multi-binary dispatch action (ADR 0028, M18e)."""
+        """`step` with a multi-binary dispatch action."""
         interface = self.interface
         assert isinstance(interface, DispatchInterface)
         sim = self.simulator
@@ -620,7 +620,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
     def step_plan(
         self, plan: SetPlan
     ) -> tuple[dict[str, NDArray[Any]], SupportsFloat, bool, bool, dict[str, Any]]:
-        """Submit a whole plan at a request epoch of planned routing (ADR 0029).
+        """Submit a whole plan at a request epoch of planned routing.
 
         The request under decision is accepted if ``plan`` has it and rejected otherwise; every
         vehicle's tentative plan becomes its route in ``plan``. Returns what `step` returns.

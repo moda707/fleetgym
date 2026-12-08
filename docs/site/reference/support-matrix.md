@@ -21,10 +21,10 @@ Which features work together. Each cell combines the two features on one model (
 
 | Feature | With | Why |
 | --- | --- | --- |
-| random demands (on arrival) | agent decides on requests, a rule routes | uncertain values with a routing rule (insertion, plan_choice, dispatch): the rule plans with known demands and times (ADR 0039) |
-| random service times | agent decides on requests, a rule routes | uncertain values with a routing rule (insertion, plan_choice, dispatch): the rule plans with known demands and times (ADR 0039) |
+| random demands (on arrival) | agent decides on requests, a rule routes | uncertain values with a routing rule (insertion, plan_choice, dispatch): the rule plans with known demands and times |
+| random service times | agent decides on requests, a rule routes | uncertain values with a routing rule (insertion, plan_choice, dispatch): the rule plans with known demands and times |
 | random travel times | requests during the day | random travel times with dynamic requests |
 | random travel times | agent decides on requests and routes | random travel times with dynamic requests |
 | random travel times | agent decides on requests, a rule routes | random travel times with dynamic requests |
-| context source (correlated demands) | agent decides on requests, a rule routes | uncertain values with a routing rule (insertion, plan_choice, dispatch): the rule plans with known demands and times (ADR 0039) |
+| context source (correlated demands) | agent decides on requests, a rule routes | uncertain values with a routing rule (insertion, plan_choice, dispatch): the rule plans with known demands and times |
 | agent decides on requests, a rule routes | multi-trip routes | fleet.multi_trip, fleet.reload_time and fleet.end_route are not supported with accept_reject/assign (planned routing) in this version |

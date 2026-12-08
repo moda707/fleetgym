@@ -1,4 +1,4 @@
-"""Only the first customers are known at the start (`initial_customers`, ADR 0030)."""
+"""Only the first customers are known at the start (`initial_customers`)."""
 
 from dataclasses import replace
 

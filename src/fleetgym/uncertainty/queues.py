@@ -1,4 +1,4 @@
-"""Exogenous EVs at charging stations: M/M/1/kappa queues (proposal 0003, ADR 0026).
+"""Exogenous EVs at charging stations: M/M/1/kappa queues.
 
 A station ``i`` has one charger; exogenous EVs arrive as a Poisson process of rate ``lambda_i``,
 charge for an exponential time of rate ``mu_i``, and do not join when ``kappa_i`` EVs are already

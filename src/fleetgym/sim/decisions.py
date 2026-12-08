@@ -2,7 +2,7 @@
 
 Action interfaces translate Gymnasium actions into these primitives; the simulator understands only
 primitives, so it never depends on an interface. ``Accept``, ``Reject``, ``OutsourceRequest`` and
-``Assign`` decide on a request at a request epoch (planned routing, ADR 0014).
+``Assign`` decide on a request at a request epoch (planned routing).
 """
 
 from __future__ import annotations
@@ -115,7 +115,7 @@ class DispatchRequests:
 
 @dataclass(frozen=True)
 class SetPlan:
-    """Replace every vehicle's tentative plan (ADR 0029).
+    """Replace every vehicle's tentative plan.
 
     ``routes[v]`` is vehicle ``v``'s stops after its committed part, in order. At a request epoch
     the request under decision is accepted if it appears in ``routes`` and rejected otherwise.

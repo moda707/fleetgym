@@ -1,4 +1,4 @@
-"""General per-arc travel-time distributions; masks use each arc's mean (M22c, ADR 0040)."""
+"""General per-arc travel-time distributions; masks use each arc's mean."""
 
 from dataclasses import replace
 

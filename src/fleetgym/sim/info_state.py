@@ -157,7 +157,7 @@ class InformationState:
         return self._visible("distances", self._distances)
 
     def context(self, name: str) -> NDArray[np.float64]:
-        """The realized values of the global source ``name`` (revealed at the start, ADR 0031)."""
+        """The realized values of the global source ``name`` (revealed at the start)."""
         return np.asarray(self._context[name], dtype=float)
 
     def context_vector(self) -> NDArray[np.float64]:

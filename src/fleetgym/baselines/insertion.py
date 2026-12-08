@@ -1,4 +1,4 @@
-"""Cheapest-insertion policy (design §18; wraps `fleetgym.sim.routing_rules`, plan Q27).
+"""Cheapest-insertion policy (wraps `fleetgym.sim.routing_rules`).
 
 * Vehicle epochs (``next_node``): build the deciding vehicle's route from where it is by repeated
   cheapest insertion of the pending customers (the customer whose cheapest feasible insertion adds

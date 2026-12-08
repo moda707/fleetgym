@@ -7,7 +7,7 @@ The checker parses every module with ``ast`` (nothing is imported) and reports:
 * imports by the validator of anything outside layers L0 to L2 and ``uncertainty.scenario``;
 * imports of heavy optional dependencies (torch, SB3, PyG, matplotlib, PyVRP) from layers L0 to L5.
 
-The rules mirror ``docs/IMPLEMENTATION_PLAN.md`` section 2.1. Change both together.
+The rules are summarized in ``docs/site/reference/design-decisions.md``. Change both together.
 """
 
 from __future__ import annotations
@@ -63,8 +63,8 @@ SAME_LAYER_ALLOWED: frozenset[tuple[str, str]] = frozenset(
         ("cli", "viz"),
         ("cli", "testing"),
         ("viz", "eval"),
-        ("eval", "testing"),  # the harness validates every episode (ADR 0017)
-        ("agents", "baselines"),  # trained models implement the Policy protocol (ADR 0018)
+        ("eval", "testing"),  # the harness validates every episode
+        ("agents", "baselines"),  # trained models implement the Policy protocol
     }
 )
 

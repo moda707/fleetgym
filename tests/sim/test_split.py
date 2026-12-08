@@ -1,4 +1,4 @@
-"""Split recourse, restock trips, duration limits and the served-demand revenue (ADR 0021).
+"""Split recourse, restock trips, duration limits and the served-demand revenue.
 
 Hand-made line instance: depot at x = 0, customers at x = 1, 2, 3; capacity 4; speed 1, so travel
 times equal distances. Scenarios are fixed, so every number below is computed by hand.

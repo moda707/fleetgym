@@ -1,4 +1,4 @@
-"""next_node with requests arriving during the day (ADR 0015): wait, reload, terminate."""
+"""next_node with requests arriving during the day: wait, reload, terminate."""
 
 from __future__ import annotations
 

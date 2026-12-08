@@ -1,4 +1,4 @@
-"""Learning curves: validation losses equal the algorithms' own losses (ADR 0027)."""
+"""Learning curves: validation losses equal the algorithms' own losses."""
 
 from __future__ import annotations
 

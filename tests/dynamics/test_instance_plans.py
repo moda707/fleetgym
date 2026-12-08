@@ -1,4 +1,4 @@
-"""Initial plans given by the instance: ``plan_vehicle`` and ``plan_order`` (M19b, ADR 0029)."""
+"""Initial plans given by the instance: ``plan_vehicle`` and ``plan_order``."""
 
 from dataclasses import replace
 

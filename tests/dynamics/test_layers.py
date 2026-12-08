@@ -1,4 +1,4 @@
-"""Custom decision layers (ADR 0043), with the layers of example 23."""
+"""Custom decision layers, with the layers of example 23."""
 
 from __future__ import annotations
 

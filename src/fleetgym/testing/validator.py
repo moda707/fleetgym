@@ -3,7 +3,7 @@
 `validate` re-checks an episode from its event log, the spec, the instance and (with uncertainty)
 the scenario only. It never imports the simulator, constraints, network or environment code
 (enforced by the import-layer test): it recomputes distances, travel times, service starts, loads
-and costs with its own short implementation of the rules in ADRs 0009 and 0013, so a bug in the
+and costs with its own short implementation of the rules, so a bug in the
 simulator cannot hide itself.
 
 What is checked
@@ -89,7 +89,7 @@ class ValidationReport:
         Minus the weighted recomputed cost (and logged invalid-action penalties).
     unvalidated
         Custom cost components without a validator function: their logged amounts are taken as
-        they are (ADR 0032).
+        they are.
     """
 
     violations: list[Violation] = field(default_factory=list)
@@ -142,7 +142,7 @@ class _Vehicle:
     reload_due: float = 0.0
     """Reload time owed before the next departure from the depot."""
     late_value: float | None = None
-    """The excess a ``late_return`` row reported for this vehicle's route (ADR 0038)."""
+    """The excess a ``late_return`` row reported for this vehicle's route."""
 
 
 def _distances(spec: ProblemSpec, instance: Instance) -> NDArray[np.float64]:
@@ -252,13 +252,13 @@ def validate(
     route_plan: dict[int, list[int]] = {}
     first_plan: dict[int, list[int]] = {}  # each vehicle's first logged plan (instance plans)
     first_done: set[int] = set()
-    # The agent decides on requests and routes (ADR 0028, M18b): served requests must be accepted,
+    # The agent decides on requests and routes: served requests must be accepted,
     # and an assigned request is served by its vehicle only.
     agent_requests = spec.decisions.interface.endswith("+next_node")
     decides = planned or agent_requests
     vehicle_bound = spec.decisions.commitment == "vehicle"
     dynamic = spec.dynamics is not None
-    layers = spec.decisions.layers.names()  # their own rules are not known here (ADR 0043)
+    layers = spec.decisions.layers.names()  # their own rules are not known here
     mandatory = (
         decides and spec.dynamics is not None and spec.dynamics.initial_requests == "mandatory"
     )
@@ -382,7 +382,7 @@ def validate(
         else set()
     )
     split = rule == "split"
-    multi_trip = spec.fleet.multi_trip  # depot trips during the day reload (ADR 0023)
+    multi_trip = spec.fleet.multi_trip  # depot trips during the day reload
     one_trip = multi_trip is False  # not given: agent-routed vehicles of a dynamic day reload
     reload_time = (
         float(problem.value("fleet.reload_time")) if spec.fleet.reload_time is not None else 0.0
@@ -398,7 +398,7 @@ def validate(
         per_unit = _at(problem.value(f"recourse.{failure}.per_unit"), node)
         return per_customer + per_unit * quantity
 
-    # Time-window failures and late returns (ADR 0038), read from the spec independently.
+    # Time-window failures and late returns, read from the spec independently.
     tw_rule_spec = spec.recourse.rules.get("time_window_failure")
     tw_rule = tw_rule_spec.name if tw_rule_spec is not None else None
     tw_allowed: set[str] = (
@@ -470,7 +470,7 @@ def validate(
                     f"vehicle {index} has capacity {row.get('value')}, expected {capacity}",
                     row,
                 )
-            # Dispatched vehicles start when their route is dispatched (ADR 0028, M18e).
+            # Dispatched vehicles start when their route is dispatched.
             late_start = route_bound and row["time"] >= shift_start - tol
             if row.get("node") != DEPOT or not (
                 _close(row["time"], shift_start, tol) or late_start
@@ -893,7 +893,7 @@ def validate(
             if overtime_day and float(release_times[node]) > shift_start + tol:
                 fail("request", f"request {node} accepted on an initial_overtime day", row)
         elif kind == "plan":
-            # A submitted plan (ADR 0029): each request now belongs to the vehicle that plans it.
+            # A submitted plan: each request now belongs to the vehicle that plans it.
             node, index = row.get("node"), row.get("vehicle", -1)
             if node is None:
                 route_plan[index] = []
@@ -1028,7 +1028,7 @@ def validate(
             depot_window = tw_params is not None and tw_params.model_dump()["depot"] == "enforce"
             if late_returns and not overtime_day:
                 # Realized times may bring the vehicle back late: the excess over the tightest
-                # hard limit is charged as overtime (ADR 0038).
+                # hard limit is charged as overtime.
                 excess = [0.0]
                 if duration_max is not None and not duration_soft:
                     excess.append(duration - duration_max)

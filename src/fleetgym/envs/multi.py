@@ -1,12 +1,12 @@
-"""Multi-agent environments: one agent per vehicle (design §15, ADR 0016).
+"""Multi-agent environments: one agent per vehicle.
 
 `FleetGymAECEnv` (PettingZoo AEC) follows the simulator: the agent whose vehicle has a decision
 epoch acts. `FleetGymParallelEnv` (PettingZoo Parallel) asks every vehicle that must decide now at
 once; busy vehicles send the no-op action (the last one). Both run on the single-agent
 `FleetGymEnv` and its simulator, so dynamics, masks, costs and the validator are shared.
 
-Rewards (the argument ``reward``, not part of the problem: ADR 0045)
---------------------------------------------------------------------
+Rewards (the argument ``reward``, not part of the problem)
+----------------------------------------------------------
 * ``global``: every agent receives the step's total reward.
 * ``individual``: each agent receives the reward of the costs attributed to its vehicle, plus an
   equal share of the costs attributed to no vehicle (unserved and rejected requests), so individual

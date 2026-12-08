@@ -1,7 +1,7 @@
-"""`EVShortestPathSimulator`: one EV, charging stations with exogenous queues (M14, ADR 0026).
+"""`EVShortestPathSimulator`: one EV, charging stations with exogenous queues.
 
 The EV shortest path with charging-station occupancy of Dastpak, Errico, Jabali and Malucelli
-(arXiv 2305.11773, Section 3; proposal 0003). Node 0 is the origin, node 1 the destination, the
+(arXiv 2305.11773, Section 3). Node 0 is the origin, node 1 the destination, the
 other nodes are charging stations, each with one charger and an M/M/1/kappa queue of exogenous EVs
 replayed from the scenario (`fleetgym.uncertainty.queues`).
 
@@ -215,7 +215,7 @@ class EVShortestPathSimulator:
             indicator[i] = float(stations[i].count() > 0)
         return EVState(
             time=0.0,
-            battery=self.capacity,  # the EV leaves the origin fully charged (the user's choice)
+            battery=self.capacity,  # the EV leaves the origin fully charged (our choice)
             status="origin",
             node=ORIGIN,
             position=(float(self.coords[ORIGIN, 0]), float(self.coords[ORIGIN, 1])),

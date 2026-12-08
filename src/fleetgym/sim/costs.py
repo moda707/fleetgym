@@ -1,4 +1,4 @@
-"""Custom cost components (ADR 0032).
+"""Custom cost components.
 
 Built-in components (``distance``, ``lateness``, ...) are charged by the simulator itself and
 recomputed by the validator. A custom component subclasses `CostComponent` and registers with

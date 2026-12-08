@@ -1,9 +1,9 @@
 """Routing rules for interfaces that do not route (``accept_reject``, ``assign``).
 
-Custom rules subclass `RoutingRule` and register with `register_routing_rule` (ADR 0032).
+Custom rules subclass `RoutingRule` and register with `register_routing_rule`.
 
-``cheapest_insertion`` (plan Q27: it lives here, and the `CheapestInsertion` baseline wraps it)
-inserts a request into a vehicle's planned route at the position that adds the least distance,
+``cheapest_insertion`` (also used by the `CheapestInsertion` baseline) inserts a request into a
+vehicle's planned route at the position that adds the least distance,
 among positions that keep the whole remaining route feasible: capacity, hard time windows (with
 waiting), route duration, shift end and the depot's closing time. Ties go to the lowest vehicle
 index, then the earliest position. Travel and service times are deterministic here, so a feasible

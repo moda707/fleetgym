@@ -4,7 +4,7 @@ A single vehicle follows an a priori route through 5 customers whose demands are
 on {0, 2, 4, 5} (4^5 = 1024 scenarios), capacity 4, revealed on arrival. The probability-weighted
 cost of the environment over every scenario must equal the dynamic program below to 1e-9, for each
 recourse rule and parameter combination. The program (`tests.uncertainty.vrpsd_dp`) is
-written from the rules in docs/recourse.md and shares no code with the simulator.
+written separately and shares no code with the simulator.
 """
 
 from __future__ import annotations

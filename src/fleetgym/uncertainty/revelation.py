@@ -1,4 +1,4 @@
-"""When each uncertain value becomes known to the agent (design §6, revelation model).
+"""When each uncertain value becomes known to the agent (revelation model).
 
 Supported revelations per source in this version:
 

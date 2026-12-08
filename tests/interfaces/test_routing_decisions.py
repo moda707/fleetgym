@@ -1,4 +1,4 @@
-"""Routing actions of the user's own (ADR 0044), with the template of example 25."""
+"""Routing actions of the user's own, with the template of example 25."""
 
 from __future__ import annotations
 

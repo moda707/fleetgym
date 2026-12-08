@@ -17,7 +17,7 @@ One process, uniformly random valid actions, resets included in the steps per se
 With 8 processes side by side: 109,460 steps/s (CVRP, 100 customers), 70,646 (stochastic demands) and 53,508
 (requests during the day), about 7 times one process.
 
-"Before" is the same measurement before three changes (M25): the spec's hash is computed once per episode
+"Before" is the same measurement before three changes: the spec's hash is computed once per episode
 instead of at every step, the fixed part of the observation is kept, and spec parameters are read directly.
 
 ## The CVRP with 100 customers in three packages (`compare_cvrp.py`)

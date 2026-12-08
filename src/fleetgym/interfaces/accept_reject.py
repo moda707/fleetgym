@@ -1,4 +1,4 @@
-"""The `accept_reject` action interface (design §12, plan Q26).
+"""The `accept_reject` action interface.
 
 At each request epoch the agent decides on the released request: ``0`` rejects it, ``1`` accepts
 it (the routing rule inserts it into the best vehicle's plan), ``2`` outsources it. Accept is masked

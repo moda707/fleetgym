@@ -61,7 +61,7 @@ class PluginEntry:
     description
         One-line description shown in the JSON Schema.
     custom
-        True for cost components registered by users (charged from events, ADR 0032).
+        True for cost components registered by users (charged from events).
     validator
         For custom cost components: recomputes the episode total from the event-log rows and
         the instance, for the independent validator.
@@ -84,9 +84,9 @@ ROUTING_RULES: Registry[PluginEntry] = Registry("routing rule")
 REQUEST_RULES: Registry[PluginEntry] = Registry("request rule")
 REQUEST_SAMPLERS: Registry[PluginEntry] = Registry("request sampler")
 PLAN_GENERATORS: Registry[PluginEntry] = Registry("plan generator")
-#: Users' own routing actions (``decisions.routing.decide: <name>``, ADR 0044).
+#: Users' own routing actions (``decisions.routing.decide: <name>``).
 ROUTING_DECISIONS: Registry[PluginEntry] = Registry("routing decision")
-#: Users' decision layers (``decisions.layers.<name>``, ADR 0043) and the rules for them.
+#: Users' decision layers (``decisions.layers.<name>``) and the rules for them.
 DECISION_LAYERS: Registry[PluginEntry] = Registry("decision layer")
 LAYER_RULES: Registry[PluginEntry] = Registry("layer rule")
 

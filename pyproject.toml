@@ -80,7 +80,7 @@ fleetgym = "fleetgym.cli.__main__:main"
 packages = ["src/fleetgym"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/fleetgym", "tests", "docs", "README.md", "LICENSE", "CITATION.cff", "CHANGELOG.md"]
+include = ["src/fleetgym", "tests", "docs/site", "README.md", "LICENSE", "CITATION.cff", "CHANGELOG.md"]
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
@@ -134,7 +134,7 @@ addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not slow and not
 xfail_strict = true
 filterwarnings = [
     "error",
-    "ignore:rich is experimental/alpha",  # SB3's progress bar (tqdm.rich), ADR 0027
+    "ignore:rich is experimental/alpha",  # SB3's progress bar (tqdm.rich)
 ]
 markers = [
     "slow: long-running suites (gate tests, training sanity checks)",

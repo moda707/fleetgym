@@ -1,12 +1,12 @@
 """`PlannedRoutingSimulator`: requests arrive during the day; a routing rule drives the vehicles.
 
-Used with the ``accept_reject`` and ``assign`` interfaces (ADR 0014). The agent decides on each
+Used with the ``accept_reject`` and ``assign`` interfaces. The agent decides on each
 request when it is released (a ``request`` epoch); accepted requests are inserted into a vehicle's
 plan by the routing rule (`fleetgym.sim.routing_rules`), and vehicles follow their plans:
 
 * drive first: an idle vehicle with a non-empty plan leaves at once for its next stop (its
   commitment); a vehicle never changes its committed stop;
-* an idle vehicle with an empty plan waits where it is (plan Q26), until a request is inserted or
+* an idle vehicle with an empty plan waits where it is, until a request is inserted or
   the day is over (no request can arrive any more), when it returns to the depot (or retires if it
   never left). A vehicle waiting away from the depot leaves at the latest when returning later would
   break the depot's closing time, the shift end or the route duration; its route then ends;
@@ -203,7 +203,7 @@ class PlannedRoutingSimulator(Simulator):
         if spec.uncertainty:
             raise NotInScopeError(
                 "uncertain values with a routing rule (insertion, plan_choice, dispatch): the rule "
-                "plans with known demands and times (ADR 0039)"
+                "plans with known demands and times"
             )
         if spec.recourse.rules:
             raise NotInScopeError("recourse needs the next_node interface in this version")
@@ -279,7 +279,7 @@ class PlannedRoutingSimulator(Simulator):
         return self._advance()
 
     def _start_instance_plans(self) -> None:
-        """Accept the customers the instance plans and start each vehicle on its plan (M19b).
+        """Accept the customers the instance plans and start each vehicle on its plan.
 
         The plans are checked like a submitted plan (`plan_feasible` from each vehicle's start);
         an infeasible plan raises `InstanceError`. They are logged as ``accept`` and ``plan``

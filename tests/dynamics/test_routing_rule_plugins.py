@@ -1,4 +1,4 @@
-"""Custom routing rules registered with `fleetgym.register_routing_rule` (ADR 0032)."""
+"""Custom routing rules registered with `fleetgym.register_routing_rule`."""
 
 import pytest
 

@@ -1,4 +1,4 @@
-"""Distributions given by instances (ADR 0023): the model says what is uncertain, not how."""
+"""Distributions given by instances: the model says what is uncertain, not how."""
 
 from __future__ import annotations
 

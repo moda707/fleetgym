@@ -1,4 +1,4 @@
-"""SB3 adapters (design §19).
+"""SB3 adapters.
 
 Vectorized environments, default hyperparameters, policy settings, and an adapter that lets a
 trained model run through the evaluation harness.

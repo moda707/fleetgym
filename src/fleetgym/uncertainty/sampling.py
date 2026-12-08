@@ -174,7 +174,7 @@ def realize(problem: BoundProblem, source: str, draws: NDArray[np.float64]) -> N
 
 
 def per_arc(dist: Distribution) -> Distribution:
-    """``dist`` with arc-field parameters (``(n, n)`` arrays) flattened row-major (ADR 0040)."""
+    """``dist`` with arc-field parameters (``(n, n)`` arrays) flattened row-major."""
     dist.params = {
         k: (v.ravel() if isinstance(v, np.ndarray) and v.ndim == 2 else v)
         for k, v in dist.params.items()
@@ -268,7 +268,7 @@ def resample_unrevealed(
 
     This is what a non-anticipative planner may assume about the future (`FleetGymEnv.fork`).
     Global (context) sources are revealed at the start: they are kept, and the other sources are
-    redrawn given them (ADR 0031).
+    redrawn given them.
     """
     context = context_values(scenario)
     fresh = _draw(problem, StreamFactory(seed), distances, context)

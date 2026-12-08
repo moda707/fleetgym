@@ -1,6 +1,6 @@
-"""`EVShortestPathEnv`: the EV shortest path with charging-station occupancy (M14, ADR 0026).
+"""`EVShortestPathEnv`: the EV shortest path with charging-station occupancy.
 
-A Gymnasium environment over `fleetgym.sim.ev.EVShortestPathSimulator` (proposal 0003). It has the
+A Gymnasium environment over `fleetgym.sim.ev.EVShortestPathSimulator`. It has the
 surface of `FleetGymEnv` that the evaluation tools use: ``action_masks``, ``event_log``,
 ``simulator``, ``scenario``, ``reward_model``, ``fork``, ``clone``, ``get_state``/``set_state``.
 

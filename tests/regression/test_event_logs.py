@@ -1,8 +1,8 @@
-"""Event logs of existing settings must not change while the spec is generalized (M18 to M22).
+"""Event logs of existing settings must not change while the spec is generalized.
 
 The digests in ``tests/golden/event_log_digests.json`` were recorded before the decision
-composition (ADR 0028) with the code of M17, whose event logs equal those of v0.1.0. Spec hashes
-may change (ADR 0033); trajectories may not. Refresh only for an intended change of dynamics,
+composition with the code of M17, whose event logs equal those of v0.1.0. Spec hashes
+may change; trajectories may not. Refresh only for an intended change of dynamics,
 with ``--update-golden``, and say so in the changelog.
 """
 

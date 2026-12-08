@@ -1,4 +1,4 @@
-"""Service breaks: no service starts during a break; vehicles wait through it (M21)."""
+"""Service breaks: no service starts during a break; vehicles wait through it."""
 
 from dataclasses import replace
 

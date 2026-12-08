@@ -1,4 +1,4 @@
-"""Built-in decoders (design §20): a pointer for policies and a value head for Q-learning.
+"""Built-in decoders: a pointer for policies and a value head for Q-learning.
 
 Node actions get ``C * tanh(q . k_i / sqrt(D))`` (Kool et al. 2019, ``C = 10``) with the query from
 the context; extra actions beyond the node slots (wait, no-op) get a logit from the context. Masked

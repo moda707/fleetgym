@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../fleetgym.schema.json
 # EV shortest path with charging-station occupancy (Dastpak, Errico, Jabali and Malucelli, arXiv
-# 2305.11773; proposal 0003). One EV drives from node 0 (origin) to node 1 (destination) over
+# 2305.11773). One EV drives from node 0 (origin) to node 1 (destination) over
 # charging stations, each one charger with an M/M/1/kappa queue of exogenous EVs whose binary
 # occupancy indicators the EV sees in real time; it decides where to go and how much to charge, and
 # may change its destination while driving. The instances (schema fleetgym/evspp/1) give the

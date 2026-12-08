@@ -278,7 +278,7 @@ class FleetSpec(FrozenModel):
         A vehicle that returns to the depot during the day reloads and its route goes on (it may
         leave again); a full vehicle may only go to the depot. ``false``: returning to the depot
         ends the route (recourse trips excepted). Not given: ``false``, except that vehicles the
-        agent routes reload when requests arrive during the day (ADR 0015).
+        agent routes reload when requests arrive during the day.
     reload_time
         Time a reload at the depot takes: a number, or ``from_instance`` (the instance's global
         ``reload_time``). ``None``: reloading is instantaneous.
@@ -424,7 +424,7 @@ class RouteDurationParams(FrozenModel):
 
 
 class OutsourcingParams(FrozenModel):
-    """Outsourcing of requests to a third party at a cost (semantics finalized at Gate 2).
+    """Outsourcing of requests to a third party at a cost.
 
     Attributes
     ----------
@@ -570,7 +570,7 @@ ARRIVAL_PROCESSES.register(
 
 
 class BatchArrivalParams(FrozenModel):
-    """Requests arriving in batches at fixed times (ADR 0030).
+    """Requests arriving in batches at fixed times.
 
     Attributes
     ----------
@@ -589,7 +589,7 @@ class BatchArrivalParams(FrozenModel):
 
 
 class PerCustomerArrivalParams(FrozenModel):
-    """Each customer calls with its own probability, in its own part of the day (ADR 0041).
+    """Each customer calls with its own probability, in its own part of the day.
 
     A table with one entry per possible call in each column: customer ``node`` calls with
     ``probability``, at a time uniform on ``[start, end]``, independently of the other entries. A
@@ -693,7 +693,7 @@ class WindowWidth(FrozenModel):
 
 
 class RowsSamplerParams(FrozenModel):
-    """Requests drawn from the customer records of the instance (ADR 0030).
+    """Requests drawn from the customer records of the instance.
 
     Attributes
     ----------
@@ -721,7 +721,7 @@ class RowsSamplerParams(FrozenModel):
     @classmethod
     def _renamed(cls, data: Any) -> Any:
         if isinstance(data, Mapping) and "filter" in data:
-            raise ValueError("`filter` is now `infeasible: keep | redraw | drop` (ADR 0030)")
+            raise ValueError("`filter` is now `infeasible: keep | redraw | drop`")
         return data
 
 
@@ -740,7 +740,7 @@ REQUEST_SAMPLERS.register(
 
 
 class RequestClassSpec(FlatPluginModel):
-    """How the attributes of a request arriving during the day are drawn (ADR 0030).
+    """How the attributes of a request arriving during the day are drawn.
 
     ``sample`` names the request sampler: ``attributes`` (the default: one distribution per
     attribute), ``rows`` (whole customer records) or one registered with
@@ -772,7 +772,7 @@ class DynamicsSpec(FrozenModel):
     """Requests arriving during the day.
 
     The model declares that requests arrive and how they are handled; the numbers may come from
-    each instance (ADR 0023): the instance's ``distributions`` block gives ``arrivals`` (the
+    each instance: the instance's ``distributions`` block gives ``arrivals`` (the
     process, written like the spec's), ``request.location``, ``request.demand``,
     ``request.time_window_width``, ``request.service_time`` and ``cancellation``, and its global
     ``cutoff`` field the cutoff. What the spec gives is used first.
@@ -918,7 +918,7 @@ class RoutingDecisionRef(FlatPluginModel):
 
 
 class RequestDecisions(FrozenModel):
-    """What happens to a released request (ADR 0028, 0036).
+    """What happens to a released request.
 
     Attributes
     ----------
@@ -960,7 +960,7 @@ ROUTING_DECIDE = {
 
 
 class RoutingDecisions(FrozenModel):
-    """How vehicles are routed (ADR 0028, 0036).
+    """How vehicles are routed.
 
     Attributes
     ----------
@@ -1031,7 +1031,7 @@ class RoutingDecisions(FrozenModel):
             return data
         out = dict(data)
         if "action" in out:
-            raise ValueError("`routing.action` is now `routing.decide` (ADR 0036)")
+            raise ValueError("`routing.action` is now `routing.decide`")
         if "decide" not in out:
             out["decide"] = "next_node" if out.get("by", "agent") == "agent" else "insertion"
         decide = out["decide"]
@@ -1139,7 +1139,7 @@ class RoutingDecisions(FrozenModel):
         return None if self.by == "agent" else self.by
 
 
-#: Reserved routing actions (implemented in later milestones).
+#: Reserved routing actions (not available in this version).
 RESERVED_ROUTING_ACTIONS: frozenset[str] = frozenset()
 
 
@@ -1151,7 +1151,7 @@ class LayerRuleRef(FlatPluginModel):
 
 
 class LayerParams(FrozenModel):
-    """Parameters every decision layer has (ADR 0043); a layer's own parameters subclass it.
+    """Parameters every decision layer has; a layer's own parameters subclass it.
 
     Attributes
     ----------
@@ -1202,7 +1202,7 @@ class LayersSpec(FrozenModel):
 
 
 class DecisionsSpec(FrozenModel):
-    """Who decides what, and when (ADR 0028, 0036).
+    """Who decides what, and when.
 
     Each decision says what is decided (``decide``), who decides (``by``: ``agent`` or a rule)
     and when (``when``)::
@@ -1252,15 +1252,15 @@ class DecisionsSpec(FrozenModel):
         }
         if "observation" in data:
             raise ValueError(
-                "`decisions.observation` was removed (ADR 0045): how the agent sees the state is "
+                "`decisions.observation` was removed: how the agent sees the state is "
                 'not part of the problem; use `fleetgym.make(spec, observation="scaled_graph")`'
             )
         for key, hint in moved.items():
             if key in data:
-                raise ValueError(f"`decisions.{key}` was removed (ADR 0036): {hint}")
+                raise ValueError(f"`decisions.{key}` was removed: {hint}")
         if isinstance(data.get("routing"), str):
             raise ValueError(
-                "`routing: <rule>` was removed (ADR 0036): use "
+                "`routing: <rule>` was removed: use "
                 "`routing: {decide: insertion, by: {rule: <rule>}}`"
             )
         return data
@@ -1306,7 +1306,7 @@ class DecisionsSpec(FrozenModel):
                 )
         return self
 
-    # Views of the composition used by the simulators (ADR 0028, M18a).
+    # Views of the composition used by the simulators.
 
     @property
     def epochs(self) -> str:
@@ -1378,7 +1378,7 @@ for _name, _description in (("energy_failure", "Battery shortfall (EV module)"),
 
 
 class ReturnToDepotParams(FrozenModel):
-    """Classical detour-to-depot recourse (docs/recourse.md).
+    """Classical detour-to-depot recourse.
 
     Attributes
     ----------
@@ -1411,10 +1411,7 @@ class _OutsourceCosts(FrozenModel):
 
     def _require_costs(self) -> None:
         if not {"per_customer", "per_unit"} & self.model_fields_set:
-            raise ValueError(
-                "outsourcing needs its cost: give `per_customer` and/or `per_unit` (provisional "
-                "until the VRP-SDO model is fixed at Gate 2)"
-            )
+            raise ValueError("outsourcing needs its cost: give `per_customer` and/or `per_unit`")
 
 
 class OutsourceParams(_OutsourceCosts):
@@ -1628,7 +1625,7 @@ for _name, _description in (
 
 
 LEXICOGRAPHIC_BASE = 1e6
-"""Weight ratio between consecutive levels of a lexicographic objective (ADR 0009)."""
+"""Weight ratio between consecutive levels of a lexicographic objective."""
 
 
 class ObjectiveSpec(FrozenModel):
@@ -1753,7 +1750,7 @@ class AgentsSpec(FrozenModel):
         for key in ("reward", "reward_mix"):
             if isinstance(data, Mapping) and key in data:
                 raise ValueError(
-                    f"`agents.{key}` was removed (ADR 0045): how agents share the cost is not part "
+                    f"`agents.{key}` was removed: how agents share the cost is not part "
                     'of the problem; use `fleetgym.make_multi(spec, reward="individual")`'
                 )
         return data

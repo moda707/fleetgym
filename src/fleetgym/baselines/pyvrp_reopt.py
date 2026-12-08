@@ -1,4 +1,4 @@
-"""Myopic re-optimization with PyVRP (design §18; extra ``solvers``; plan Q30, ADR 0017).
+"""Myopic re-optimization with PyVRP (extra ``solvers``).
 
 At every vehicle epoch (``next_node``), the problem known now is solved with PyVRP's hybrid genetic
 search, and the deciding vehicle drives to the first stop of its route:

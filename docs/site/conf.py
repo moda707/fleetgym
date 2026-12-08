@@ -26,7 +26,7 @@ typehints_fully_qualified = False
 always_document_param_types = False
 exclude_patterns = ["_build"]
 
-html_theme = "sphinx_rtd_theme"  # ADR 0035
+html_theme = "sphinx_rtd_theme"
 html_title = "FleetGym"
 html_static_path = ["_static"]
 html_theme_options = {"navigation_depth": 3, "collapse_navigation": False}

@@ -1,4 +1,4 @@
-"""The `decisions` section: one form, `decide`, `by` and `when` per decision (ADR 0028, 0036)."""
+"""The `decisions` section: one form, `decide`, `by` and `when` per decision."""
 
 import pytest
 import yaml

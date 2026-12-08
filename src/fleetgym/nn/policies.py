@@ -1,4 +1,4 @@
-"""SB3 policies assembled from FleetGym modules (design §19, §20; plan Q31).
+"""SB3 policies assembled from FleetGym modules.
 
 `MaskableGraphPolicy` is a `sb3_contrib` ``MaskableActorCriticPolicy`` whose parts are FleetGym
 modules placed in SB3's own slots, so SB3's rollout, masking, saving and loading code is unchanged:

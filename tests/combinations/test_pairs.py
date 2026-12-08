@@ -1,4 +1,4 @@
-"""Every pair of features runs validated, non-anticipative episodes or names its gap (M22d)."""
+"""Every pair of features runs validated, non-anticipative episodes or names its gap."""
 
 import numpy as np
 import pytest

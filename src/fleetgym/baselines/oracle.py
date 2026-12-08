@@ -1,4 +1,4 @@
-"""Perfect-information benchmark (design §18; plan Q29).
+"""Perfect-information benchmark.
 
 `PerfectInformation` reads the true future through `FleetGymEnv.clone` (anticipative), so its cost
 is not achievable by a real policy: it measures the price of uncertainty.

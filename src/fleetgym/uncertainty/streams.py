@@ -1,4 +1,4 @@
-"""Per-source random streams derived from one episode seed (architecture rule 5, ADR 0009).
+"""Per-source random streams derived from one episode seed.
 
 Each source of randomness gets its own generator, keyed by a hash of the source's *name*:
 ``SeedSequence(entropy=episode_seed, spawn_key=(source_id,))``. Adding, removing or reordering

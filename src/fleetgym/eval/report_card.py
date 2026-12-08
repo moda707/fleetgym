@@ -1,4 +1,4 @@
-"""JSON report cards (design §23): what was run, on what, and how it did."""
+"""JSON report cards: what was run, on what, and how it did."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def report_card(
         Another policy on the same seeds; adds a paired comparison and the gap to it.
     bound
         For anticipative results: whether the cost is a lower bound (exact hindsight) or a
-        perfect-information heuristic (plan Q29). Required for anticipative evaluations.
+        perfect-information heuristic. Required for anticipative evaluations.
     training
         Training budget and settings, as given.
 

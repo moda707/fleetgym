@@ -30,7 +30,7 @@ def solomon(name: str) -> Instance:
 class TasInstances(StochasticGenerator):
     """Solomon's instances with the capacity, shift and travel times of one coefficient of variation.
 
-    A transform (ADR 0034): it reads each Solomon instance and keeps everything but the fleet, the
+    A transform: it reads each Solomon instance and keeps everything but the fleet, the
     route duration and the travel-time distribution.
     """
 

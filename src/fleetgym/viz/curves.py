@@ -1,4 +1,4 @@
-"""Learning curves (ADR 0027): returns and losses over training, train against validation."""
+"""Learning curves: returns and losses over training, train against validation."""
 
 from __future__ import annotations
 

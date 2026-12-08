@@ -17,8 +17,8 @@ from fleetgym.testing.non_anticipativity import check_non_anticipativity
 from fleetgym.testing.strategies import instances, random_masked_rollout
 from fleetgym.testing.validator import validate
 from fleetgym.uncertainty.scenario import Scenario
+from tests.acceptance.oracle import Rules, route_feasible
 from tests.families import instance_source, make_env
-from tests.gate1.oracle import Rules, route_feasible
 
 
 def planned_decisions(decide: str, **requests: object) -> dict[str, object]:

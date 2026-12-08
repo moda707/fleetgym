@@ -145,14 +145,14 @@ class SimState:
         Event-log rows already passed to custom cost components.
     request_queue
         Released requests awaiting the agent's decision, in release order (agent request
-        decisions with agent routing, ADR 0028).
+        decisions with agent routing).
     assigned_to
         Per node, the vehicle a request is assigned to (``-1``: none); only that vehicle may
         serve it.
     candidates
-        The candidate plans offered at the current request epoch (``plan_choice``, ADR 0029).
+        The candidate plans offered at the current request epoch (``plan_choice``).
     layers
-        State of each decision layer, by name (ADR 0043).
+        State of each decision layer, by name.
     releases
         Requests released so far (the information state hides the others).
     total_costs

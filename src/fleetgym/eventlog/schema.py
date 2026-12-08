@@ -35,7 +35,7 @@ Event kinds and the columns they use
 ``window_missed``
     ``vehicle``, ``node``, ``time`` (arrival), ``value`` (the service start minus the window's
     close), ``component`` (the resolution: ``skip``, ``serve_late`` or ``outsource``): a vehicle
-    arrived after a hard window closed (``recourse.time_window_failure``, ADR 0038).
+    arrived after a hard window closed (``recourse.time_window_failure``).
 ``late_return``
     ``vehicle``, ``time``, ``value`` (the excess over the tightest hard limit: the depot's closing
     time, the route's duration limit or the shift end): realized times brought the vehicle back
@@ -56,7 +56,7 @@ Event kinds and the columns they use
 ``plan``
     ``vehicle``, ``time``, and ``node`` with ``action`` (its position): a submitted plan
     (`SetPlan`) replaces ``vehicle``'s tentative plan; a row without ``node`` starts the vehicle's
-    new plan, the rows with ``node`` follow in order (ADR 0029).
+    new plan, the rows with ``node`` follow in order.
 ``layer``
     ``component`` (the decision layer's name), ``action`` (the option taken), ``time``, ``vehicle``:
     a decision of a custom layer, by the agent or a rule.

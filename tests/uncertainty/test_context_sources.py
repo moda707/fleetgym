@@ -1,4 +1,4 @@
-"""Context sources and correlated uncertainty (M20a, ADR 0031)."""
+"""Context sources and correlated uncertainty."""
 
 from dataclasses import replace
 

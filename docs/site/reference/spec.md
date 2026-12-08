@@ -87,7 +87,7 @@ The fleet: vehicle types, sizing mode and shift.
 | `sizing` | `fixed` \| `limited` \| `unlimited` | `unlimited` | ``fixed``: exactly ``count`` vehicles per type are available. ``limited``: at most ``count`` may be used. ``unlimited``: as many as needed. |
 | `types` | list of mapping with `name`, `capacity`, `count`, `fixed_cost` | (empty) | ``from_instance`` (the default): the instance's ``vehicle_types`` (capacity, count, fixed cost). Or explicit types, for quick experiments. |
 | `shift` | list of number or `from_instance` (optional) | none | Start and end of the working day: two numbers, ``from_instance`` (the instance's ``shift_start``, 0 if absent, and ``shift_end``), or ``None`` for no shift limits. |
-| `multi_trip` | true/false (optional) | none | A vehicle that returns to the depot during the day reloads and its route goes on (it may leave again); a full vehicle may only go to the depot. ``false``: returning to the depot ends the route (recourse trips excepted). Not given: ``false``, except that vehicles the agent routes reload when requests arrive during the day (ADR 0015). |
+| `multi_trip` | true/false (optional) | none | A vehicle that returns to the depot during the day reloads and its route goes on (it may leave again); a full vehicle may only go to the depot. ``false``: returning to the depot ends the route (recourse trips excepted). Not given: ``false``, except that vehicles the agent routes reload when requests arrive during the day. |
 | `reload_time` | number >= 0 or `from_instance` or `{from_instance: <field>}` (optional) | none | Time a reload at the depot takes: a number, or ``from_instance`` (the instance's global ``reload_time``). ``None``: reloading is instantaneous. |
 | `end_route` | `anytime` \| `while_others_work` \| `when_nothing_reachable` | `anytime` | ``anytime``: a vehicle at the depot may end its day whenever it wants (with requests of the day: while another vehicle still works, or when nothing is left to do). ``while_others_work``: that rule, also without requests of the day, so the last vehicle serves every customer it can. ``when_nothing_reachable``: only when no customer is feasible for it. |
 
@@ -128,7 +128,7 @@ demand: {dist: poisson, mean: from_instance, revealed: on_arrival}
 
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
-| `dist` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | The distribution of the parameter, or ``None``: each instance gives it in its ``distributions`` block (ADR 0023). |
+| `dist` | `{dist: <name>, ...}`, see [distribution](#catalogue-distributions) (optional) | none | The distribution of the parameter, or ``None``: each instance gives it in its ``distributions`` block. |
 | `revealed` | `never` \| `a_priori` \| `on_request` \| `on_departure` \| `on_arrival` \| `on_completion` | required | When the realization becomes known to the agent. ``a_priori``: at the start of the episode. ``on_request``: when the request is released (at the start for customers known then). ``on_departure``: when a vehicle leaves for the customer. ``on_arrival``: when a vehicle arrives there (for ``travel_time``: when the arc has been driven, the only choice). ``on_completion``: when service ends (service times only). ``never``: not used by the built-in sources. Demand: ``a_priori``, ``on_request``, ``on_departure`` or ``on_arrival``; service time: those or ``on_completion``. |
 | `forecast` | `none` \| `mean` | `mean` | What the agent sees before the realization: nothing, or the distribution's mean. |
 | `scope` | `global` \| `node` \| `arc` (optional) | none | What one draw covers: ``node`` (one value per node: the default for ``demand`` and ``service_time``), ``arc`` (one per arc: ``travel_time``) or ``global`` (one draw for the whole episode, of ``size`` values: a context such as the weather, which other sources use through ``{source: <name>}`` parameters or ``affine_context``). A source with a name of your own must be ``global``. |
@@ -139,7 +139,7 @@ demand: {dist: poisson, mean: from_instance, revealed: on_arrival}
 
 Requests arriving during the day.
 
-The model declares that requests arrive and how they are handled; the numbers may come from each instance (ADR 0023): the instance's ``distributions`` block gives ``arrivals`` (the process, written like the spec's), ``request.location``, ``request.demand``, ``request.time_window_width``, ``request.service_time`` and ``cancellation``, and its global ``cutoff`` field the cutoff. What the spec gives is used first.
+The model declares that requests arrive and how they are handled; the numbers may come from each instance: the instance's ``distributions`` block gives ``arrivals`` (the process, written like the spec's), ``request.location``, ``request.demand``, ``request.time_window_width``, ``request.service_time`` and ``cancellation``, and its global ``cutoff`` field the cutoff. What the spec gives is used first.
 
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
@@ -155,7 +155,7 @@ The model declares that requests arrive and how they are handled; the numbers ma
 (decisionsspec)=
 ## decisions
 
-Who decides what, and when (ADR 0028, 0036).
+Who decides what, and when.
 
 Each decision says what is decided (``decide``), who decides (``by``: ``agent`` or a rule) and when (``when``):
 
@@ -178,7 +178,7 @@ A decision epoch is any moment a decision of the agent falls due; its kind (``re
 (requestdecisions)=
 ### decisions.requests
 
-What happens to a released request (ADR 0028, 0036).
+What happens to a released request.
 
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
@@ -190,7 +190,7 @@ What happens to a released request (ADR 0028, 0036).
 (routingdecisions)=
 ### decisions.routing
 
-How vehicles are routed (ADR 0028, 0036).
+How vehicles are routed.
 
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |
@@ -208,7 +208,7 @@ How vehicles are routed (ADR 0028, 0036).
 (layerparams)=
 ### decisions.layers.<name>
 
-Parameters every decision layer has (ADR 0043); a layer's own parameters subclass it.
+Parameters every decision layer has; a layer's own parameters subclass it.
 
 | Key | Value | Default | Meaning |
 | --- | --- | --- | --- |

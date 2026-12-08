@@ -1,6 +1,6 @@
 """Independent dynamic program for the expected cost of an a priori route (test helper).
 
-Written from docs/recourse.md; shares no code with the simulator.
+Shares no code with the simulator.
 """
 
 from __future__ import annotations

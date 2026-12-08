@@ -1,8 +1,8 @@
-"""The ``ev.shortest_path`` section: the EV shortest path with charging-station occupancy (M14).
+"""The ``ev.shortest_path`` section: the EV shortest path with charging-station occupancy.
 
 Dastpak, Errico, Jabali and Malucelli (arXiv 2305.11773): one EV drives from an origin to a
 destination over public charging stations, each an M/M/1/kappa queue of exogenous EVs whose binary
-occupancy indicators the EV sees in real time (proposal 0003, ADR 0026). Other ``ev`` content (EV
+occupancy indicators the EV sees in real time. Other ``ev`` content (EV
 routing with several customers) stays reserved.
 """
 
@@ -28,10 +28,10 @@ class EVQueueParams(FrozenModel):
         ``mu``), at most ``kappa`` EVs at the station; exogenous EVs leave a full station.
     initial
         ``steady_state``: when the EV leaves the origin, each station holds a number of exogenous
-        EVs drawn from the M/M/1/kappa stationary distribution (the user's choice). ``empty``:
+        EVs drawn from the M/M/1/kappa stationary distribution (our choice). ``empty``:
         every station is empty.
     full
-        ``leave``: the EV cannot join a full station (the user's choice). ``join``: it may.
+        ``leave``: the EV cannot join a full station (our choice). ``join``: it may.
     """
 
     model: Literal["mm1k"] = "mm1k"

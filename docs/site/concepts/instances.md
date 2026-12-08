@@ -1,6 +1,6 @@
 # Models, instances and presets
 
-FleetGym separates three things (ADR 0023):
+FleetGym separates three things:
 
 | Layer | Says | Example | Where |
 | --- | --- | --- | --- |

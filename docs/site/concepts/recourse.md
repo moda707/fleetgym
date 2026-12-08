@@ -40,8 +40,7 @@ expected cost of an a priori route equals an independent dynamic program to 1e-9
 combination of these parameters.
 
 Write your own rule by subclassing `fleetgym.RecourseRule` (see
-{doc}`../guides/build-your-own-variant`). The design and the list of planned extensions are in
-[docs/recourse.md](https://github.com/moda707/fleetgym/blob/main/docs/recourse.md).
+{doc}`../guides/build-your-own-variant`).
 
 ## Time-window failures and late returns
 
@@ -54,7 +53,7 @@ takes the other option). The event log has a `window_missed` row for each failur
 
 A vehicle that returns after the depot closes, after a hard duration limit or after the shift end
 because of realized times is not a choice: a `late_return` row records the excess over the
-tightest limit, charged as `overtime` (ADR 0038). Without random times or forced trips, the masks
+tightest limit, charged as `overtime`. Without random times or forced trips, the masks
 keep every route within its limits and neither can happen.
 
 ## Splitting a demand

@@ -1,4 +1,4 @@
-"""Vehicle types, capacities and counts given by instances (ADR 0023)."""
+"""Vehicle types, capacities and counts given by instances."""
 
 from __future__ import annotations
 

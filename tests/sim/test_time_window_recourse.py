@@ -1,4 +1,4 @@
-"""Time-window failures and late returns under realized times (M22a, ADR 0038)."""
+"""Time-window failures and late returns under realized times."""
 
 from dataclasses import replace
 

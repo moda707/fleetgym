@@ -1,4 +1,4 @@
-"""The `Policy` protocol shared by baselines and learned agents (design §18).
+"""The `Policy` protocol shared by baselines and learned agents.
 
 A policy is bound to an environment with `reset` (at the start of an episode, or at any state for
 rollouts) and then chooses actions with ``act(obs, info)``. ``anticipative`` marks policies that

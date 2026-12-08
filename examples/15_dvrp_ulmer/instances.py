@@ -58,7 +58,7 @@ def _points(dist: dict[str, Any], rng: np.random.Generator, size: int) -> np.nda
 class UlmerDays(DynamicGenerator):
     """Days of one setting: early-request customers, and the late requests' distributions.
 
-    A dynamic generator (ADR 0034): each instance is one realization of the early customers;
+    A dynamic generator: each instance is one realization of the early customers;
     FleetGym samples the late requests per episode from the distributions the instance carries.
     """
 

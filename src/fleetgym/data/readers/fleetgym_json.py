@@ -1,4 +1,4 @@
-"""The FleetGym instance format: one JSON document per instance (ADR 0023).
+"""The FleetGym instance format: one JSON document per instance.
 
 Layout (``fleetgym-instance/1``)::
 

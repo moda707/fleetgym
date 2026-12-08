@@ -1,4 +1,4 @@
-"""Sampling the requests of a day (design §7, ADR 0014).
+"""Sampling the requests of a day.
 
 Node slots of an episode: the depots, then the requests known at the start (the instance's
 customers, or the first ``initial_customers`` of them, unless ``dynamics.initial_requests`` is

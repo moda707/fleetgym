@@ -4,7 +4,7 @@ A distribution is written flat in YAML, ``{dist: <name>, <params>}``. An uncerta
 when its value is revealed: ``{dist: poisson, mean: from_instance, revealed: on_arrival}``.
 
 Each parameter model states its parameterization explicitly, because numpy and scipy conventions
-differ. The samplers implementing them live in `fleetgym.uncertainty` (M5).
+differ. The samplers implementing them live in `fleetgym.uncertainty`.
 """
 
 from __future__ import annotations
@@ -344,7 +344,7 @@ class EmpiricalParams(FrozenModel):
 
 
 class NodesParams(FrozenModel):
-    """An instance customer node, for request locations (ADR 0030).
+    """An instance customer node, for request locations.
 
     The request is placed at the drawn node (its site): on Euclidean networks at the node's
     coordinates, on matrix networks at the node's row of the matrix. Two requests at one node stay
@@ -423,7 +423,7 @@ class DiscreteTriangularParams(FrozenModel):
 
 
 class AffineContextParams(FrozenModel):
-    """``base + coef . context + noise``, clipped below at ``lower`` (ADR 0031).
+    """``base + coef . context + noise``, clipped below at ``lower``.
 
     The value at each node (or arc, for travel times) is its ``base`` plus the dot product of
     ``coef`` with the ``terms`` of the realized global source ``context`` (a vector of ``size``
@@ -612,7 +612,7 @@ class UncertainSpec(FrozenModel):
     ----------
     dist
         The distribution of the parameter, or ``None``: each instance gives it in its
-        ``distributions`` block (ADR 0023).
+        ``distributions`` block.
     revealed
         When the realization becomes known to the agent. ``a_priori``: at the start of the
         episode. ``on_request``: when the request is released (at the start for customers known
@@ -650,7 +650,7 @@ class UncertainSpec(FrozenModel):
     def _flatten_in(cls, data: Any, handler: Callable[[Any], Any]) -> Any:
         if isinstance(data, Mapping) and "correlated_with" in data:
             raise ValueError(
-                "`correlated_with` was removed (ADR 0031): declare a context source with "
+                "`correlated_with` was removed: declare a context source with "
                 "`scope: global` and use it in the parameters (`{source: <name>}`, or the "
                 "`affine_context` distribution)"
             )

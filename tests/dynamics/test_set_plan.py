@@ -1,4 +1,4 @@
-"""Whole plans submitted at request epochs of planned routing (`step_plan`, ADR 0029)."""
+"""Whole plans submitted at request epochs of planned routing (`step_plan`)."""
 
 import numpy as np
 import pytest

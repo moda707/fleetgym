@@ -1,4 +1,4 @@
-"""Custom cost components registered with `fleetgym.register_cost_component` (ADR 0032)."""
+"""Custom cost components registered with `fleetgym.register_cost_component`."""
 
 import numpy as np
 import pytest

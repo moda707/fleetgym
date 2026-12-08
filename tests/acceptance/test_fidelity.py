@@ -1,4 +1,4 @@
-"""Gate 1: model fidelity. Published best-known solutions replay through the environment.
+"""Model fidelity. Published best-known solutions replay through the environment.
 
 Downloads benchmark files (marker ``network``); the full sets are also ``slow``.
 
@@ -7,7 +7,7 @@ Downloads benchmark files (marker ``network``); the full sets are also ``slow``.
 - SINTEF TOP states the Solomon conventions: hierarchical objective (vehicles, then distance),
   travel time equals Euclidean distance, double precision, totals published rounded to two decimals.
   That is ``VRPTW-v0``. The replayed distance must round to the published value and the vehicle
-  count must match (plan Q19, ADR 0011).
+  count must match.
 """
 
 import pytest

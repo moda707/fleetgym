@@ -1,4 +1,4 @@
-"""Independent validator of EV shortest-path episodes (M14, ADR 0026).
+"""Independent validator of EV shortest-path episodes.
 
 Re-checks a log of `fleetgym.envs.ev_env.EVShortestPathEnv` from the instance, the spec and the
 scenario alone, with its own replay of the station queues (it imports neither the simulator nor

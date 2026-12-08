@@ -1,4 +1,4 @@
-"""Paper presets (ADR 0023): a model, the paper's grid, and where the instances come from."""
+"""Paper presets: a model, the paper's grid, and where the instances come from."""
 
 from __future__ import annotations
 

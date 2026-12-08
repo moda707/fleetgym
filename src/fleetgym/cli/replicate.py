@@ -1,4 +1,4 @@
-"""`fleetgym replicate`: replay published solutions through a config (design §5.2).
+"""`fleetgym replicate`: replay published solutions through a config.
 
 The collection comes from the config's ``meta.instances`` (``{source: cvrplib, set: X}`` means
 ``cvrplib/X``). Files are downloaded on demand and verified against the shipped manifest.

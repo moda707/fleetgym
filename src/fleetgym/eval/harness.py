@@ -1,4 +1,4 @@
-"""Run a policy on a fixed scenario set, validating every episode (design §23)."""
+"""Run a policy on a fixed scenario set, validating every episode."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Stochastic travel and service times (proposal 0002, ADR 0025).
+"""Stochastic travel and service times.
 
 Taş, Dellaert, van Woensel and de Kok (2012): travel time per unit distance Gamma(alpha, lambda),
 soft windows without waiting. Errico et al. (2018): hard windows, discrete triangular service times.
@@ -234,7 +234,7 @@ def test_travel_time_scope_is_checked():
             "travel_time": {"dist": "gamma", "shape": 2, "mean": 1, "revealed": "on_arrival"}
         }
     )
-    env = fg.make(other, instance=inst)  # a general arc distribution (ADR 0040)
+    env = fg.make(other, instance=inst)  # a general arc distribution
     random_masked_rollout(env, np.random.default_rng(0), seed=0)
     assert validate(env.event_log, other, inst, scenario=env.scenario).ok
 

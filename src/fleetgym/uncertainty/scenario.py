@@ -1,4 +1,4 @@
-"""`Scenario`: every exogenous realization of one episode (design §6, architecture rule 6).
+"""`Scenario`: every exogenous realization of one episode.
 
 A scenario holds, for each uncertainty source of the spec (for example ``demand``), one realized
 value per node; ``travel_time`` holds one value per arc (the n x n matrix, row-major). With dynamic
@@ -57,7 +57,7 @@ MATRIX_SOURCES = ("travel_time",)
 
 
 def _context(name: str) -> bool:
-    """A global (context) source: its own length (``context.<name>``, ADR 0031)."""
+    """A global (context) source: its own length (``context.<name>``)."""
     return name.startswith("context.")
 
 

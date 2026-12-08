@@ -1,4 +1,4 @@
-"""Customers who call with their own probability, and vehicles that wait first (ADR 0041)."""
+"""Customers who call with their own probability, and vehicles that wait first."""
 
 from dataclasses import replace
 

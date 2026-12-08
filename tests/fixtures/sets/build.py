@@ -1,6 +1,6 @@
 """Build the small instance sets the test suite uses (test data, not library code).
 
-FleetGym ships no instance generators (ADR 0023); the tests need instances for every family, so
+FleetGym ships no instance generators; the tests need instances for every family, so
 this script writes a few small, deterministic sets next to it. Run it after changing it; the sets
 are committed and verified by their manifests::
 

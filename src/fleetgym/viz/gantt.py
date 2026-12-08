@@ -1,4 +1,4 @@
-"""Vehicle Gantt view from the event log (design §21): travel, waiting, service and reloads."""
+"""Vehicle Gantt view from the event log: travel, waiting, service and reloads."""
 
 from __future__ import annotations
 

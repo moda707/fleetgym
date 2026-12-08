@@ -1,4 +1,4 @@
-"""Instance schemas, the FleetGym JSON format and instance sets (ADR 0023)."""
+"""Instance schemas, the FleetGym JSON format and instance sets."""
 
 from __future__ import annotations
 

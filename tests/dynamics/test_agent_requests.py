@@ -1,4 +1,4 @@
-"""The agent decides on requests and routes (ADR 0028, M18b).
+"""The agent decides on requests and routes.
 
 Bent and Van Hentenryck's two settings: flexible (``accept_reject`` + ``next_node``; any vehicle
 serves an accepted request) and commitment (``assign`` + ``next_node`` + ``commitment: vehicle``;

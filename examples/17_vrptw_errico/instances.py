@@ -48,7 +48,7 @@ def solomon(name: str, customers: int) -> Instance:
 class ErricoInstances(StochasticGenerator):
     """Solomon's first customers without demands, with the service times of one family.
 
-    A transform (ADR 0034): it reads each reduced Solomon instance and replaces its demands, fleet
+    A transform: it reads each reduced Solomon instance and replaces its demands, fleet
     and service-time distribution.
     """
 

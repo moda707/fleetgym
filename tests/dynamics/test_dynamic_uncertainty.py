@@ -1,4 +1,4 @@
-"""Uncertain values together with requests arriving during the day (M22b)."""
+"""Uncertain values together with requests arriving during the day."""
 
 import numpy as np
 import pytest

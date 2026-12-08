@@ -1,4 +1,4 @@
-"""Instance schemas: the typed fields an instance may carry (ADR 0023).
+"""Instance schemas: the typed fields an instance may carry.
 
 A schema lists fields at four levels:
 
@@ -441,4 +441,4 @@ EV_SHORTEST_PATH_SCHEMA = register_schema(
         },
     }
 )
-"""``fleetgym/evspp/1``: origin, destination and charging stations (proposal 0003)."""
+"""``fleetgym/evspp/1``: origin, destination and charging stations."""

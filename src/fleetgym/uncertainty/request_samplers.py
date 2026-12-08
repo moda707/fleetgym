@@ -1,4 +1,4 @@
-"""Request samplers: how the attributes of the requests of a day are drawn (ADR 0030, 0032).
+"""Request samplers: how the attributes of the requests of a day are drawn.
 
 A sampler receives the release times of the day's requests and returns their attributes, one
 value per request: ``x`` and ``y`` (the location), ``demand``, ``service_time``, ``tw_open`` and
