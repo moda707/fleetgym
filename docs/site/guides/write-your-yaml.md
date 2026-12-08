@@ -426,6 +426,7 @@ arrival process and the request attributes can be given here or in each instance
 | At most 100 requests per day (observations are padded to it; the customers known at the start do not count) | `max_requests: 100` |
 | Extra requests beyond that are rejected rather than an error | `overflow: reject` |
 | A request attribute is a constant, not random (demand 10) | `request_class: {demand: {dist: fixed, value: 10}}` |
+| Locations anywhere in a square | `request_class: {location: {dist: uniform, low: 0, high: 100}}` (both coordinates) |
 | Locations drawn like the instance's customers | `request_class: {location: {dist: kde, data: from_instance}}` |
 | Locations around a few hot spots | `request_class: {location: {dist: normal_mixture, centers: [...], std: ...}}` |
 | Requests come from the instance's customers (their locations) | `request_class: {location: {dist: nodes}}` |

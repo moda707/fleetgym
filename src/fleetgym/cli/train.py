@@ -18,7 +18,7 @@ from typing import Any
 
 import yaml
 
-from fleetgym.cli.common import add_instances_argument, load_with_instances
+from fleetgym.cli.common import add_instances_argument, load_with_instances, problem_hash
 
 __all__ = ["add_parser"]
 
@@ -78,6 +78,7 @@ def _run(args: argparse.Namespace) -> int:
     run = {
         "env": env_id,
         "spec_hash": spec.content_hash(),
+        "problem_hash": problem_hash(spec),
         "algo": args.algo,
         "observation": args.observation,
         "policy": args.policy,

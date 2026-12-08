@@ -8,7 +8,7 @@ from pathlib import Path
 from fleetgym.spec import ProblemSpec, load_spec
 from fleetgym.spec.models import FilesSource
 
-__all__ = ["add_instances_argument", "load_with_instances"]
+__all__ = ["add_instances_argument", "load_with_instances", "problem_hash"]
 
 
 def add_instances_argument(parser: argparse.ArgumentParser) -> None:
@@ -28,3 +28,8 @@ def load_with_instances(env: str, instances: Path | None) -> ProblemSpec:
         return spec
     source = FilesSource(paths=(str(instances.expanduser().resolve()),))
     return spec.model_copy(update={"instance_source": source})
+
+
+def problem_hash(spec: ProblemSpec) -> str:
+    """Hash of the problem without its instances: the same for training and test instances."""
+    return spec.model_copy(update={"instance_source": None}).content_hash()

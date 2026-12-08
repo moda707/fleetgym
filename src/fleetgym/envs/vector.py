@@ -15,6 +15,29 @@ from fleetgym.spec import ProblemSpec
 __all__ = ["make_vec"]
 
 
+class _NoNone(gym.Wrapper[Any, Any, Any, Any]):
+    """Vector envs store ``info`` values in typed arrays, which cannot hold ``None``."""
+
+    @staticmethod
+    def _filled(info: dict[str, Any]) -> dict[str, Any]:
+        empty = {"vehicle": -1, "epoch_kind": ""}
+        return {k: empty.get(k, v) if v is None else v for k, v in info.items()}
+
+    def reset(self, **kwargs: Any) -> tuple[Any, dict[str, Any]]:
+        obs, info = self.env.reset(**kwargs)
+        return obs, self._filled(info)
+
+    def step(self, action: Any) -> tuple[Any, Any, bool, bool, dict[str, Any]]:
+        obs, reward, terminated, truncated, info = self.env.step(action)
+        return obs, reward, terminated, truncated, self._filled(info)
+
+
+def _member(
+    env: str | Path | ProblemSpec, overrides: Sequence[str], env_kwargs: dict[str, Any]
+) -> gym.Env[Any, Any]:
+    return _NoNone(make(env, overrides=overrides, **env_kwargs))
+
+
 def make_vec(
     env: str | Path | ProblemSpec,
     n_envs: int,
@@ -26,12 +49,18 @@ def make_vec(
     """Create ``n_envs`` copies of an environment in a Gymnasium vector env.
 
     Seed the vector env with ``reset(seed=s)``: copy ``i`` then uses seed ``s + i``.
+
+    When an episode ends, the same step starts the next one (Gymnasium's same-step autoreset): the
+    returned observation is the first of the new episode, so every row of ``obs["action_mask"]`` has
+    a valid action. The last observation of the old episode is in ``info["final_obs"]``. Where
+    nobody decides, ``info["vehicle"]`` is -1 and ``info["epoch_kind"]`` is empty.
     """
     if n_envs < 1:
         raise ValueError(f"n_envs must be positive, got {n_envs}")
-    factories = [partial(make, env, overrides=overrides, **env_kwargs) for _ in range(n_envs)]
+    factories = [partial(_member, env, overrides, env_kwargs) for _ in range(n_envs)]
+    same_step = gym.vector.AutoresetMode.SAME_STEP
     if mode == "async":
-        return gym.vector.AsyncVectorEnv(factories)
+        return gym.vector.AsyncVectorEnv(factories, autoreset_mode=same_step)
     if mode == "sync":
-        return gym.vector.SyncVectorEnv(factories)
+        return gym.vector.SyncVectorEnv(factories, autoreset_mode=same_step)
     raise ValueError(f"mode must be 'sync' or 'async', got {mode!r}")

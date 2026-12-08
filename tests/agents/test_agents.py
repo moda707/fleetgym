@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -119,6 +120,26 @@ def test_cli_train_then_eval(tmp_path: Path, algo: str, capsys):
     assert main(["eval", "CVRP-v1", *data, "--model", str(tmp_path), "--episodes", "2"]) == 1
     tw = ["--instances", str(SETS / "vrptw")]
     assert main(["eval", "VRPTW-v1", *tw, "--model", str(out), "--episodes", "2"]) == 1
+
+
+def test_cli_trains_on_some_instances_and_evaluates_on_others(tmp_path: Path):
+    """The commands of the README: the problem is the same, the test instances are not."""
+    train, test = tmp_path / "train", tmp_path / "test"
+    shutil.copytree(SETS / "cvrp", train)
+    shutil.copytree(SETS / "cvrp", test)
+    out = str(tmp_path / "run")
+    args = ["train", "CVRP-v1", "--instances", str(train), "--policy", "mlp", "--steps", "64"]
+    assert main([*args, "--observation", "scaled_graph", "--n-envs", "1", "--out", out]) == 0
+    args = ["eval", "CVRP-v1", "--instances", str(test), "--model", out, "--episodes", "2"]
+    assert main(args) == 0
+
+
+def test_scenario_eval_runs_with_any_number_of_environments():
+    """8 environments advance 8 steps at a time, so most multiples of 100 are never hit."""
+    model = MaskableDQN("MaskableDQNPolicy", make_sb3_vec(TINY, 8), learning_starts=1_000)
+    evaluator = ScenarioEval(fg.make(TINY), seeds=[1], every=100)
+    model.learn(400, callback=evaluator)
+    assert [step for step, _ in evaluator.history] == [104, 200, 304, 400]
 
 
 @pytest.mark.slow

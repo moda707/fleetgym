@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows
   depot in the degree of dynamism.
 
 ### Fixed
+- `fg.make_vec` crashed when an episode ended. The next episode now starts in the same step, so every row of
+  `obs["action_mask"]` has a valid action.
+- `fleetgym eval` refused a model that was trained on other instances of the same problem, as in the README.
+- `ScenarioEval` skipped evaluations with several training environments.
 - `policy_settings("maskable_dqn", "gat")` returned a flat network without a word, and `policy_settings` and `fleetgym
   train` refused encoders registered by users.
 - The graph networks did not see the other vehicles, the kind of epoch, the context sources or the decision layers.

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from fleetgym.baselines import CheapestInsertion, NearestNeighbor, RandomPolicy
-from fleetgym.cli.common import add_instances_argument, load_with_instances
+from fleetgym.cli.common import add_instances_argument, load_with_instances, problem_hash
 from fleetgym.errors import ConfigError
 from fleetgym.eval import evaluate, report_card, scenario_seeds, write_report_card
 
@@ -71,8 +71,11 @@ def _run(args: argparse.Namespace) -> int:
     training: dict[str, Any] = {}
     if args.model is not None:
         policy, run = _model_policy(args.model)
-        if run["spec_hash"] != spec.content_hash():
-            raise ConfigError(f"the model was trained on spec {run['spec_hash']}, not this one")
+        if run["problem_hash"] != problem_hash(spec):  # other instances are fine
+            raise ConfigError(
+                f"the model was trained on another problem ({run['env']}, "
+                f"{run['problem_hash']}), not this one"
+            )
         training = run
     else:
         policy = BASELINES[args.baseline]()

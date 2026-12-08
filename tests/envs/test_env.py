@@ -367,3 +367,22 @@ def test_episode_without_any_decision_has_one_final_step():
     repair = fg.FleetGymEnv(env.problem_spec, instance=inst, invalid_action="repair")
     repair.reset(seed=0)
     assert repair.step(1)[2] is True
+
+
+@pytest.mark.parametrize("env_id", ["CVRP-v1", "SVRP-v1", "DVRP-v1"])
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_make_vec_runs_through_the_ends_of_episodes(env_id, mode):
+    """The loop of an RL algorithm of your own: sample a valid action in every copy, always."""
+    vec = fg.make_vec(spec_for(env_id), 3, mode=mode)
+    rng = np.random.default_rng(0)
+    obs, _ = vec.reset(seed=0)
+    ended = 0
+    for _ in range(400):
+        actions = [rng.choice(np.flatnonzero(mask)) for mask in obs["action_mask"]]
+        obs, rewards, terminated, _, info = vec.step(np.array(actions))
+        ended += int(terminated.sum())
+        assert np.isfinite(rewards).all()
+        if terminated.any():
+            assert "final_obs" in info
+    vec.close()
+    assert ended > 3

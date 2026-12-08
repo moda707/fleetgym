@@ -45,9 +45,16 @@ class ScenarioEval(BaseCallback):
         self.seeds = list(seeds)
         self.every = every
         self.history: list[tuple[int, float]] = []
+        self._next = every
+
+    def _on_training_start(self) -> None:
+        self._next = self.num_timesteps + self.every
 
     def _on_step(self) -> bool:
-        if self.num_timesteps % self.every == 0:
+        # Several environments advance the count by more than 1: it may skip multiples of `every`.
+        if self.num_timesteps >= self._next:
+            while self._next <= self.num_timesteps:
+                self._next += self.every
             policy = SB3Policy(self.model)
             costs = [run_episode(self.eval_env, policy, seed=s).cost for s in self.seeds]
             mean = float(np.mean(costs))
