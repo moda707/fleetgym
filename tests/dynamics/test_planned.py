@@ -155,6 +155,7 @@ def test_planned_routing_scope_checks():
         "extends": "DVRP-v1",
         "instance_source": instance_source("dvrp"),
         "decisions": {"requests": None, "routing": {"decide": "next_node", "when": "vehicle_free"}},
+        "objective": {"distance": 1.0, "unserved": 100.0},
     }
     env_next = fg.make(dyn_next)
     assert env_next.action_space.n == env_next.max_nodes + 1  # pyright: ignore[reportAttributeAccessIssue]

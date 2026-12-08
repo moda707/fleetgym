@@ -75,7 +75,7 @@ policy or plugin must not read those there; `check_non_anticipativity` (plugins)
 | Name | Content |
 | --- | --- |
 | `node` | where it is; while it drives, where it is going |
-| `time` | when it became free; while it drives, its expected arrival; during a service, the start of the service |
+| `time` | when it became free; while it drives, its expected arrival; from its arrival at a customer until the service ends, the arrival (also while it waits for the window to open) |
 | `status` | 0 not started, 1 idle, 2 driving, 3 serving, 4 done |
 | `capacity`, `load` | `load` is what it has delivered since it last left the depot full |
 | `route`, `route_start` | the nodes visited, and when it first left the depot |

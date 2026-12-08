@@ -459,9 +459,10 @@ class ScaledGraphObservation(PaddedGraphObservation):
     Distances are divided by ``distance``, loads by ``load`` and times by ``time``. Coordinates are
     relative to the depot; windows of customers and the times in ``vehicles`` are relative to now.
     Nodes have two more columns: the distance from the deciding vehicle and the distance to the
-    depot. Without parameters the units are the farthest customer, the largest capacity, and the
-    longest route (else the depot's closing time, the end of the shift, or the travel time to the
-    farthest customer). With requests of the day ``distance`` must be given: the farthest customer
+    depot. Vehicles have one more: their capacity. Without parameters the units are the farthest
+    customer, the largest capacity, and the longest route (else the depot's closing time, the end of
+    the shift, or the travel time to the farthest customer). With requests of the day ``distance``
+    must be given: the farthest customer
     is not known at the start.
     """
 
@@ -478,8 +479,8 @@ class ScaledGraphObservation(PaddedGraphObservation):
             return gym.spaces.Box(-SCALED_LIMIT, SCALED_LIMIT, shape=shape, dtype=np.float32)
 
         spaces["nodes"] = box((self.max_nodes, NODE_FEATURES + 2))
-        spaces["vehicle"] = box((VEHICLE_FEATURES,))
-        spaces["vehicles"] = box((self.max_vehicles, VEHICLE_FEATURES))
+        spaces["vehicle"] = box((VEHICLE_FEATURES + 1,))
+        spaces["vehicles"] = box((self.max_vehicles, VEHICLE_FEATURES + 1))
         spaces["globals"] = box((GLOBAL_FEATURES,))
         return gym.spaces.Dict(spaces)
 
@@ -523,7 +524,7 @@ class ScaledGraphObservation(PaddedGraphObservation):
         nodes[:, 0:2] = (raw[:, 0:2] - depot) / distance
         nodes[:, 2] = raw[:, 2] / load
         if info.time_windows is not None:
-            nodes[:, 3:5] = np.clip((raw[:, 3:5] - now) / time, -2.0, 2.0)
+            nodes[:, 3:5] = (raw[:, 3:5] - now) / time
         nodes[:, 5] = raw[:, 5] / time
         nodes[:, 6:10] = raw[:, 6:10]
         here = DEPOT
@@ -542,7 +543,13 @@ class ScaledGraphObservation(PaddedGraphObservation):
         fleet[:, 1:3] = (fleet[:, 1:3] - depot) / distance
         fleet[:, 3] /= load
         fleet[:, 4] = (fleet[:, 4] - now) / time
-        obs["vehicles"] = fleet * exists
+        size = np.zeros((self.max_vehicles, 1), dtype=np.float32)
+        for v in range(min(info.n_vehicles, self.max_vehicles)):
+            capacity = info.vehicle(v).capacity
+            size[v] = capacity / load if np.isfinite(capacity) else 0.0
+        obs["vehicles"] = np.hstack([fleet, size]) * exists
+        mine = size[epoch.vehicle] if epoch is not None and epoch.vehicle is not None else [0.0]
+        obs["vehicle"] = np.concatenate([vehicle, mine]).astype(np.float32)
         totals[:] = totals / (time, self.max_nodes, self.max_vehicles, 1.0)
         if self.candidates:
             obs["candidate_costs"] /= distance

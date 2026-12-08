@@ -14,6 +14,14 @@ All notable changes to this project are documented here. The format follows
   depot in the degree of dynamism.
 
 ### Fixed
+- Costs that were free because the objective did not name them: soft time windows without `lateness`, a soft route duration
+  without `overtime` and `overflow: reject` without `rejected` are now errors when the environment is built. A weight of 0 allows
+  them on purpose.
+- Graph networks did not know which customer an action of a routing decision of your own stands for, unless the actions followed the
+  order of the nodes. The environment now tells them (`action_nodes`).
+- `scaled_graph` cut off windows that were more than two time units away.
+- Intervals and p-values of `compare_policies` count instances, not episodes.
+- A request of the day without a demand has demand 0, also for `check_instances`.
 - `fg.make_vec` crashed when an episode ended. The next episode now starts in the same step, so every row of
   `obs["action_mask"]` has a valid action.
 - `fleetgym eval` refused a model that was trained on other instances of the same problem, as in the README.
@@ -36,6 +44,8 @@ All notable changes to this project are documented here. The format follows
   and routes.
 
 ### Changed
+- Observations have one slot per vehicle of a known fleet, not one per node (`max_vehicles`).
+- Saved models remember the observation they were trained on.
 - `NearestNeighbor`, `CheapestInsertion` and `PyVRPReoptimization` play routing decisions of your own. Subclasses that changed
   `act` should change `choose`.
 - `SB3Policy` builds the observation its model was trained on, whatever the environment shows.
@@ -50,6 +60,9 @@ All notable changes to this project are documented here. The format follows
   real zones of the paper's Figure 4, whole-number locations, at most 1.2 times the average number of customers.
 
 ### Added
+- `compare_policies`: several training runs of a method in one row, agents with different actions (`problems=`), cost components.
+- `fg.Potential`: potential-based reward shaping from the state.
+- `scaled_graph` shows the capacity of every vehicle.
 - Your instances from a template: `fleetgym template <spec>` writes a generator class with the methods your problem
   needs, and `check_instances` (or `fleetgym validate <spec> --instances`) lists what is missing or wrong.
 - `instances=` in every environment: your generator (a new instance every episode), a list, an instance set or its folder.

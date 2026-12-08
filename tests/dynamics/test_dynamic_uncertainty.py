@@ -26,7 +26,7 @@ def data(**changes):
         },
         "recourse": {"capacity_failure": "return_to_depot", "time_window_failure": "skip"},
         "decisions": AGENT_ROUTES,
-        "objective": {"distance": 1.0, "unserved": 100.0, "overtime": 1.0},
+        "objective": {"distance": 1.0, "unserved": 100.0, "rejected": 100.0, "overtime": 1.0},
     }
     out.update(changes)
     return out

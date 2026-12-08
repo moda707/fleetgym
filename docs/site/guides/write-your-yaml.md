@@ -424,7 +424,7 @@ arrival process and the request attributes can be given here or in each instance
 | The rate changes over the day | `arrivals: {process: nhpp, profile: {breaks: [0, 240, 480], rates: [0.2, 0.05]}}` |
 | No request after time 400 | `cutoff: 400`. Left out: the instance's field `cutoff`, if it has one |
 | At most 100 requests per day (observations are padded to it; the customers known at the start do not count) | `max_requests: 100` |
-| Extra requests beyond that are rejected rather than an error | `overflow: reject` |
+| Extra requests beyond that are rejected rather than an error (give `rejected` a price) | `overflow: reject` |
 | A request attribute is a constant, not random (demand 10) | `request_class: {demand: {dist: fixed, value: 10}}` |
 | Locations anywhere in a square | `request_class: {location: {dist: uniform, low: 0, high: 100}}` (both coordinates) |
 | Locations drawn like the instance's customers | `request_class: {location: {dist: kde, data: from_instance}}` |
@@ -598,7 +598,7 @@ recourse:
 decisions:
   requests: null
   routing: {decide: next_node, by: agent, when: vehicle_free}
-objective: {distance: 1.0, unserved: 100.0, overtime: 1.0}
+objective: {distance: 1.0, unserved: 100.0, rejected: 100.0, overtime: 1.0}
 ```
 
 Random demands and service times combine with requests of the day when the agent routes

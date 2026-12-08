@@ -14,6 +14,17 @@ Baselines and trained agents implement one protocol: `reset(env)`, then `act(obs
 | `PyVRPReoptimization` | re-solve the known problem with PyVRP at every epoch (`fleetgym[solvers]`) |
 | `PerfectInformation` | knows the scenario: an exact lower bound on tiny instances, otherwise a labeled heuristic |
 
+**What they leave out.** A baseline that ignores part of your objective is easy to beat, so say in your paper what it ignores:
+
+| Baseline | Does not consider |
+| --- | --- |
+| `NearestNeighbor` | anything but the distance: not lateness, overtime or future demand |
+| `CheapestInsertion` | lateness with soft windows; random values beyond their expected value |
+| `PyVRPReoptimization` | lateness with soft windows, trips back to the depot to reload, recourse, future requests |
+
+`Rollout` considers all costs, because it simulates. It improves any policy you give it, also a simple rule of your own:
+`Rollout(lambda: my_policy, n_samples=4)`. It is much slower than the others.
+
 `NearestNeighbor`, `CheapestInsertion` and `PyVRPReoptimization` also decide requests. When a rule
 routes, they accept what can be inserted; when the agent routes, they accept every request, or assign it
 to the vehicle with the fewest open ones. They do not decide your own layers: use a rule for the layer,

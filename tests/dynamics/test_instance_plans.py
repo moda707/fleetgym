@@ -78,7 +78,7 @@ def test_plans_need_planned_routes():
         {
             **DYN,
             "decisions": {"requests": None, "routing": {"decide": "next_node"}},
-            "objective": {"distance": 1.0, "unserved": 100.0},
+            "objective": {"distance": 1.0, "unserved": 100.0, "rejected": 100.0},
         }
     )
     inst = with_plans(base(), {0: [1]})

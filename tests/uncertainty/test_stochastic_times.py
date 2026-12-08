@@ -204,7 +204,7 @@ def test_early_service_is_charged_as_earliness():
                 "requests": None,
                 "routing": {"decide": "next_node", "when": "sequential"},
             },
-            "objective": {"distance": 1.0, "earliness": 1.0},
+            "objective": {"distance": 1.0, "earliness": 1.0, "lateness": 1.0},
         }
     )
     env = fg.make(spec, instance=inst)

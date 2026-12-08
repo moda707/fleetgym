@@ -30,6 +30,7 @@ from fleetgym.envs import (
     make_preset,
     make_vec,
 )
+from fleetgym.envs.rewards import Potential
 from fleetgym.interfaces.next_node import NextNode, register_routing_decision
 from fleetgym.interfaces.observations import (
     ObservationBuilder,
@@ -72,6 +73,7 @@ __all__ = [
     "NextNode",
     "ObservationBuilder",
     "PlanGenerator",
+    "Potential",
     "Preset",
     "ProblemSpec",
     "RecourseRule",

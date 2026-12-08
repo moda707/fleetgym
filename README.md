@@ -70,10 +70,10 @@ the machine)
 
 ```text
 policy           cost           95% interval      gap  p
-nearest         540.7       526.5      554.9
-insertion       529.6       516.0      543.3    -2.0%  0.13
-my DQN          489.4       475.6      503.2    -9.5%  1.1e-09
-100 episodes each, the same for all; gap to nearest
+nearest         540.7       522.8      558.7
+insertion       529.6       511.6      547.7    -2.0%  0.18
+my DQN          496.3       482.0      510.5    -8.2%  6.1e-07
+100 episodes each on 50 instances, the same for all; gap to nearest
 ```
 
 ## Change what you want to study

@@ -152,7 +152,8 @@ def check_module(
         if not _close(p_logits, expected, atol):
             failures.append("logits are not permutation equivariant over customers")
 
-    first = GraphBatch(**{f.name: getattr(g, f.name)[:1] for f in fields(g)})
+    present = {f.name: getattr(g, f.name) for f in fields(g)}
+    first = GraphBatch(**{k: v[:1] for k, v in present.items() if v is not None})
     single_emb, single_logits = _run(encoder, head, first)
     if not (
         torch.allclose(single_emb.context, emb.context[:1], atol=atol)

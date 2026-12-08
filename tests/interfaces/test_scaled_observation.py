@@ -1,5 +1,7 @@
 """The observation ``scaled_graph``: one scale for customers and vehicles."""
 
+import dataclasses
+
 import numpy as np
 import pytest
 
@@ -76,3 +78,28 @@ def test_values_are_small_in_every_family(env_id):
             int(rng.choice(np.flatnonzero(info["action_mask"])))
         )
         done = terminated or truncated
+
+
+def test_late_windows_are_not_cut_off():
+    windows = np.array([[0.0, 1000.0], [200.0, 210.0], [0.0, 400.0], [0.0, 1000.0]])
+    day = dataclasses.replace(SQUARE, time_windows=windows)
+    spec = {"extends": "VRPTW-v1", "network": {"rounding": "none"}}
+    env = fg.make(spec, instance=day, observation={"name": "scaled_graph", "time": 50})
+    obs, _ = env.reset(seed=0)
+    assert obs["nodes"][:3, 4].tolist() == pytest.approx([20.0, 4.2, 8.0])
+
+
+def test_a_mixed_fleet_shows_the_size_of_its_vehicles():
+    trucks = ({"capacity": 8.0, "count": 1}, {"capacity": 4.0, "count": 2})
+    day = dataclasses.replace(SQUARE, vehicle_types=trucks)
+    routing = {"decide": "next_node", "by": "agent", "when": "vehicle_free"}
+    spec = {
+        "extends": "CVRP-v1",
+        "fleet": {"sizing": "fixed"},
+        "decisions": {"routing": routing},
+        "objective": {"distance": 1.0, "unserved": 100.0},
+    }
+    env = fg.make(spec, instance=day, observation="scaled_graph")
+    obs, _ = env.reset(seed=0)
+    assert obs["vehicles"][:, 6].tolist() == [1.0, 0.5, 0.5]  # and three slots, not one per node
+    assert obs["vehicle"][6] == 1.0 and env.observation_space.contains(obs)

@@ -26,7 +26,7 @@ from fleetgym.interfaces.base import INTERFACE_CLASSES, ActionInterface
 from fleetgym.interfaces.composed import RequestsAndNextNode
 from fleetgym.interfaces.dispatch import DispatchInterface
 from fleetgym.interfaces.layers import LayeredInterface
-from fleetgym.interfaces.next_node import ROUTING_DECISION_CLASSES
+from fleetgym.interfaces.next_node import ROUTING_DECISION_CLASSES, NextNode
 from fleetgym.interfaces.observations import (
     ObservationBuilder,
     ObservationLike,
@@ -38,7 +38,7 @@ from fleetgym.interfaces.rewards import RewardModel
 from fleetgym.network.base import Network, build_network
 from fleetgym.sim.decisions import LayerChoice, RecourseChoice, SetPlan, Wait
 from fleetgym.sim.dispatch import DispatchSimulator
-from fleetgym.sim.engine import Epoch, Simulator, Transition
+from fleetgym.sim.engine import Epoch, Simulator, Transition, check_prices
 from fleetgym.sim.invariants import InvariantMonitor
 from fleetgym.sim.planned import PlannedRoutingSimulator
 from fleetgym.sim.state import RequestStatus, SimState
@@ -217,7 +217,8 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
     max_nodes
         Node slots for observations and actions; inferred from the instance source if omitted.
     max_vehicles
-        Vehicle slots in observations; defaults to ``max_nodes``.
+        Vehicle slots in observations. Default: the size of the fleet, or ``max_nodes`` if it is
+        unlimited or not known.
     debug
         Check simulator invariants after every step.
     observation
@@ -272,6 +273,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             raise ValueError(
                 "invalid_action_penalty is required with invalid_action='penalize', and only then"
             )
+        check_prices(spec)
         interface = spec.decisions.interface
         composed = interface.endswith("+next_node")
         choice = interface == "plan_choice"
@@ -302,7 +304,12 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         self.max_nodes = max_nodes if max_nodes is not None else _infer_max_nodes(spec, instance)
         if max_vehicles is not None:
             self.max_vehicles = max_vehicles
-        elif interface in ("assign", "assign+next_node", "plan_choice") and known_fleet:
+        elif known_fleet and (
+            interface in ("assign", "assign+next_node", "plan_choice")
+            or self._pool is None
+            or self._pool.generator is None
+            or len({_known_fleet_size(spec, i) for i in self._pool.examples}) == 1
+        ):
             self.max_vehicles = known_fleet
         else:
             self.max_vehicles = max(self.max_nodes, known_fleet)
@@ -352,7 +359,12 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             context=context_size(spec),
         )
         self.action_space = self.interface.action_space  # pyright: ignore[reportAttributeAccessIssue]
-        self.observation_space = self.observations.space  # pyright: ignore[reportAttributeAccessIssue]
+        space = self.observations.space
+        if own is not None:
+            n, top = self.interface.n_actions, self.max_nodes
+            actions = gym.spaces.Box(-1, top, shape=(n, 2), dtype=np.int16)
+            space = gym.spaces.Dict({**space.spaces, "action_nodes": actions})
+        self.observation_space = space  # pyright: ignore[reportAttributeAccessIssue]
         self.reward_model = RewardModel(spec.objective)
         self._monitor = InvariantMonitor()
         self._sim: Simulator | None = None
@@ -936,7 +948,19 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         return self.interface.explain(action, self._mask, self.simulator, self._epoch)
 
     def _observation(self) -> dict[str, NDArray[Any]]:
-        return self.observations.build(self.simulator.info, self._epoch, self._mask)
+        return self.observe_with(self.observations)
+
+    def observe_with(self, builder: ObservationBuilder) -> dict[str, NDArray[Any]]:
+        """The current observation as ``builder`` makes it.
+
+        With a routing decision of your own it also has ``action_nodes``: the node each action leads
+        to (-1: none) and whether it goes through the depot first.
+        """
+        obs = builder.build(self.simulator.info, self._epoch, self._mask)
+        if self.spec_.decisions.routing.custom is not None:
+            assert isinstance(self.interface, NextNode)
+            obs["action_nodes"] = self.interface.action_nodes(self.simulator, self._epoch)
+        return obs
 
     def _info(self, costs: dict[str, float]) -> dict[str, Any]:
         sim = self.simulator

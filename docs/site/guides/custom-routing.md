@@ -44,6 +44,41 @@ a vehicle nothing to do, an error names it. A decision with parameters is writte
 Not in this version: your own decision together with request decisions, layers or the multi-agent API. `NearestNeighbor`,
 `CheapestInsertion` and `PyVRPReoptimization` play your decision: they choose a node and take the action that leads there.
 
+## The K nearest customers
+
+A small action space that does not grow with the number of customers. This decision has a parameter, so it also has a model of its
+parameters:
+
+```python
+import numpy as np
+
+import fleetgym as fg
+from fleetgym.spec.models import FrozenModel
+
+
+class KNearestParams(FrozenModel):
+    k: int
+
+
+@fg.register_routing_decision("k_nearest", params=KNearestParams)
+class KNearest(fg.NextNode):
+    def size(self):
+        return 1 + self.params.k                          # the depot, then k customers
+
+    def stops(self, action, info, vehicle):
+        if action == 0:
+            return (0,)
+        van = info.vehicle(vehicle)
+        customers = np.flatnonzero(info.pending())
+        if action > customers.size or van.load >= van.capacity:
+            return None
+        near = customers[np.argsort(info.distances[van.node, customers], kind="stable")]
+        return (int(near[action - 1]),)
+```
+
+In the YAML file: `routing: {decide: {name: k_nearest, k: 5}, by: agent, when: vehicle_free}`. The graph networks work with it:
+the environment tells them which customer each action stands for.
+
 ## A complete example
 
 ```{literalinclude} ../../../examples/25_custom_routing/custom_routing.py

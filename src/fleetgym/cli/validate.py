@@ -54,7 +54,7 @@ def _build(spec: Any, instance: str | None) -> str:
     elif spec.instance_source is not None:
         env = make_any(spec)
     else:
-        return "  (environment not built: give --instance FILE to run the checks that need one)"
+        return "  (environment not built: give --instances FILE.py:CLASS or --instance FILE)"
     env.reset(seed=0)
     return "  environment built"
 
@@ -73,6 +73,8 @@ def load_generator(reference: str) -> Any:
         try:
             return found()
         except TypeError as error:
+            if abstract := sorted(getattr(found, "__abstractmethods__", ())):
+                raise ConfigError(f"{reference}: write the method(s) {abstract}") from None
             raise ConfigError(
                 f"{reference} needs arguments ({error}): give them defaults, or make an object in "
                 f"the file (`days = {name}(...)`) and name that"

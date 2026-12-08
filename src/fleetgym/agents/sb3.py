@@ -116,6 +116,19 @@ def policy_settings(
     return MaskableGraphDQNPolicy, {"features_extractor_kwargs": extractor}
 
 
+def trained_on(model: BaseAlgorithm) -> ObservationLike | None:
+    """The observation of the model's training environment; remembered in the model itself."""
+    known = getattr(model, "fleetgym_observation", None)
+    vec = model.get_env()
+    if known is None and vec is not None:
+        try:
+            known = vec.get_attr("observation", indices=[0])[0]
+        except AttributeError:  # an environment of the user's own: use what it returns
+            return None
+        model.fleetgym_observation = known  # type: ignore[attr-defined]  # saved with the model
+    return known
+
+
 class SB3Policy(PolicyBase):
     """A trained SB3 model as a `Policy` (deterministic, masked actions).
 
@@ -127,8 +140,8 @@ class SB3Policy(PolicyBase):
         Name in tables.
     observation
         The observation it was trained on. Default: that of the model's training environment, so a
-        trained policy can be compared with others in any environment of the problem. Give it for a
-        model loaded from a file (or load the model with ``env=``).
+        trained policy can be compared with others in any environment of the problem. Models saved
+        by `ScenarioEval`, and every `MaskableDQN`, remember it.
     """
 
     name = "sb3"
@@ -144,12 +157,7 @@ class SB3Policy(PolicyBase):
         self.model = model
         if name:
             self.name = name
-        if observation is None and (vec := model.get_env()) is not None:
-            try:
-                observation = vec.get_attr("observation", indices=[0])[0]
-            except AttributeError:  # an environment of the user's own: use what it returns
-                observation = None
-        self.observation = observation
+        self.observation = observation if observation is not None else trained_on(model)
         self._builder: ObservationBuilder | None = None
 
     def reset(self, env: FleetGymEnv) -> None:
@@ -171,15 +179,15 @@ class SB3Policy(PolicyBase):
         if trained is not None and slots is not None and trained != slots:
             raise ConfigError(
                 f"the policy was trained with {trained} actions and this environment has {slots}: "
-                "make both with the same `max_nodes` (the largest instance you will test on)"
+                "use the same `decisions` and the same `max_nodes` (the largest instance you will "
+                "test on); `compare_policies(problems=...)` compares agents with different actions"
             )
 
     def see(self, obs: dict[str, NDArray[Any]], info: dict[str, Any]) -> dict[str, NDArray[Any]]:
         """The observation the model was trained on, for the bound environment's current state."""
         if self._builder is None:
             return obs
-        mask = np.asarray(info["action_mask"], dtype=bool)
-        return self._builder.build(self.env.simulator.info, self.env.epoch, mask)
+        return self.env.observe_with(self._builder)
 
     def choose(self, obs: dict[str, NDArray[Any]], mask: NDArray[Any]) -> Any:
         """The model's deterministic action for one observation, or one per row of a batch."""

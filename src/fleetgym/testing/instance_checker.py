@@ -104,6 +104,13 @@ def _draw(generator: InstanceGenerator, n: int, seed: int, problems: list[str]) 
     return []
 
 
+def _customers(instance: Instance, values: Any, column: int | None = None) -> Any:
+    if values is None:
+        return None
+    rows = values[instance.n_depots :]
+    return rows if column is None else rows[:, column]
+
+
 def _ranges(instances: Sequence[Instance]) -> dict[str, tuple[float, float, float]]:
     def stats(arrays: list[Any]) -> tuple[float, float, float]:
         flat = np.concatenate([np.ravel(a) for a in arrays]).astype(float)
@@ -113,7 +120,10 @@ def _ranges(instances: Sequence[Instance]) -> dict[str, tuple[float, float, floa
     for name, get in (
         ("coordinates", lambda i: i.coords),
         ("demands of customers", lambda i: i.demands[i.n_depots :]),
-        ("service times", lambda i: i.service_times),
+        ("windows open", lambda i: _customers(i, i.time_windows, 0)),
+        ("windows close", lambda i: _customers(i, i.time_windows, 1)),
+        ("depot closes", lambda i: None if i.time_windows is None else i.time_windows[0, 1]),
+        ("service times of customers", lambda i: _customers(i, i.service_times)),
         ("vehicles", lambda i: [vt["count"] for vt in i.vehicle_types if vt.get("count")]),
         ("capacities", lambda i: [vt["capacity"] for vt in i.vehicle_types if vt.get("capacity")]),
     ):

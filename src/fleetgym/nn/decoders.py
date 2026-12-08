@@ -16,7 +16,7 @@ from fleetgym.nn.adapters import GraphBatch
 from fleetgym.nn.base import Decoder, Embeddings
 from fleetgym.nn.registry import register
 
-__all__ = ["NodeValues", "PointerDecoder"]
+__all__ = ["ActionScores", "NodeValues", "PointerDecoder"]
 
 
 @register("pointer")
@@ -95,3 +95,33 @@ class NodeValues(nn.Module):
         if self.extra is None:
             return values
         return torch.cat([values, self.extra(emb.context)], dim=-1)
+
+
+class ActionScores(nn.Module):
+    """One number per action from the node it leads to, for any set of actions.
+
+    The score of an action depends on the vector of its node, the vector of the state and whether it
+    goes through the depot first. Actions that lead to no node (waiting) have a vector of their own.
+
+    Parameters
+    ----------
+    embed_dim
+        Embedding size.
+    """
+
+    def __init__(self, embed_dim: int) -> None:
+        super().__init__()
+        self.kinds = nn.Embedding(3, embed_dim)  # directly, through the depot, to no node
+        self.net = nn.Sequential(
+            nn.Linear(2 * embed_dim, embed_dim), nn.ReLU(), nn.Linear(embed_dim, 1)
+        )
+
+    def forward(self, emb: Embeddings, actions: torch.Tensor) -> torch.Tensor:
+        """Scores ``(B, A)`` for ``actions`` ``(B, A, 2)`` (`GraphBatch.action_nodes`)."""
+        node, via = actions[..., 0], actions[..., 1]
+        somewhere = node >= 0
+        index = node.clamp_min(0).unsqueeze(-1).expand(-1, -1, emb.node.shape[-1])
+        target = emb.node.gather(1, index) * somewhere.unsqueeze(-1)
+        kind = torch.where(somewhere, via, torch.full_like(via, 2))
+        context = emb.context.unsqueeze(1).expand(-1, node.shape[1], -1)
+        return self.net(torch.cat([target + self.kinds(kind), context], dim=-1)).squeeze(-1)

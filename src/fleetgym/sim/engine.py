@@ -103,7 +103,7 @@ from fleetgym.sim.recourse import RECOURSE_CLASSES, CapacityFailure, RecourseAct
 from fleetgym.sim.request_rules import make_request_rule
 from fleetgym.sim.state import RequestStatus, SimState, VehicleState, VehicleStatus
 from fleetgym.spec.binding import BoundProblem
-from fleetgym.spec.models import Revelation
+from fleetgym.spec.models import ProblemSpec, Revelation
 from fleetgym.uncertainty.requests import arrival_window
 from fleetgym.uncertainty.revelation import AT_START, check_revelations
 from fleetgym.uncertainty.sampling import (
@@ -201,6 +201,54 @@ class Transition:
     def terminated(self) -> bool:
         """True if the episode ended."""
         return self.epoch is None
+
+
+def check_prices(spec: ProblemSpec) -> None:
+    """Refuse an objective that leaves out something the problem allows to happen.
+
+    It would be free, and policies would be rewarded for it. A weight of 0 says so on purpose.
+
+    Raises
+    ------
+    ConfigError
+        Naming the missing weight.
+    """
+    given = set(spec.objective.components())
+
+    def fail(message: str) -> ConfigError:
+        return ConfigError(message, source=spec.source, key_path="objective")
+
+    agent_routes = spec.decisions.routing.by == "agent" and spec.decisions.interface not in (
+        "plan_choice",
+        "dispatch",
+    )
+    if (
+        agent_routes  # a rule serves what was accepted
+        and spec.fleet.sizing != "unlimited"
+        and not {"unserved", "served_demand"} & given
+        and "outsourcing" not in spec.constraints
+    ):
+        raise fail(
+            f"a {spec.fleet.sizing} fleet can leave requests unserved; give the objective an "
+            "`unserved` weight, reward `served_demand`, or use outsourcing"
+        )
+    for name, component, what in (
+        ("time_windows", "lateness", "late service"),
+        ("route_duration", "overtime", "overtime"),
+    ):
+        if getattr(spec.constraints.items.get(name), "mode", None) != "soft":
+            continue
+        if component not in given:
+            raise fail(
+                f"`constraints.{name}: {{mode: soft}}` allows {what}; give the objective a "
+                f"`{component}` weight (0 if it is meant to be free)"
+            )
+    dyn = spec.dynamics
+    if dyn is not None and dyn.overflow == "reject" and "rejected" not in given:
+        raise fail(
+            "`dynamics.overflow: reject` turns away the requests beyond `max_requests`; give the "
+            "objective a `rejected` weight (0 if it is meant to be free), or raise `max_requests`"
+        )
 
 
 class Simulator:
@@ -401,17 +449,7 @@ class Simulator:
                     source=spec.source,
                     key_path="decisions.routing.when",
                 )
-        if (
-            spec.fleet.sizing != "unlimited"
-            and not {"unserved", "served_demand"} & set(spec.objective.components())
-            and "outsourcing" not in spec.constraints
-        ):
-            raise ConfigError(
-                f"a {spec.fleet.sizing} fleet can leave requests unserved; give the objective an "
-                "`unserved` weight, reward `served_demand`, or use outsourcing",
-                source=spec.source,
-                key_path="objective",
-            )
+        check_prices(spec)
         if any(vt.fixed_cost for vt in self.problem.vehicle_types):
             raise NotInScopeError(
                 "vehicle fixed costs arrive with heterogeneous fleets (after v0.1)"

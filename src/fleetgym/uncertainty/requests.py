@@ -383,7 +383,7 @@ def sample_requests(
     if overflow.size and dyn.overflow == "error":
         raise RequestOverflowError(
             f"{dyn.max_requests + overflow.size} requests arrived but `dynamics.max_requests` is "
-            f"{dyn.max_requests}; raise it or set `overflow: reject`"
+            f"{dyn.max_requests}; raise it, or set `overflow: reject` and price `rejected`"
         )
     k = times.size
     if not attrs:

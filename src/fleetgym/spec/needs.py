@@ -44,11 +44,14 @@ class Need:
         The method of a generator class that provides it.
     why
         The key of the spec that asks for it.
+    required
+        Whether the problem cannot be played without it.
     """
 
     field: str
     hook: str
     why: str
+    required: bool = True
 
     def met_by(self, instance: Instance) -> bool:
         """Whether ``instance`` has it."""
@@ -71,9 +74,9 @@ def instance_needs(spec: ProblemSpec) -> list[Need]:
     """Everything ``spec`` reads from an instance, each field once, in the order of the hooks."""
     found: dict[str, Need] = {}
 
-    def need(field: str, why: str, hook: str | None = None) -> None:
+    def need(field: str, why: str, hook: str | None = None, *, required: bool = True) -> None:
         field = _DERIVED.get(field, field)
-        found.setdefault(field, Need(field, hook or _HOOKS.get(field, "fields"), why))
+        found.setdefault(field, Need(field, hook or _HOOKS.get(field, "fields"), why, required))
 
     matrix = spec.network.name == "matrix"
     need("distance_matrix" if matrix else "coords", f"network.type: {spec.network.name}")
@@ -102,7 +105,9 @@ def instance_needs(spec: ProblemSpec) -> list[Need]:
             for attribute in ("location", "demand"):
                 if request.attribute(attribute) is None:
                     path = f"dynamics.request_class.{attribute}"
-                    need(f"distributions.request.{attribute}", path, "dynamics")
+                    # Without a demand, a request of the day has demand 0.
+                    given = attribute == "location"
+                    need(f"distributions.request.{attribute}", path, "dynamics", required=given)
     order = ("nodes", "demands", "fleet", "time_windows", "service_times", "fields")
     ranks = {hook: i for i, hook in enumerate((*order, "distributions", "dynamics"))}
     return sorted(found.values(), key=lambda n: ranks[n.hook])
@@ -207,10 +212,13 @@ def generator_template(spec: ProblemSpec, name: str = "MyInstances") -> str:
             )
             what = "values" if hook == "distributions" else "requests of the day"
             doc = f"How the random {what} are drawn: {', '.join(entries)} (`{first}` names it)."
+            optional = [n.field.removeprefix("distributions.") for n in wanted if not n.required]
+            if optional:
+                doc += f" 0 if left out: {', '.join(optional)}."
             method(hook, "instance, rng", doc, _todo(f"return {{{inner}}}"))
     return "".join(out)
 
 
 def missing(spec: ProblemSpec, instance: Instance) -> list[Need]:
     """The needs of ``spec`` that ``instance`` does not meet."""
-    return [n for n in instance_needs(spec) if not n.met_by(instance)]
+    return [n for n in instance_needs(spec) if n.required and not n.met_by(instance)]

@@ -386,3 +386,42 @@ def test_make_vec_runs_through_the_ends_of_episodes(env_id, mode):
             assert "final_obs" in info
     vec.close()
     assert ended > 3
+
+
+def _soft(**objective):
+    return {
+        "extends": "VRPTW-v1",
+        "constraints": {"time_windows": {"mode": "soft"}},
+        "objective": {"distance": 1.0, **objective},
+    }
+
+
+def test_what_the_problem_allows_must_have_a_price():
+    """Otherwise it is free, and a policy is rewarded for it."""
+    shift = {"route_duration": {"mode": "soft", "max": 100.0}}
+    overflow = {"max_requests": 3, "overflow": "reject"}
+    cases = [
+        (_soft(), _soft(lateness=0.0), "lateness"),
+        (
+            {"extends": "CVRP-v1", "constraints": shift, "objective": {"distance": 1.0}},
+            {
+                "extends": "CVRP-v1",
+                "constraints": shift,
+                "objective": {"distance": 1.0, "overtime": 1.0},
+            },
+            "overtime",
+        ),
+        (
+            spec_for("DVRP-v1", dynamics=overflow, objective={"distance": 1.0, "unserved": 9.0}),
+            spec_for(
+                "DVRP-v1",
+                dynamics=overflow,
+                objective={"distance": 1.0, "unserved": 9.0, "rejected": 5.0},
+            ),
+            "rejected",
+        ),
+    ]
+    for wrong, right, weight in cases:
+        with pytest.raises(ConfigError, match=f"give the objective a `{weight}` weight"):
+            fg.make(wrong, max_nodes=30)
+        fg.make(right, max_nodes=30)

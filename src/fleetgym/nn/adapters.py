@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 import torch
 
@@ -40,6 +41,9 @@ class GraphBatch:
         ``(B, V, Fv)`` features of every vehicle.
     vehicle_valid
         ``(B, V)`` booleans: vehicles that exist.
+    action_nodes
+        With a routing decision of your own, ``(B, A, 2)`` integers: the node each action leads to
+        (-1: none) and whether it goes through the depot first.
     """
 
     nodes: torch.Tensor
@@ -49,6 +53,7 @@ class GraphBatch:
     action_mask: torch.Tensor
     vehicles: torch.Tensor | None = None
     vehicle_valid: torch.Tensor | None = None
+    action_nodes: torch.Tensor | None = None
 
     @property
     def n_nodes(self) -> int:
@@ -62,8 +67,12 @@ def _normalize(x: torch.Tensor, valid: torch.Tensor) -> torch.Tensor:
     return x / scale * weights
 
 
-def to_graph_batch(obs: Mapping[str, torch.Tensor], *, normalize: bool = True) -> GraphBatch:
-    """Build a `GraphBatch` from an observation dictionary of tensors (batched or not)."""
+def to_graph_batch(obs: Mapping[str, Any], *, normalize: bool = True) -> GraphBatch:
+    """Build a `GraphBatch` from an observation dictionary (arrays or tensors, batched or not).
+
+    Use ``normalize=False`` for ``scaled_graph``, whose values are scaled already.
+    """
+    obs = {k: torch.as_tensor(v) for k, v in obs.items()}
     nodes = obs["nodes"].float()
     if nodes.dim() == 2:
         obs = {k: v.unsqueeze(0) for k, v in obs.items()}
@@ -92,4 +101,5 @@ def to_graph_batch(obs: Mapping[str, torch.Tensor], *, normalize: bool = True) -
         action_mask=obs["action_mask"].reshape(nodes.shape[0], -1) > 0.5,
         vehicles=vehicles,
         vehicle_valid=fleet,
+        action_nodes=obs["action_nodes"].long() if "action_nodes" in obs else None,
     )

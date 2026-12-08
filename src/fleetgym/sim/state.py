@@ -63,7 +63,7 @@ class VehicleState:
         Current node; while traveling, the destination.
     time
         When the vehicle became available at ``node``; while it travels, its (expected) arrival;
-        during a service, when the service started (not when it ends).
+        from its arrival at a customer until the service ends, the arrival.
     load
         Demand delivered on the current route.
     route

@@ -81,6 +81,15 @@ def my_reward(reward, info):
     return 0.01 * reward - 0.1 * info["costs"].get("overtime", 0.0)
 ```
 
+For a reward that depends on the **state**, use potential-based shaping. It does not change which policy is optimal:
+
+```python
+def open_customers(info, epoch):
+    return -0.1 * info.pending().sum()
+
+days = make_sb3_vec("problem.yaml", 8, instances=MyInstances(), train_reward=fg.Potential(open_customers, scale=0.01))
+```
+
 Only the training sees this reward. Validation and results always report the real cost.
 
 **Sizes.** A network has a fixed number of node slots. If your instances differ in size, or you want to test on larger ones,
@@ -105,7 +114,25 @@ The replay buffer is not saved with the model; it fills again from the loaded po
 reference. A policy is a baseline, a trained model (`SB3Policy`), an object with `act(obs, info)`, or a plain function
 `rule(obs, info)` that returns an action. The baselines also play routing decisions of your own.
 
-Use different seeds for the training, validation and test instances, as below.
+**Train more than once.** Results of RL depend on the training seed. Train the same method with several seeds and give
+`compare_policies` the list. It makes one row, with the lowest and highest mean of the runs:
+
+```python
+table = compare_policies("problem.yaml", {"nearest": NearestNeighbor, "my DQN": [SB3Policy(m) for m in models]},
+                         seeds=[0, 1], instances=test_instances)
+print(table)
+print(table.components())                 # distance, lateness, ... per policy
+print(table.versus("my DQN", "nearest"))  # any two rows, paired by instance
+```
+
+**Agents with different actions** have different YAML files, because the actions are part of the decisions. Put them in one
+table with `problems={"my DQN": "problem_with_my_actions.yaml"}`. The files may differ in `decisions` only.
+
+**A saved model**: `SB3Policy(MaskableDQN.load("runs/my_project/best.zip"))`. It remembers the observation it was trained on.
+
+Intervals and p-values use one value per instance, because two days with the same customers are not independent. Use different
+seeds for the training, validation and test instances, as below. `seed=` of an instance list has nothing to do with the seeds of
+the training copies, so there is no overlap.
 
 ## The whole project
 

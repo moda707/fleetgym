@@ -21,7 +21,7 @@ from stable_baselines3.common.logger import KVWriter
 from stable_baselines3.common.on_policy_algorithm import OnPolicyAlgorithm
 from stable_baselines3.common.policies import ActorCriticPolicy
 
-from fleetgym.agents.sb3 import SB3Policy
+from fleetgym.agents.sb3 import SB3Policy, trained_on
 from fleetgym.data.instance import Instance
 from fleetgym.data.instance_set import InstanceSet, read_instance_set
 from fleetgym.envs.env import FleetGymEnv
@@ -94,6 +94,7 @@ class ScenarioEval(BaseCallback):
 
     def _on_training_start(self) -> None:
         self._next = self.num_timesteps + self.every
+        trained_on(self.model)  # so that the saved models know their observation
 
     def _on_step(self) -> bool:
         # Several environments advance the count by more than 1: it may skip multiples of `every`.

@@ -62,6 +62,7 @@ class NextNode(ActionInterface):
     ) -> None:
         super().__init__(max_nodes, max_vehicles, wait=wait)
         self.params: Any = params if params is not None else NoParams()
+        self._meaning: tuple[Epoch, NDArray[np.int16]] | None = None
 
     # What a decision of your own changes.
 
@@ -98,6 +99,11 @@ class NextNode(ActionInterface):
         stops = self.stops(action, sim.info, vehicle)
         if stops is None:
             return None
+        if not isinstance(stops, tuple | list):
+            raise PluginError(
+                f"routing decision {self.name!r}: `stops` must return a tuple such as (node,), got "
+                f"{stops!r} for action {action}"
+            )
         stops = tuple(int(s) for s in stops)
         one = len(stops) == 1
         two = len(stops) == 2 and stops[0] == DEPOT and stops[1] != DEPOT
@@ -115,10 +121,10 @@ class NextNode(ActionInterface):
         out = np.zeros(self.n_actions, dtype=bool)
         if self._is_own:
             via = sim.via_depot_mask(vehicle)
-            for action in range(self.size()):
-                stops = self._stops(action, sim, vehicle)
-                if stops is not None and stops[-1] < direct.size:
-                    out[action] = (direct if len(stops) == 1 else via)[stops[-1]]
+            self._meaning = None
+            for action, (node, through) in enumerate(self.action_nodes(sim, epoch).tolist()):
+                if 0 <= node < direct.size:
+                    out[action] = (via if through else direct)[node]
         else:
             out[: direct.size] = direct
         if self.wait:
@@ -129,6 +135,24 @@ class NextNode(ActionInterface):
                 f"{sim.state.vehicles[vehicle].node}; feasible next nodes: "
                 f"{np.flatnonzero(direct).tolist()}"
             )
+        return out
+
+    def action_nodes(self, sim: Simulator, epoch: Epoch | None) -> NDArray[np.int16]:
+        """Per action: the node it leads to (-1: none, as for waiting) and whether via the depot.
+
+        Shape ``(n_actions, 2)``. Networks use it to score an action by its node, whatever the
+        order of the actions is.
+        """
+        if epoch is not None and self._meaning is not None and self._meaning[0] is epoch:
+            return self._meaning[1].copy()  # `mask` has just asked for every action
+        out = np.zeros((self.n_actions, 2), dtype=np.int16)
+        out[:, 0] = -1
+        if epoch is not None and epoch.vehicle is not None:
+            for action in range(self.size()):
+                stops = self._stops(action, sim, epoch.vehicle)
+                if stops is not None:
+                    out[action] = (stops[-1], len(stops) == 2)
+            self._meaning = (epoch, out.copy())
         return out
 
     def decode(self, action: Any, sim: Simulator, epoch: Epoch) -> Decision:

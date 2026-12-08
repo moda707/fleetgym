@@ -58,7 +58,17 @@ the network.
 nothing. Write `space` and `build(info, epoch, action_mask)`, and keep `action_mask` in the result. Pass the class itself,
 or give it a name with `@fg.register_observation("my_name")`.
 
-An observation reads `info` only, so your agent cannot see the future.
+An observation reads `info` only, so your agent cannot see the future. Print it once and check the numbers by hand before you
+train on it.
+
+**The columns of `scaled_graph`** (`padded_graph` has the first 10, 6 and 4, in raw values):
+
+| Entry | Columns |
+| --- | --- |
+| `nodes` | x, y (from the depot), open demand, window opens, window closes (from now), service time, open, depot, demand known, request to decide, distance to the deciding vehicle, distance to the depot |
+| `vehicle` (the one that decides) | x, y, free capacity, time, time on the route, at the depot, capacity |
+| `vehicles` | status / 4, x, y, free capacity, time (from now), used, capacity |
+| `globals` | time, open customers / node slots, used vehicles / vehicle slots, customers served / all customers (with requests of the day: / all request slots) |
 
 ## The encoder
 
@@ -78,8 +88,9 @@ An encoder is a PyTorch module from a `GraphBatch` to `Embeddings`.
 | `context` | `(B, D)` | one vector for the state |
 
 FleetGym puts the head on top: a Q-value (DQN) or a score (PPO) for each action of a node, from its vector and the
-context. Your own routing decision with several actions per node works too, if its actions are the first action of
-every node, then the second, as in {doc}`custom-routing`.
+context. With a routing decision of your own, the environment also tells the network which node each action leads to
+(`action_nodes`), so any set of actions works, in any order: the five nearest customers, or every customer directly and through
+the depot.
 
 `fnn.Encoder` gives you two helpers: `embed_nodes(g)`, first vectors that already hold a view of the fleet, and
 `pack(h, g)`, which builds the context. A small encoder:

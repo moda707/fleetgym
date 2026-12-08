@@ -109,7 +109,7 @@ def test_every_problem_is_listed_at_once_with_the_method_to_change():
     message = str(error.value)
     assert "`time_windows`: time_windows is missing; the problem needs it" in message
     assert "`dynamics`: distributions.request.location is missing" in message
-    assert "`dynamics`: distributions.request.demand is missing" in message
+    assert "request.demand" not in message  # 0 if left out
     with pytest.raises(InstanceCheckError, match=r"the same seed gives other instances"):
         check_instances("SVRP-v1", Unseeded())
     with pytest.raises(InstanceCheckError, match=r"`demands`: AttributeError.*scale"):

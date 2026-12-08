@@ -68,7 +68,8 @@ class MaskableGraphDQNPolicy(MaskableDQNPolicy):
         extractor = net.features_extractor
         assert isinstance(extractor, GraphFeaturesExtractor)
         n_actions = int(self.action_space.n)  # type: ignore[attr-defined]
-        net.q_net = QHead(extractor.max_nodes, extractor.embed_dim, n_actions).to(self.device)  # type: ignore[assignment]
+        head = QHead(extractor.max_nodes, extractor.embed_dim, n_actions, own=extractor.n_own > 0)
+        net.q_net = head.to(self.device)  # type: ignore[assignment]
         return net
 
 

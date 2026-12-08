@@ -32,7 +32,7 @@ def spec(**changes):
             "routing": {"by": "agent", "decide": "dispatch", "when": "periodic", "period": PERIOD},
             "commitment": "route",
         },
-        "objective": {"distance": 1.0, "unserved": 100.0},
+        "objective": {"distance": 1.0, "unserved": 100.0, "rejected": 100.0},
     }
     data.update(changes)
     return load_spec(data)

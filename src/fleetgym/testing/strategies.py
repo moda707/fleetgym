@@ -112,7 +112,7 @@ def spec_dicts(draw: st.DrawFn, *, time_windows: bool) -> dict[str, Any]:
         }
     if draw(st.booleans()):
         constraints["route_duration"] = {"max": float(draw(st.integers(20, 300)))}
-    objective = draw(
+    objective: dict[str, Any] = draw(
         st.sampled_from(
             [
                 {"distance": 1.0, "unserved": 100.0},
@@ -121,6 +121,11 @@ def spec_dicts(draw: st.DrawFn, *, time_windows: bool) -> dict[str, Any]:
             ]
         )
     )
+    if constraints.get("time_windows", {}).get("soft"):  # what may happen has a price
+        if "lexicographic" in objective:
+            objective = {"lexicographic": [*objective["lexicographic"], "lateness"]}
+        else:
+            objective = {"lateness": 1.0, **objective}
     return {
         "fleet": {"sizing": sizing, "types": [vehicle]},
         "network": {
