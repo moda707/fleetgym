@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import copy
+import itertools
+import json
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 import gymnasium as gym
@@ -18,34 +22,75 @@ from stable_baselines3.common.on_policy_algorithm import OnPolicyAlgorithm
 from stable_baselines3.common.policies import ActorCriticPolicy
 
 from fleetgym.agents.sb3 import SB3Policy
-from fleetgym.baselines.protocol import run_episode
+from fleetgym.data.instance import Instance
+from fleetgym.data.instance_set import InstanceSet, read_instance_set
 from fleetgym.envs.env import FleetGymEnv
+from fleetgym.envs.factory import make
 
 __all__ = ["CostComponentLogger", "LearningCurves", "ScenarioEval", "validation_episode"]
 
 
 class ScenarioEval(BaseCallback):
-    """Every ``every`` steps, play the model on fixed seeds and log the mean cost.
+    """Every ``every`` steps, play the model on validation days; keep the best network.
 
-    For validated, reported evaluations use `fleetgym.eval.evaluate` after training.
+    The costs are the real ones, whatever ``train_reward`` is. After training, `restore_best` puts
+    the best network back into the model. For reported results use `fleetgym.eval.evaluate` on test
+    instances afterwards.
 
     Parameters
     ----------
     env
-        The evaluation environment.
+        The problem (ID, YAML path, spec), or an environment. The model's own observation is used.
     seeds
-        Scenario seeds (for example `fleetgym.eval.scenario_seeds(env_id, "validation", 32)`).
+        Seeds of the validation days.
     every
         Steps between evaluations.
+    instances
+        Validation instances: each is played once per seed (default: the environment's own).
+    folder
+        Save ``best.zip`` (the best network), ``last.zip`` (to continue after an interruption) and
+        ``history.json`` here at every evaluation.
+    **env_kwargs
+        Passed to `fleetgym.make` when ``env`` is not an environment.
+
+    Attributes
+    ----------
+    history
+        ``(step, mean cost)`` of every evaluation.
+    best
+        The best of them.
     """
 
-    def __init__(self, env: FleetGymEnv, seeds: Sequence[int], every: int = 10_000) -> None:
+    def __init__(
+        self,
+        env: Any,
+        seeds: Sequence[int],
+        every: int = 10_000,
+        *,
+        instances: InstanceSet | Sequence[Instance] | str | Path | None = None,
+        folder: str | Path | None = None,
+        **env_kwargs: Any,
+    ) -> None:
         super().__init__()
-        self.eval_env = env
+        if every < 1:
+            raise ValueError(f"every must be positive, got {every}")
+        read = read_instance_set(instances) if isinstance(instances, str | Path) else instances
+        if not isinstance(env, FleetGymEnv):
+            if read is not None:
+                env_kwargs["instances"] = read
+            env = make(env, **env_kwargs)
+        self.eval_env: FleetGymEnv = env
+        self.instances = None if read is None else list(read)
         self.seeds = list(seeds)
         self.every = every
+        self.folder = None if folder is None else Path(folder)
+        if self.folder is not None:
+            self.folder.mkdir(parents=True, exist_ok=True)
         self.history: list[tuple[int, float]] = []
+        self.best: tuple[int, float] | None = None
+        self._best_network: dict[str, torch.Tensor] = {}
         self._next = every
+        self._envs: list[FleetGymEnv] = []
 
     def _on_training_start(self) -> None:
         self._next = self.num_timesteps + self.every
@@ -55,12 +100,65 @@ class ScenarioEval(BaseCallback):
         if self.num_timesteps >= self._next:
             while self._next <= self.num_timesteps:
                 self._next += self.every
-            policy = SB3Policy(self.model)
-            costs = [run_episode(self.eval_env, policy, seed=s).cost for s in self.seeds]
-            mean = float(np.mean(costs))
-            self.history.append((self.num_timesteps, mean))
-            self.logger.record("eval/mean_cost", mean)
+            self._evaluate()
         return True
+
+    def _evaluate(self) -> None:
+        days = list(itertools.product(self.instances or [None], self.seeds))
+        if not self._envs:
+            self._envs = [self.eval_env.clone() for _ in days]
+        mean = float(np.mean(play_together(SB3Policy(self.model), self._envs, days)))
+        self.history.append((self.num_timesteps, mean))
+        self.logger.record("eval/mean_cost", mean)
+        if self.best is None or mean < self.best[1]:
+            self.best = self.history[-1]
+            state = self.model.policy.state_dict()
+            self._best_network = {k: v.detach().clone() for k, v in state.items()}
+            if self.folder is not None:
+                self.model.save(self.folder / "best.zip")
+        if self.folder is not None:
+            self.model.save(self.folder / "last.zip")
+            (self.folder / "history.json").write_text(json.dumps(self.history) + "\n")
+
+    def restore_best(self) -> None:
+        """Put the best network of the evaluations back into the model.
+
+        Raises
+        ------
+        RuntimeError
+            If no evaluation has run (train for at least ``every`` steps).
+        """
+        if self.best is None:
+            raise RuntimeError(f"no evaluation has run: train for at least {self.every} steps")
+        self.model.policy.load_state_dict(self._best_network)
+
+
+def play_together(
+    policy: SB3Policy, envs: Sequence[FleetGymEnv], days: Sequence[tuple[Instance | None, int]]
+) -> list[float]:
+    """Cost of ``policy`` on each ``(instance, seed)``, all days played side by side.
+
+    The network sees all running days in one batch, which is much faster than one day at a time.
+    """
+    costs = [0.0] * len(days)
+    states: dict[int, Any] = {}
+    for k, (instance, seed) in enumerate(days):
+        options = None if instance is None else {"instance": instance}
+        states[k] = envs[k].reset(seed=seed, options=options)
+    players = {k: copy.copy(policy) for k in states}
+    for k, player in players.items():
+        player.reset(envs[k])
+    while states:
+        running = list(states)
+        seen = [players[k].see(*states[k]) for k in running]
+        masks = np.stack([np.asarray(states[k][1]["action_mask"]) for k in running])
+        for k, action in zip(running, policy.choose(_stack(seen), masks), strict=True):
+            obs, reward, terminated, truncated, info = envs[k].step(int(action))
+            costs[k] -= float(reward)
+            states[k] = (obs, info)
+            if terminated or truncated:
+                del states[k]
+    return costs
 
 
 class CostComponentLogger(BaseCallback):

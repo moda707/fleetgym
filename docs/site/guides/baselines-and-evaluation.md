@@ -19,6 +19,18 @@ routes, they accept what can be inserted; when the agent routes, they accept eve
 to the vehicle with the fewest open ones. They do not decide your own layers: use a rule for the layer,
 or write a policy ({doc}`../reference/state` has an example).
 
+## Several policies in one table
+
+```python
+from fleetgym.eval import compare_policies
+
+table = compare_policies("my.yaml", {"nearest": NearestNeighbor, "mine": my_policy}, seeds=[0, 1], instances=test_instances)
+print(table)
+```
+
+Every policy plays each test instance once per seed. The gaps and p-values are paired, against the first policy. A policy may
+be a plain function `rule(obs, info)` that returns an action. `table.rows()` gives the numbers.
+
 ## Evaluation protocol
 
 Policies are compared on fixed test scenarios (`scenario_seeds(env_id, "test", n)`), every episode is

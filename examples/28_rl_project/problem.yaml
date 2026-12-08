@@ -1,0 +1,11 @@
+# The problem: what is known, what is random, what is decided, what it costs.
+extends: SVRP-v1                      # customers with random demands, one depot
+network: {rounding: none}
+fleet: {sizing: fixed, multi_trip: true, end_route: when_nothing_reachable}
+uncertainty:
+  demand: {revealed: on_arrival}      # the instance gives the distribution
+recourse:
+  capacity_failure: {serve: what_fits, remainder: open}
+decisions:
+  routing: {decide: next_node, by: agent, when: vehicle_free}
+objective: {distance: 1.0, unserved: 1000.0}

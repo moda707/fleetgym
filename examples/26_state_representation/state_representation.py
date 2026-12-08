@@ -17,19 +17,18 @@
 import sys
 from pathlib import Path
 
-import gymnasium as gym
 import numpy as np
 import torch
-from stable_baselines3.common.env_util import make_vec_env
 
 sys.path.insert(0, str(Path(__file__).parent) if "__file__" in globals() else ".")
 
 import plugins
 
 import fleetgym as fg
-from fleetgym.agents import MaskableDQN, SB3Policy, policy_settings
-from fleetgym.baselines import NearestNeighbor, run_episode
-from fleetgym.data import Instance
+from fleetgym.agents import MaskableDQN, SB3Policy, make_sb3_vec, policy_settings
+from fleetgym.baselines import NearestNeighbor
+from fleetgym.data import StochasticGenerator
+from fleetgym.eval import compare_policies
 from fleetgym.testing.module_checker import check_module
 
 torch.set_num_threads(1)
@@ -45,38 +44,29 @@ SPEC = {
     "extends": "SVRP-v1",
     "network": {"rounding": "none"},
     "fleet": {"sizing": "fixed", "multi_trip": True, "end_route": "when_nothing_reachable"},
-    "uncertainty": {
-        "demand": {"dist": "poisson", "mean": "from_instance", "revealed": "on_arrival"}
-    },
     "recourse": {"capacity_failure": {"serve": "what_fits", "remainder": "open"}},
     "objective": {"distance": 1.0, "unserved": 1000.0},
 }
 
 
-def new_day(rng):
+class Days(StochasticGenerator):
     """Ten customers in a 100 x 100 square, the depot in the middle."""
-    return Instance(
-        name="day",
-        source="examples/26",
-        demands=np.concatenate([[0.0], rng.integers(2, 9, size=10)]),
-        coords=np.vstack([[50.0, 50.0], rng.uniform(0, 100, size=(10, 2))]),
-        vehicle_types=({"capacity": 20.0, "count": 2},),
-    )
 
+    def nodes(self, parts, rng):
+        """The depot, then the customers."""
+        return {"coords": np.vstack([[50.0, 50.0], rng.uniform(0, 100, size=(10, 2))])}
 
-class NewDays(gym.Wrapper):
-    """Every episode is a new day. Rewards are in hundreds, a good size for a network."""
+    def demands(self, parts, rng):
+        """Expected demands."""
+        return np.concatenate([[0.0], rng.integers(2, 9, size=10)])
 
-    def reset(self, *, seed=None, options=None):
-        """Draw the customers, then start the day."""
-        if seed is not None:
-            self.rng = np.random.default_rng(seed)
-        return self.env.reset(seed=seed, options={"instance": new_day(self.rng)})
+    def fleet(self, parts, rng):
+        """Two vehicles."""
+        return {"vehicle_types": [{"capacity": 20.0, "count": 2}]}
 
-    def step(self, action):
-        """The environment's step with a smaller reward."""
-        obs, reward, terminated, truncated, info = self.env.step(action)
-        return obs, reward / 100, terminated, truncated, info
+    def distributions(self, instance, rng):
+        """Poisson demands."""
+        return {"demand": {"dist": "poisson", "mean": "demand"}}
 
 
 # %% [markdown]
@@ -107,10 +97,9 @@ def zones(info, epoch):
     return np.concatenate([*vehicles, grid.ravel() / 20])
 
 
-shape = new_day(np.random.default_rng(0))
 hand_made = fg.vector_observation(zones, size=15)
 for observation in ("padded_graph", "scaled_graph", plugins.WithRivals, hand_made):
-    env = fg.make(SPEC, instance=shape, observation=observation)
+    env = fg.make(SPEC, instances=Days(), observation=observation)
     obs, info = env.reset(seed=0)
     seen = obs["nodes"][1] if "nodes" in obs else obs["state"]
     print(f"{env.observations.name:13}", np.round(seen, 2))
@@ -144,8 +133,8 @@ print("the encoder passes the checks")
 def train(observation, encoder, steps=15_000):
     """DQN with one representation; everything else is fixed."""
     policy, policy_kwargs = policy_settings("maskable_dqn", encoder, embed_dim=64)
-    days = make_vec_env(
-        lambda: NewDays(fg.make(SPEC, instance=shape, observation=observation)), n_envs=4, seed=0
+    days = make_sb3_vec(
+        SPEC, n_envs=4, instances=Days(), observation=observation, train_reward=0.01
     )
     model = MaskableDQN(
         policy,
@@ -163,23 +152,14 @@ def train(observation, encoder, steps=15_000):
     return model.learn(steps)
 
 
-def mean_cost(policy, observation="padded_graph", n_days=100):
-    """Mean cost on the same test days for every policy."""
-    rng, costs = np.random.default_rng(12345), []
-    for seed in range(n_days):
-        env = fg.make(SPEC, instance=new_day(rng), observation=observation)
-        costs.append(run_episode(env, policy, seed=seed).cost)
-    return np.mean(costs)
-
-
-print(f"{'nearest customer':42}{mean_cost(NearestNeighbor()):.0f}")
+policies = {"nearest customer": NearestNeighbor}
 for name, observation, encoder in (
     ("padded features, MLP", "padded_graph", "mlp"),
     ("hand-made vector, MLP", hand_made, "mlp"),
     ("with_rivals, attention", plugins.WithRivals, "vrpsd_attention"),
 ):
-    policy = SB3Policy(train(observation, encoder))
-    print(f"{'DQN, ' + name:42}{mean_cost(policy, observation):.0f}")
+    policies[f"DQN, {name}"] = SB3Policy(train(observation, encoder))
+print(compare_policies(SPEC, policies, seeds=[0], instances=Days().instances(100, seed=12345)))
 
 # %% [markdown]
 # ## Write your own

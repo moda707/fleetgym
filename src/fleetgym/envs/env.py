@@ -19,6 +19,7 @@ from fleetgym._version import __version__
 from fleetgym.data.instance import Instance
 from fleetgym.data.instance_set import read_instance_set
 from fleetgym.data.readers import read_instance
+from fleetgym.envs.instances import InstancesLike, Pool
 from fleetgym.errors import ConfigError, InfeasibleActionError, NotInScopeError
 from fleetgym.eventlog import EventLog
 from fleetgym.interfaces.base import INTERFACE_CLASSES, ActionInterface
@@ -129,8 +130,9 @@ def _instance_nodes(spec: ProblemSpec, instance: Instance | None) -> int:
     if isinstance(source, CollectionSource):
         return collection_instance(source).n_nodes
     raise ConfigError(
-        "no instances: pass `instance=` (or `max_nodes=` and instances at reset), or give the spec "
-        "an `instance_source` (files, an instance set, or a benchmark collection)",
+        "no instances: pass `instances=` (your generator, a list or a folder), `instance=` (or "
+        "`max_nodes=` and instances at reset), or give the spec an `instance_source`. `fleetgym "
+        "template <spec>` writes a generator class for this problem, with the parts to fill in",
         source=spec.source,
         key_path="instance_source",
     )
@@ -223,6 +225,9 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         for networks), ``{"name": "scaled_graph", "distance": 100}`` (with parameters), a vector of
         your own (`fleetgym.vector_observation`) or a subclass of `ObservationBuilder`. It is not
         part of the problem: the spec and its hash do not depend on it.
+    instances
+        Your instance generator (a new instance every episode), or a list of instances, an instance
+        set or its folder (one of them every episode), in place of ``spec.instance_source``.
 
     Notes
     -----
@@ -247,6 +252,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         max_vehicles: int | None = None,
         debug: bool = False,
         observation: ObservationLike = "padded_graph",
+        instances: InstancesLike | None = None,
     ) -> None:
         super().__init__()
         if spec.meta.status == "planned":
@@ -280,9 +286,20 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
         self.invalid_action: InvalidActionMode = invalid_action
         self.invalid_action_penalty = invalid_action_penalty
         self.debug = debug
+        if instance is not None and instances is not None:
+            raise ConfigError("pass `instance` (one for every episode) or `instances`, not both")
         self._fixed_instance = instance
+        self._pool = (
+            instances if isinstance(instances, Pool) or instances is None else Pool(instances)
+        )
+        if self._pool is not None:
+            if max_nodes is None:
+                max_nodes = _infer_max_nodes(spec, self._pool.largest())
+            known_fleet = max(_known_fleet_size(spec, i) for i in self._pool.examples)
+        else:
+            known_fleet = _known_fleet_size(spec, instance)
+        self.known_fleet = known_fleet
         self.max_nodes = max_nodes if max_nodes is not None else _infer_max_nodes(spec, instance)
-        known_fleet = _known_fleet_size(spec, instance)
         if max_vehicles is not None:
             self.max_vehicles = max_vehicles
         elif interface in ("assign", "assign+next_node", "plan_choice") and known_fleet:
@@ -432,8 +449,11 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             raise ValueError(f"unknown reset options {sorted(unknown)}")
         instance = options.get("instance") or self._fixed_instance
         if instance is None:
-            streams = StreamFactory(self._episode_seed)
-            instance = instance_from_source(self.spec_, streams.generator("instance"))
+            rng = StreamFactory(self._episode_seed).generator("instance")
+            if self._pool is not None:
+                instance = self._pool.draw(rng)
+            else:
+                instance = instance_from_source(self.spec_, rng)
         if self.spec_.dynamics is None and instance.n_nodes > self.max_nodes:
             raise ConfigError(
                 f"instance {instance.name!r} has {instance.n_nodes} nodes but the environment has "
@@ -814,6 +834,7 @@ class FleetGymEnv(gym.Env[dict[str, NDArray[Any]], np.int64]):
             max_vehicles=self.max_vehicles,
             debug=self.debug,
             observation=self.observation,
+            instances=self._pool,  # pyright: ignore[reportArgumentType]
         )
         if self._sim is not None:
             twin.set_state(self.get_state())

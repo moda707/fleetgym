@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 from typing import Any
 
 from fleetgym.errors import ConfigError, FleetGymError
@@ -33,6 +34,12 @@ def add_parser(subparsers: Any) -> None:
         metavar="FILE",
         help="an instance to build the environment with (default: the spec's instance_source)",
     )
+    parser.add_argument(
+        "--instances",
+        metavar="FOLDER|FILE:NAME",
+        help="check your instances against the config: an instance set, or your generator, for "
+        "example days.py:MyInstances (a class that needs no arguments, or an object)",
+    )
     parser.add_argument("--spec-only", action="store_true", help="skip building the environment")
     parser.set_defaults(handler=_run)
 
@@ -50,6 +57,29 @@ def _build(spec: Any, instance: str | None) -> str:
         return "  (environment not built: give --instance FILE to run the checks that need one)"
     env.reset(seed=0)
     return "  environment built"
+
+
+def load_generator(reference: str) -> Any:
+    """The generator ``FILE.py:NAME`` names: an object, or a class made without arguments."""
+    import runpy
+
+    from fleetgym.data.generation import InstanceGenerator
+
+    file, _, name = reference.rpartition(":")
+    if not Path(file).is_file():
+        raise ConfigError(f"{file}: no such file")
+    found = runpy.run_path(file).get(name)
+    if isinstance(found, type) and issubclass(found, InstanceGenerator):
+        try:
+            return found()
+        except TypeError as error:
+            raise ConfigError(
+                f"{reference} needs arguments ({error}): give them defaults, or make an object in "
+                f"the file (`days = {name}(...)`) and name that"
+            ) from None
+    if not isinstance(found, InstanceGenerator):
+        raise ConfigError(f"{file} has no instance generator named {name!r}")
+    return found
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -72,7 +102,14 @@ def _run(args: argparse.Namespace) -> int:
         note = f"  reserved: {', '.join(reserved)}" if reserved else ""
         if not reserved and status != "planned" and not args.spec_only and not args.all:
             try:
-                note += _build(spec, args.instance)
+                if args.instances is not None:
+                    from fleetgym.testing.instance_checker import check_instances
+
+                    given = args.instances
+                    source = load_generator(given) if ".py:" in given else given
+                    note += f"\n{check_instances(spec, source)}"
+                else:
+                    note += _build(spec, args.instance)
             except FleetGymError as exc:
                 failed += 1
                 print(f"FAIL {target} (building the environment)\n{exc}", file=sys.stderr)

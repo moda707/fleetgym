@@ -13,7 +13,7 @@ import pytest
 import fleetgym as fg
 from fleetgym.baselines import CheapestInsertion, NearestNeighbor, run_episode
 from fleetgym.data import Instance
-from fleetgym.errors import ConfigError, InfeasibleActionError, NotInScopeError
+from fleetgym.errors import ConfigError, NotInScopeError
 from fleetgym.interfaces.next_node import ROUTING_DECISION_CLASSES
 from fleetgym.plugins import PluginError
 from fleetgym.spec.registries import ROUTING_DECISIONS
@@ -232,9 +232,7 @@ def test_scope_and_baselines():
         make(inst, decide="nope")
     with pytest.raises(NotInScopeError, match="multi-agent"):
         fg.make_multi(make(inst).problem_spec, instance=inst)
-    with pytest.raises(InfeasibleActionError, match="its own routing decision"):
-        run_episode(make(inst), NearestNeighbor(), seed=0)
-    with pytest.raises(InfeasibleActionError, match="its own routing decision"):
-        run_episode(make(inst), CheapestInsertion(), seed=0)
+    for baseline in (NearestNeighbor(), CheapestInsertion()):  # they find the action to a node
+        assert run_episode(make(inst), baseline, seed=0).cost > 0
     spec = make(inst).problem_spec
     assert fg.load_spec(spec.to_dict()).content_hash() == spec.content_hash()

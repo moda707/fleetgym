@@ -17,6 +17,12 @@ resulting instances the same way, whatever produced them.
 
 All classes are in `fleetgym.data` (module `fleetgym.data.generation`).
 
+**Start from a template.** `fleetgym template my.yaml --out my_instances.py` writes the class for your problem, with the hooks it
+needs and a TODO in each. **Then check it**: `fleetgym validate my.yaml --instances my_instances.py:MyInstances` lists what is
+missing or wrong, with the hook to change. **Then use it**: `instances=MyInstances()` in `fg.make`, `fg.make_vec` and
+`make_sb3_vec` gives a new instance every episode, with no files. Write a set with `generate` when you want to keep or share
+the instances, for example the test set of a paper.
+
 ## The hooks
 
 `DeterministicGenerator` builds an instance in this order; each hook receives `parts` (a dict with

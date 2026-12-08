@@ -8,7 +8,9 @@ compared as if they were achievable.
 
 from __future__ import annotations
 
+import inspect
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol, SupportsFloat, runtime_checkable
 
@@ -19,7 +21,15 @@ from fleetgym.envs.env import FleetGymEnv
 from fleetgym.envs.ev_env import EVShortestPathEnv
 from fleetgym.sim.decisions import SetPlan
 
-__all__ = ["Episode", "Policy", "PolicyBase", "run_episode", "step_action", "valid_actions"]
+__all__ = [
+    "Episode",
+    "Policy",
+    "PolicyBase",
+    "as_policy",
+    "run_episode",
+    "step_action",
+    "valid_actions",
+]
 
 
 @runtime_checkable
@@ -60,6 +70,45 @@ class PolicyBase:
     def reset(self, env: FleetGymEnv) -> None:
         """Bind to ``env``."""
         self._env = env
+
+
+class _Rule(PolicyBase):
+    """A function ``rule(obs, info)`` as a policy."""
+
+    def __init__(self, rule: Callable[[Any, dict[str, Any]], Any]) -> None:
+        super().__init__()
+        self.rule = rule
+        self.name = getattr(rule, "__name__", "rule")
+
+    def act(self, obs: dict[str, NDArray[Any]], info: dict[str, Any]) -> Any:
+        return self.rule(obs, info)
+
+
+def as_policy(policy: Any) -> Policy:
+    """``policy`` itself, the policy a factory makes, or a function ``rule(obs, info)`` wrapped.
+
+    Raises
+    ------
+    TypeError
+        If ``policy`` is none of them.
+    """
+    if not isinstance(policy, type) and isinstance(policy, Policy):
+        return policy
+    if not isinstance(policy, type) and callable(policy):
+        required = [
+            p
+            for p in inspect.signature(policy).parameters.values()
+            if p.default is p.empty and p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
+        ]
+        if len(required) == 2:
+            return _Rule(policy)
+    made = policy() if callable(policy) else policy
+    if not isinstance(made, Policy):
+        raise TypeError(
+            f"{policy!r} is not a policy: give an object with `act(obs, info)`, a function that "
+            "makes one, or a function `rule(obs, info)` that returns an action"
+        )
+    return made
 
 
 def valid_actions(info: dict[str, Any]) -> NDArray[np.int64]:

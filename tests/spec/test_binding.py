@@ -210,7 +210,7 @@ def test_instance_from_files_source(tmp_path: Path):
 
 
 def test_instance_source_errors(tmp_path: Path):
-    with pytest.raises(ConfigError, match="ships no instance generators"):
+    with pytest.raises(ConfigError, match="fleetgym template"):
         instance_from_source(load_spec(spec_dict()), np.random.default_rng(0))
     spec = load_spec(
         spec_dict(instance_source={"type": "files", "paths": [str(tmp_path / "nope.vrp")]})

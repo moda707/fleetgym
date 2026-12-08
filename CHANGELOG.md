@@ -36,6 +36,9 @@ All notable changes to this project are documented here. The format follows
   and routes.
 
 ### Changed
+- `NearestNeighbor`, `CheapestInsertion` and `PyVRPReoptimization` play routing decisions of your own. Subclasses that changed
+  `act` should change `choose`.
+- `SB3Policy` builds the observation its model was trained on, whatever the environment shows.
 - The observation is no longer part of the spec (ADR 0045): `decisions.observation` is removed, use
   `fg.make(spec, observation=...)`. Neither is the way agents share the reward: `agents.reward` and `agents.reward_mix`
   are removed, use `fg.make_multi(spec, reward=...)` with `"global"`, `"individual"` or the weight of the global reward.
@@ -47,6 +50,14 @@ All notable changes to this project are documented here. The format follows
   real zones of the paper's Figure 4, whole-number locations, at most 1.2 times the average number of customers.
 
 ### Added
+- Your instances from a template (ADR 0046): `fleetgym template <spec>` writes a generator class with the methods your problem
+  needs, and `check_instances` (or `fleetgym validate <spec> --instances`) lists what is missing or wrong.
+- `instances=` in every environment: your generator (a new instance every episode), a list, an instance set or its folder.
+- `train_reward=` for training: a factor or a function `f(reward, info)`. Evaluations report the real cost.
+- `ScenarioEval` keeps the best network (`restore_best`), saves checkpoints and takes validation instances.
+- `compare_policies`: several policies on the same days in one table. `evaluate` takes test instances and plain functions.
+- `MaskableDQN(double_q=True, n_steps=3)`.
+- Guides "Start your RL project" and "Your own RL algorithm", examples 27 and 28.
 - State representations of your own (ADR 0045): the guide "Your own state representation" and example 26, with an
   observation that adds a column and a simplified attention network after Dastpak, Errico and Jabali as encoder.
 - `fg.make(spec, observation=...)`: a built-in observation, a hand-made vector (`fg.vector_observation`) or a class.

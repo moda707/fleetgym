@@ -2,15 +2,15 @@
 
 FleetGym needs Python 3.12 or later.
 
+Install the current version from GitHub:
+
 ```bash
-pip install fleetgym            # environments, baselines, evaluation
-pip install "fleetgym[sb3]"     # + training: PyTorch, Stable-Baselines3, sb3-contrib
-pip install "fleetgym[solvers]" # + PyVRP re-optimization baseline
-pip install "fleetgym[viz]"     # + figures (matplotlib)
-pip install "fleetgym[all]"     # everything
+pip install "fleetgym @ git+https://github.com/moda707/fleetgym.git"                 # environments, baselines, evaluation
+pip install "fleetgym[sb3] @ git+https://github.com/moda707/fleetgym.git"            # + training: PyTorch, Stable-Baselines3
+pip install "fleetgym[sb3,solvers,viz] @ git+https://github.com/moda707/fleetgym.git"  # + PyVRP and figures
 ```
 
-FleetGym is in pre-release: `pip install --pre fleetgym` picks the latest development version.
+The version on PyPI (0.1.0a1) is an early preview. It does not have what these pages describe.
 
 ## From source
 

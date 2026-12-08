@@ -104,9 +104,7 @@ class _MultiBase:
                 key_path="fleet.sizing",
             )
         self.env = FleetGymEnv(spec, **dict(env_kwargs))
-        from fleetgym.envs.env import _known_fleet_size  # pyright: ignore[reportPrivateUsage]
-
-        n = _known_fleet_size(spec, env_kwargs.get("instance"))
+        n = self.env.known_fleet
         if n == 0:
             raise ConfigError(
                 "the number of agents must be known: give the instances vehicle counts, "

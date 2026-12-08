@@ -34,6 +34,8 @@ NEEDS = {
     "09_vrp_vcsd": ("sb3_contrib", "matplotlib"),
     "24_policy_as_oracle": ("sb3_contrib",),
     "26_state_representation": ("sb3_contrib",),
+    "27_own_algorithm": ("torch",),
+    "28_rl_project": ("sb3_contrib",),
 }
 NETWORK = {
     "10_vrpsd_goodson",
@@ -101,7 +103,7 @@ def _remove_plugins() -> None:
     networks = sys.modules.get("fleetgym.nn.registry")  # loaded only where PyTorch is installed
     if networks is not None and "vrpsd_attention" in networks.MODULES:
         networks.MODULES.unregister("vrpsd_attention")
-    for module in ("plugins", "instances"):  # each example folder has its own
+    for module in ("plugins", "instances", "my_instances"):  # each example folder has its own
         sys.modules.pop(module, None)
     sys.path_importer_cache.pop(".", None)  # notebooks import from their own folder, "."
     importlib.invalidate_caches()

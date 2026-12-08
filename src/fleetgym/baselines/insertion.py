@@ -72,17 +72,15 @@ class CheapestInsertion(NearestNeighbor):
             left.remove(customer)
         return route
 
-    def act(self, obs: dict[str, NDArray[Any]], info: dict[str, Any]) -> int:
+    def choose(self, obs: dict[str, NDArray[Any]], info: dict[str, Any]) -> int:
         """First stop of the cheapest-insertion route, else wait or the depot."""
         env = self.env
         epoch = env.epoch
         mask = info["action_mask"]
-        if env.problem_spec.decisions.routing.custom is not None:
-            return super().act(obs, info)  # explains why it cannot
         if epoch is None or epoch.kind != "routing":
             if epoch is not None and epoch.kind == "requests":
                 return request_decision(self, info)
-            return super().act(obs, info)
+            return super().choose(obs, info)
         assert epoch.vehicle is not None
         route = self.plan(epoch.vehicle, mask)
         if route:

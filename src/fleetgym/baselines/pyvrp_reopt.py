@@ -74,28 +74,26 @@ class PyVRPReoptimization(NearestNeighbor):
         super().reset(env)
         self.fallbacks = 0
 
-    def act(self, obs: dict[str, NDArray[Any]], info: dict[str, Any]) -> int:
+    def choose(self, obs: dict[str, NDArray[Any]], info: dict[str, Any]) -> int:
         """First stop of the deciding vehicle's re-optimized route."""
         env = self.env
         epoch = env.epoch
         mask = info["action_mask"]
-        if env.problem_spec.decisions.routing.custom is not None:
-            return super().act(obs, info)  # explains why it cannot
         if epoch is None or epoch.kind != "routing" or epoch.vehicle is None:
-            return super().act(obs, info)
+            return super().choose(obs, info)
         route = self.route(epoch.vehicle)
         if route:
             if mask[route[0]]:
                 return route[0]
             self.fallbacks += 1
-            return super().act(obs, info)
+            return super().choose(obs, info)
         wait = env.interface.max_nodes
         if env.interface.wait and mask[wait]:
             return wait
         if mask[DEPOT]:
             return DEPOT
         self.fallbacks += 1
-        return super().act(obs, info)
+        return super().choose(obs, info)
 
     def route(self, vehicle: int) -> list[int]:
         """The re-optimized route (customer nodes) of ``vehicle`` from now."""

@@ -21,6 +21,8 @@ import torch.nn.functional as F
 from stable_baselines3 import DQN
 from stable_baselines3.dqn.policies import MultiInputPolicy, QNetwork
 
+from fleetgym.agents.buffers import NStepDictReplayBuffer
+
 __all__ = ["MaskableDQN", "MaskableDQNPolicy", "MaskableGraphDQNPolicy", "MaskedQNetwork"]
 
 
@@ -74,12 +76,35 @@ class MaskableDQN(DQN):
     """DQN that never selects or bootstraps from masked actions.
 
     Use with ``policy=MaskableDQNPolicy`` (the default when ``policy="MaskableDQNPolicy"``).
+
+    Parameters
+    ----------
+    policy, env, **kwargs
+        As in SB3's DQN.
+    double_q
+        Double DQN: the online network chooses the next action, the target network values it.
+    n_steps
+        Decisions per learning target. With more than 1, costs at the end of the day (overtime)
+        reach the early decisions in fewer updates.
     """
 
     policy_aliases = {  # noqa: RUF012 - SB3 convention
         "MaskableDQNPolicy": MaskableDQNPolicy,
         "MaskableGraphDQNPolicy": MaskableGraphDQNPolicy,
     }
+
+    def __init__(
+        self, policy: Any, env: Any, *, double_q: bool = False, n_steps: int = 1, **kwargs: Any
+    ) -> None:
+        self.double_q = double_q
+        if n_steps != 1:
+            if kwargs.get("replay_buffer_class") is not None:
+                raise ValueError("give `n_steps` or a replay buffer of your own, not both")
+            options = kwargs.get("replay_buffer_kwargs") or {}
+            steps = {"n_steps": n_steps, "gamma": kwargs.get("gamma", 0.99)}
+            kwargs["replay_buffer_class"] = NStepDictReplayBuffer
+            kwargs["replay_buffer_kwargs"] = {**options, **steps}
+        super().__init__(policy, env, **kwargs)
 
     def predict(  # pyright: ignore[reportIncompatibleMethodOverride]
         self,
@@ -131,7 +156,12 @@ class MaskableDQN(DQN):
             replay = self.replay_buffer.sample(batch_size, env=self._vec_normalize_env)  # type: ignore[union-attr]
             discounts = replay.discounts if replay.discounts is not None else self.gamma
             with torch.no_grad():
-                next_q, _ = self.q_net_target(replay.next_observations).max(dim=1)
+                next_values = self.q_net_target(replay.next_observations)
+                if self.double_q:
+                    chosen = self.q_net(replay.next_observations).argmax(dim=1, keepdim=True)
+                    next_q = next_values.gather(1, chosen).flatten()
+                else:
+                    next_q = next_values.max(dim=1).values
                 next_q = torch.where(torch.isfinite(next_q), next_q, torch.zeros_like(next_q))
                 target = replay.rewards + (1 - replay.dones) * discounts * next_q.reshape(-1, 1)
             current = torch.gather(

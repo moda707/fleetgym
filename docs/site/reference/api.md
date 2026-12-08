@@ -69,7 +69,11 @@
 .. automodule:: fleetgym.baselines.ev
    :members: EVGreedy, EVSteadyState
 .. automodule:: fleetgym.eval
-   :members: evaluate, scenario_seeds, compare, report_card, mean_ci, cvar
+   :members: evaluate, compare_policies, PolicyTable, scenario_seeds, compare, report_card, mean_ci, cvar
+.. automodule:: fleetgym.testing.instance_checker
+   :members: check_instances, InstanceReport
+.. automodule:: fleetgym.spec.needs
+   :members: instance_needs, generator_template, Need
 ```
 
 ## EV shortest path

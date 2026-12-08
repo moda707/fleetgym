@@ -31,6 +31,7 @@ fleetgym render VRPTW-v1 --instances data/vrptw --out day.png
 
 ## Where next
 
+- {doc}`../guides/start-your-rl-project`: from a problem to a table of results.
 - {doc}`../concepts/problem-specs` and {doc}`../concepts/instances`: how a problem is described.
 - {doc}`../guides/build-your-own-variant`: make your own variant.
 - {doc}`../guides/training`: train an agent.

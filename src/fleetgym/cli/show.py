@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 from typing import Any
 
+from fleetgym.errors import ConfigError
 from fleetgym.spec import REGISTRY, load_spec, resolve_raw
 from fleetgym.spec.explain import explain
+from fleetgym.spec.needs import generator_template
 from fleetgym.spec.yaml_io import dump_yaml
 
-__all__ = ["add_explain_parser", "add_list_parser", "add_show_parser"]
+__all__ = ["add_explain_parser", "add_list_parser", "add_show_parser", "add_template_parser"]
 
 
 def add_list_parser(subparsers: Any) -> None:
@@ -48,6 +51,34 @@ def add_explain_parser(subparsers: Any) -> None:
     )
     parser.add_argument("config", help="environment ID or path to a YAML file")
     parser.set_defaults(handler=_run_explain)
+
+
+def add_template_parser(subparsers: Any) -> None:
+    """Register ``fleetgym template``."""
+    parser: argparse.ArgumentParser = subparsers.add_parser(
+        "template", help="write an instance generator class for a config, for you to fill in"
+    )
+    parser.add_argument("config", help="environment ID or path to a YAML file")
+    parser.add_argument("--name", default="MyInstances", help="name of the class")
+    parser.add_argument("--out", type=Path, help="write to this file (never overwritten)")
+    parser.set_defaults(handler=_run_template)
+
+
+def _run_template(args: argparse.Namespace) -> int:
+    if not args.name.isidentifier():
+        raise ConfigError(f"{args.name!r} is not a valid class name")
+    text = generator_template(load_spec(args.config), args.name)
+    if args.out is None:
+        print(text, end="")
+        return 0
+    if args.out.exists():
+        raise ConfigError(f"{args.out} exists: choose another file")
+    args.out.write_text(text, encoding="utf-8")
+    print(
+        f"wrote {args.out}: replace every TODO, then run\n"
+        f"  fleetgym validate {args.config} --instances {args.out}:{args.name}"
+    )
+    return 0
 
 
 def _run_explain(args: argparse.Namespace) -> int:

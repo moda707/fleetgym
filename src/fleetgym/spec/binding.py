@@ -47,6 +47,7 @@ __all__ = [
     "bind",
     "collection_instance",
     "instance_from_source",
+    "instance_references",
     "known_at_start",
     "source_files",
 ]
@@ -170,24 +171,16 @@ def _config_error(spec: ProblemSpec, path: str, message: str) -> ConfigError:
     return ConfigError(message, source=spec.source, key_path=path)
 
 
-def bind(spec: ProblemSpec, instance: Instance) -> BoundProblem:
-    """Bind ``spec`` to ``instance``.
+def instance_references(spec: ProblemSpec) -> list[tuple[str, str]]:
+    """Every ``(YAML path, instance key)`` the spec takes from an instance.
 
     Raises
     ------
-    NotInScopeError
-        If the spec is planned or uses reserved features.
     ConfigError
-        If a reference cannot be resolved or the instance lacks something the spec needs; the
-        message names the config path and the instance.
+        If a bare ``from_instance`` stands where no default key is defined.
     """
-    if spec.meta.status == "planned":
-        raise NotInScopeError(
-            f"{spec.id or spec.source or 'spec'} is planned and cannot be run in this version",
-            features=spec.reserved_features(),
-        )
     data = spec.to_dict()
-    refs: dict[str, Any] = {}
+    found: list[tuple[str, str]] = []
     for section in data:
         if section in _SKIPPED_SECTIONS:
             continue
@@ -207,12 +200,33 @@ def bind(spec: ProblemSpec, instance: Instance) -> BoundProblem:
                     )
             else:
                 key = next((k for p, sym, k in SYMBOLIC_VALUES if p == path and sym == value), None)
-            if key is None:
-                continue
-            try:
-                refs[path] = instance.get(key)
-            except InstanceError as exc:
-                raise _config_error(spec, path, str(exc)) from None
+            if key is not None:
+                found.append((path, key))
+    return found
+
+
+def bind(spec: ProblemSpec, instance: Instance) -> BoundProblem:
+    """Bind ``spec`` to ``instance``.
+
+    Raises
+    ------
+    NotInScopeError
+        If the spec is planned or uses reserved features.
+    ConfigError
+        If a reference cannot be resolved or the instance lacks something the spec needs; the
+        message names the config path and the instance.
+    """
+    if spec.meta.status == "planned":
+        raise NotInScopeError(
+            f"{spec.id or spec.source or 'spec'} is planned and cannot be run in this version",
+            features=spec.reserved_features(),
+        )
+    refs: dict[str, Any] = {}
+    for path, key in instance_references(spec):
+        try:
+            refs[path] = instance.get(key)
+        except InstanceError as exc:
+            raise _config_error(spec, path, str(exc)) from None
     vehicle_types = (
         _instance_vehicle_types(spec, instance)
         if spec.fleet.from_instance
@@ -479,9 +493,9 @@ def instance_from_source(spec: ProblemSpec, rng: np.random.Generator) -> Instanc
     source = spec.instance_source
     if source is None:
         raise ConfigError(
-            "no instances: pass `instance=` (or reset options), or give `instance_source` (files, "
-            "an instance set, or a benchmark collection). FleetGym ships no instance generators: "
-            "write instances in the FleetGym format (fleetgym.data.write_instance)",
+            "no instances: pass `instances=` (your generator, a list or a folder), `instance=`, or "
+            "give `instance_source`. `fleetgym template <spec>` writes a generator class for this "
+            "problem, with the parts you have to fill in",
             source=spec.source,
             key_path="instance_source",
         )

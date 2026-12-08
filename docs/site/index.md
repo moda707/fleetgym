@@ -1,16 +1,15 @@
 # FleetGym
 
-**Reinforcement learning environments for vehicle routing, built for stochastic and dynamic problems.**
+**A playground for reinforcement learning on stochastic and dynamic vehicle routing problems.**
 
-FleetGym turns vehicle routing problems into [Gymnasium](https://gymnasium.farama.org) and
-[PettingZoo](https://pettingzoo.farama.org) environments. A YAML **model** describes what a problem
-has: the fleet, the constraints, what is uncertain and when it becomes known, how the agent decides
-and what it pays. **Instances**, in a published format with your own fields, carry every number.
-Changing a variant means editing YAML and data, not writing a new simulator.
+Everyone who applies RL to vehicle routing writes the same things first: a simulator, the valid actions, the state, the
+training loop, heuristics to compare with. FleetGym does that part. You describe the problem in a short YAML file, write
+your instances from a template that FleetGym checks, and work on your idea: the actions, the state, the network, the reward
+or the algorithm.
 
-**New here? Write the spec of your own problem:** {doc}`guides/write-your-yaml` walks you through
-it question by question, the {doc}`reference/spec` lists every key and every allowed value, and
-{doc}`guides/papers` shows published models written as specs.
+**New here? {doc}`guides/start-your-rl-project`** goes from a problem to a table of results in five steps.
+{doc}`guides/write-your-yaml` helps you with the YAML file question by question, the {doc}`reference/spec` lists every key,
+and {doc}`guides/papers` shows published models written as specs.
 
 - **Problems as data**: CVRP, VRPTW, stochastic demands with recourse, requests arriving during
   the day, multi-agent fleets, and your own variants, from YAML models that extend each other and
@@ -58,6 +57,7 @@ environments
 :maxdepth: 2
 :caption: Guides
 
+guides/start-your-rl-project
 guides/write-your-yaml
 guides/generate-instances
 guides/papers
@@ -68,6 +68,7 @@ guides/stochastic-and-dynamic
 guides/baselines-and-evaluation
 guides/training
 guides/state-representation
+guides/own-algorithm
 guides/policy-as-oracle
 guides/visualization
 ```

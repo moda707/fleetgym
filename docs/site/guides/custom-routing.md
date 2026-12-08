@@ -41,8 +41,8 @@ feasibility: FleetGym masks an action that breaks a constraint, also after the r
 a vehicle nothing to do, an error names it. A decision with parameters is written
 `decide: {name: my_decision, k: 5}`.
 
-Not in this version: your own decision together with request decisions, layers or the multi-agent API. The shipped
-baselines choose nodes, so they do not play specs with your own decision.
+Not in this version: your own decision together with request decisions, layers or the multi-agent API. `NearestNeighbor`,
+`CheapestInsertion` and `PyVRPReoptimization` play your decision: they choose a node and take the action that leads there.
 
 ## A complete example
 
