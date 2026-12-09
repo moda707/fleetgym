@@ -25,7 +25,7 @@ jobs:
           uv venv /tmp/smoke --python 3.12
           uv pip install --python /tmp/smoke dist/*.whl
           /tmp/smoke/bin/fleetgym list
-          /tmp/smoke/bin/python -c "import fleetgym as fg; env = fg.make('CVRP-v0'); env.reset(seed=0)"
+          cd examples/01_first_environment && /tmp/smoke/bin/python first_environment.py
       - uses: actions/upload-artifact@v4
         with:
           name: dist

@@ -65,7 +65,7 @@ print(compare_policies("problem.yaml",
                        seeds=[0, 1], instances=MyInstances().instances(50, seed=2)))
 ```
 
-This is [example 28](examples/28_rl_project). It runs in about 20 seconds on a laptop and prints (the last digits depend on
+This is [example 28](https://github.com/moda707/fleetgym/tree/main/examples/28_rl_project). It runs in about 20 seconds on a laptop and prints (the last digits depend on
 the machine)
 
 ```text
@@ -81,29 +81,29 @@ my DQN          496.3       482.0      510.5    -8.2%  6.1e-07
 | Your idea is about | Where | Example |
 | --- | --- | --- |
 | the problem | one or two keys of the YAML file | [guide](https://fleetgym.readthedocs.io/en/latest/guides/write-your-yaml.html) |
-| a constraint, distribution or recourse rule | a small Python class, used by name in the YAML | [05](examples/05_custom_variant) |
-| the actions | a class that inherits from `NextNode` | [25](examples/25_custom_routing) |
-| another decision that goes with the routing, such as loading | a decision layer | [23](examples/23_decision_layers) |
-| the state | `observation=`: a function, or a class | [26](examples/26_state_representation) |
-| the network | a PyTorch module | [26](examples/26_state_representation) |
-| the reward | `train_reward=`: a function | [28](examples/28_rl_project) |
-| the algorithm | your own loop in PyTorch | [27](examples/27_own_algorithm) |
-| one agent per vehicle | `agents: {mode: multi}` (PettingZoo) | [07](examples/07_multi_agent) |
-| using a trained policy inside another search | the value of a state as a cost estimate | [24](examples/24_policy_as_oracle) |
+| a constraint, distribution or recourse rule | a small Python class, used by name in the YAML | [05](https://github.com/moda707/fleetgym/tree/main/examples/05_custom_variant) |
+| the actions | a class that inherits from `NextNode` | [25](https://github.com/moda707/fleetgym/tree/main/examples/25_custom_routing) |
+| another decision that goes with the routing, such as loading | a decision layer | [23](https://github.com/moda707/fleetgym/tree/main/examples/23_decision_layers) |
+| the state | `observation=`: a function, or a class | [26](https://github.com/moda707/fleetgym/tree/main/examples/26_state_representation) |
+| the network | a PyTorch module | [26](https://github.com/moda707/fleetgym/tree/main/examples/26_state_representation) |
+| the reward | `train_reward=`: a function | [28](https://github.com/moda707/fleetgym/tree/main/examples/28_rl_project) |
+| the algorithm | your own loop in PyTorch | [27](https://github.com/moda707/fleetgym/tree/main/examples/27_own_algorithm) |
+| one agent per vehicle | `agents: {mode: multi}` (PettingZoo) | [07](https://github.com/moda707/fleetgym/tree/main/examples/07_multi_agent) |
+| using a trained policy inside another search | the value of a state as a cost estimate | [24](https://github.com/moda707/fleetgym/tree/main/examples/24_policy_as_oracle) |
 
 Fourteen published problem settings come as presets, among them Solomon, Kool et al., Ulmer et al., Bent and Van
 Hentenryck, and Dastpak et al. Many of these papers do not use RL; here they are environments for it.
 
 ## Install
 
-FleetGym needs Python 3.12 or later. Install the current version from GitHub:
+FleetGym needs Python 3.12 or later.
 
 ```bash
-pip install "fleetgym[sb3] @ git+https://github.com/moda707/fleetgym.git"
+pip install "fleetgym[sb3]"
 ```
 
-`sb3` adds PyTorch and Stable-Baselines3. Other extras are `solvers` (PyVRP) and `viz` (figures). The version on PyPI,
-0.1.0a1, is an early preview without the workflow shown here.
+`sb3` adds PyTorch and Stable-Baselines3 for training. Other extras are `solvers` (PyVRP) and `viz` (figures). The
+development version is at `git+https://github.com/moda707/fleetgym.git`.
 
 ## Status
 
@@ -116,13 +116,13 @@ FleetGym is in development and APIs may still change before version 1.
 | **Not included** | pickup and delivery, several depots, time-dependent travel, GPU simulation; travel times cannot be random when requests arrive during the day |
 
 The [support matrix](https://fleetgym.readthedocs.io/en/latest/reference/support-matrix.html) shows which features can be
-combined. [`CHANGELOG.md`](CHANGELOG.md) lists the changes.
+combined. [`CHANGELOG.md`](https://github.com/moda707/fleetgym/blob/main/CHANGELOG.md) lists the changes.
 
 ## Documentation
 
 - [Start your RL project](https://fleetgym.readthedocs.io/en/latest/guides/start-your-rl-project.html): the steps above, explained.
 - [Write the spec of your problem](https://fleetgym.readthedocs.io/en/latest/guides/write-your-yaml.html), question by question.
-- [`examples/`](examples): scripts with matching notebooks, all run by the test suite.
+- [`examples/`](https://github.com/moda707/fleetgym/tree/main/examples): scripts with matching notebooks, all run by the test suite.
 
 ## Development
 

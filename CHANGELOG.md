@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
 ### Documentation
 - New and corrected pages: the guide "Your own decision layers", the page "What
   policies and plugins can read", same-day delivery, how long a wait lasts, which events reach a custom

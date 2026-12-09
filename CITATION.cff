@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use FleetGym in your research, please cite it using the metadata below."
-title: "FleetGym: Gymnasium environments for stochastic and dynamic vehicle routing"
+title: "FleetGym: A playground for reinforcement learning on stochastic and dynamic vehicle routing problems"
 type: software
 authors:
   - family-names: Dastpak
@@ -8,7 +8,7 @@ authors:
 license: MIT
 repository-code: "https://github.com/moda707/fleetgym"
 url: "https://github.com/moda707/fleetgym"
-version: 0.1.0
+version: 0.2.0
 keywords:
   - reinforcement learning
   - vehicle routing

@@ -6,6 +6,7 @@ may change; trajectories may not. Refresh only for an intended change of dynamic
 with ``--update-golden``, and say so in the changelog.
 """
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -47,8 +48,19 @@ def digests() -> dict[str, list[str]]:
         for seed in SEEDS:
             env = make()
             random_masked_rollout(env, np.random.default_rng(seed), seed=seed)
-            out[name].append(env.event_log.digest())
+            out[name].append(fingerprint(env.event_log))
     return out
+
+
+def fingerprint(log) -> str:
+    """Hash of the rows with numbers to 6 decimals: the last bits differ between platforms."""
+
+    def plain(value):
+        return round(float(value), 6) + 0.0 if isinstance(value, float | np.floating) else value
+
+    rows = [{k: plain(v) for k, v in dict(row).items()} for row in log]
+    text = json.dumps(rows, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def test_event_logs_match_the_recorded_ones(update_golden: bool):
